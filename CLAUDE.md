@@ -24,11 +24,56 @@
 - 저작권 캐릭터 자산(pikachu, nemo, grok)을 데모·스크린샷·영상에 쓰기. 동물 자산(penguin, flamingo, bear, cat, seal, fluffy_fur)만 쓴다.
 - 확인 안 된 API 동작을 사실처럼 쓰기. Xcode 27.2 SDK 헤더나 문서로 확인하고, 못 하면 '가정'이라고 적는다.
 
-## 기기 상태와 서명 규칙 (2026-11-17 11:49 갱신 — 꼭 지킬 것)
-- **지금 Vision Pro는 개발 준비가 안 됨**(이전 사용자 계정 로그아웃 중 → 사용자 계정 로그인, 개발자 모드, Xcode 페어링, 서명은 사용자가 Fable 없이 따로 함). 사용자가 HANDOFF.md의 '기기 상태'를 '준비됨'으로 바꾸거나 채팅으로 알리기 전까지 **기기 빌드·실행을 시도하지 마라.**
+## 기기 상태와 서명 규칙 (2026-11-30 갱신 — 꼭 지킬 것)
+- **Vision Pro: 준비됨**(2026-11-18 사용자 알림). **반납 2026-12-02 오전** — 기기에서만 확인되는 일은 그 전에 끝낸다. 서명·번들 ID·개발자 팀·기기 페어링은 계속 사용자 몫이다.
 - **서명·프로비저닝·개발자 팀·개발자 모드·기기 페어링 관련 오류는 고치려 하지 마라.** 오류 문구만 HANDOFF.md '사용자 작업'에 한 줄로 적고 다음 일로 넘어간다.
 - 빌드 확인은 서명이 필요 없는 방법으로만:
   - macOS 하네스: 커맨드라인 도구 또는 `swift build`/`swift run` (Swift Package). 팀 설정 불필요.
   - visionOS 앱: **시뮬레이터 대상**으로 `xcodebuild -scheme <앱> -destination 'platform=visionOS Simulator,name=Apple Vision Pro' CODE_SIGNING_ALLOWED=NO build`. 시뮬레이터 런타임이 없으면 사용자에게 설치를 요청(Xcode → Settings → Components)하고 기다리지 말고 macOS 하네스 작업을 계속.
 - 시뮬레이터 한계를 전제로 설계: (2023년 포럼 기준, 실행 중 `isSupported`로 재확인) WorldTrackingProvider는 됨, PlaneDetection·SceneReconstruction·HandTracking은 시뮬레이터에서 안 됨. → 바닥은 '가짜 바닥(y=0, 머리 아래 1.6 m 등)'으로 대체하는 경로를 반드시 두고, 실제 공급자는 `isSupported`일 때만 켠다. 시뮬레이터의 방 화면은 실제 패스스루가 아니다.
 - 배포 대상(Deployment Target)은 **visionOS 27.0** — 기기 OS가 27.x 중 어느 버전이든 설치되게. SDK 27.2 전용 API는 쓰지 말고, 쓰면 가용성 검사.
+
+## Git·GitHub 작업 규칙 (2026-11-30 추가)
+
+혼자 개발하지만 팀 저장소처럼 남긴다. 사람(사용자)은 계획 승인·검수·머지를 하고, 구현·커밋·문서·PR 작성은 Claude Code가 한다.
+
+### 흐름 (GitHub Flow)
+1. **이슈 하나 = 작업 하나.** 시작 전에 이슈가 있는지 확인하고, 없으면 `gh issue create`로 만든다(템플릿: 목적 · 완료 기준 · 검증 방법 · 범위 밖).
+2. **브랜치**: main에서 `<type>/<짧은-설명>` (예: `feat/color-adjust`, `perf/depth-cull`). type은 아래 커밋 type과 같다.
+3. **계획 먼저**: 구현 전에 바꿀 파일과 순서, 위험을 5줄 이내로 적고 사용자 승인을 받는다.
+4. **작은 커밋**: 빌드와 `tools/verify.sh`가 통과하는 논리 단위마다 커밋한다. 파일 하나 고칠 때마다 커밋하지 않는다. 깨진 상태로 커밋하지 않는다.
+5. **PR**: `gh pr create`로 올리고 `.github/PULL_REQUEST_TEMPLATE.md`를 채운다. 본문에 `Closes #번호`.
+6. **리뷰**: PR을 올린 뒤 코드 리뷰를 돌리고, 결과를 🔴(반드시 고칠 것) / 🟡(보류 — 이슈로 남김) / 🟢(안전)으로 PR 코멘트에 남긴다. 🔴이 남아 있으면 머지를 요청하지 않는다.
+7. **머지는 사용자가 확인한 뒤**: Squash merge. 머지 후 브랜치 삭제. main은 언제나 빌드되는 상태.
+8. **기기 빌드·실행은 main(원래 폴더)에서만** 한다. 워크트리에서는 시뮬레이터·Mac 하네스로만 확인한다(서명은 사용자 몫, 위 서명 규칙).
+
+### 커밋 메시지 (Conventional Commits)
+- 형식: `type(scope): subject` — **제목(subject)은 영어 명령형, 72자 이내. 본문은 한국어**로 '무엇을·왜'를 적는다(사용자 확정 2026-11-30). PR 제목도 같은 형식, PR 본문은 한국어.
+- type: `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `chore`, `build`
+- scope 예: `render`, `app`, `ui`, `telemetry`, `scenepath`, `harness`, `docs`
+- 커밋 메시지에 이슈 번호를 넣지 않는다(연결은 PR 본문의 `Closes #`로 한다).
+- 과거 날짜로 커밋을 만들거나 이력을 꾸미지 않는다.
+
+### 문서 자동 갱신 (PR마다)
+- `docs/HANDOFF.md`: 지금 상태와 다음 할 일
+- `CHANGELOG.md`: `## [Unreleased]` 아래 Added / Changed / Fixed / Performance
+- `docs/DESIGN.md`: 설계 결정이 생기거나 바뀌면 '결정 · 이유 · 검토한 대안 · 가정'
+- `docs/ai-log.md`: AI가 낸 코드·주장을 사람이 고치거나 거절한 경우 한 줄(날짜 · 무엇을 · 왜 · 어떻게 확인했나)
+
+### 병렬 작업 (워크트리)
+- 동시 세션은 2개까지. 같은 파일을 많이 건드리는 작업은 병렬로 돌리지 않는다.
+- 먼저 끝난 PR이 먼저 머지한다. 나머지는 머지 전에 `git rebase origin/main`으로 맞추고 충돌을 해결한 뒤 verify를 다시 돌린다.
+- `reference/`는 git에 없으므로 워크트리에서는 원래 폴더의 `reference/`를 경로로 참조한다.
+
+### 저장소에 넣지 않는 것
+- `build/`, `out/`, `.build/`, `DerivedData`, `xcuserdata`, `reference/`(타사 코드), 영상(`*.mov`, `*.mp4`)
+- 개인정보·인증서·키. (팀 자산·코드는 사용자가 팀원 전원의 공개·추가 개발 동의를 받음, 2026-11-30) 증거로 남길 작은 파일(PNG·로그 일부)은 `docs/evidence/`로 골라 옮긴다.
+- 큰 영상과 데모는 GitHub Release에 첨부한다.
+
+### Swift 스타일 (팀 스타일 가이드에서 가져온 것)
+- 이름: 변수·함수 `lowerCamelCase`, 타입 `UpperCamelCase`, Bool은 `is`/`has`/`should`, 복수는 `s`. 축약하지 않는다.
+- 주석: 공개 함수는 `///`로 무엇을·무엇을 반환하는지. 구역은 `// MARK: -`. 미완성은 `// TODO:` / `// FIXME:`. 코드 주석은 영어.
+- 들여쓰기 4칸, 콜론 오른쪽 한 칸, import는 알파벳순.
+- 값 하드코딩 금지: 의미 있는 이름의 상수로.
+- SwiftUI: 하위 뷰는 `@ViewBuilder` 함수나 계산 프로퍼티가 아니라 `struct`로. 한 뷰 struct에 레이아웃 컨테이너(VStack·HStack·ZStack·Grid)는 하나까지. (가독성 + 타입 추론 시간 감소)
+- 느린 타입 추론 확인: 필요할 때 `-Xfrontend -warn-long-function-bodies=100 -Xfrontend -warn-long-expression-type-checking=100`.

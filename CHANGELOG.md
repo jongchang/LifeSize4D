@@ -1,0 +1,31 @@
+# Changelog
+
+이 프로젝트의 주요 변경을 기록한다. 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따르고, 버전은 [Semantic Versioning](https://semver.org/lang/ko/)을 따른다.
+PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 줄씩 적는다.
+
+## [Unreleased]
+
+### Added
+- 저장소 규칙: PR·이슈 템플릿(`.github/`), `CLAUDE.md`의 'Git·GitHub 작업 규칙', AI 활용 기록 `docs/ai-log.md`, 검증 스크립트 `tools/verify.sh`(`swift test`, `--sim`이면 시뮬레이터 빌드), 프로젝트 권한 설정 `.claude/settings.json`
+
+### Changed
+- `CLAUDE.md` 기기 상태: '개발 준비 안 됨'(2026-11-17) → 준비됨, 반납 2026-12-02 오전
+
+## [0.1.0] - 2026-11-30
+
+2026-11-17~18 개발분을 버전 관리 도입 시점(2026-11-30)에 한 번에 가져온 첫 버전. 코드는 2026-11-18 상태이고, 그 이전 이력은 git에 없다.
+
+### Added
+- `Renderer/SplatCore`: `.splatv` 읽기, 시간 t에서의 4D 평가, CPU 깊이 정렬, Metal 스테레오 래스터, 바닥 접지(`Grounding`), 격자·접촉 그림자·가림 상자(`SceneExtras`)
+- `Renderer/SplatHarness`: macOS 하네스 — PNG/원자료 출력, `--world`·`--extras`·`--stereo`·`--ground`·`--stride`·`--bench`
+- `tools/ref_render.py`·`compare.py`·`g1_check.sh`: Python 기준 렌더러와 비교(G1: PSNR 62~69 dB)
+- `App/LifeSize4D`: visionOS 27.0 대상 앱 — Compositor Services 몰입 공간에서 실제 크기(`realHeightM`)로 바닥에 세워 재생, 가짜 바닥 경로와 ARKit 평면·방 메시(`isSupported`일 때만), 방 메시 가림, 접촉 그림자, splat 깊이 단계(손 가림용, 기본 꺼짐), 배치 거리 슬라이더(0.5~3.0 m)와 'Place in front of me'
+- `Packages/ScenePath`: 광선–바닥 교점, 제스처 상태 기계, 손 경로 곡선, 따라 걷기, 웹 경로·장면 JSON 읽기·쓰기(`swift test` 45개). 앱에는 아직 연결 안 함
+- 자산: 동물 자산 8개의 `meta.json`, 앱 번들용 `penguin_walk.splatv`
+- 문서: `docs/BRIEF.md`, `DESIGN.md`, `HANDOFF.md`, `INTERACTION.md`, `SPLATV_SPEC.md`, `PROMPTS.md`
+
+### Fixed
+- 포비에이션이 꺼진 환경(시뮬레이터)에서 몰입 공간을 열면 `Code=-18`(`unsupported_render_quality`)로 중단되던 문제: render quality를 포비에이션이 켜졌을 때만 설정
+
+[Unreleased]: https://github.com/jongchang/LifeSize4D/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/jongchang/LifeSize4D/releases/tag/v0.1.0
