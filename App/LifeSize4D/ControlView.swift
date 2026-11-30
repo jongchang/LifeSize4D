@@ -1,46 +1,77 @@
-import Combine
 import SwiftUI
 
-/// Minimal control window: enough to drive and inspect the renderer.
-/// TODO(opus): real UI — asset picker, placement, time scrubber styling, settings screen (G5).
+/// Capture-mode window (issue #3): only what a demo shot needs — pause and t, placement and the original /
+/// revision switch, color. The developer switches are folded into "Debug" (DebugControls.swift).
+/// TODO(opus): asset picker, hand placement, settings screen (G5).
 struct ControlView: View {
-    @Environment(AppModel.self) private var appModel
-    @State private var scrub: Double = 0
-    @State private var status = ""
-    private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+    private static let sectionSpacing: CGFloat = 12
+    private static let windowPadding: CGFloat = 24
+    /// Wide enough for the three original / revision buttons in one row (PlacementCompareButtonsRow).
+    private static let windowWidth: CGFloat = 520
 
     var body: some View {
-        @Bindable var model = appModel
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Self.sectionSpacing) {
             Text("Life-size 4D").font(.title2)
-            Toggle("Immersive space", isOn: $model.showImmersiveSpace)
-            Toggle("Pause", isOn: $model.isPaused)
-            HStack {
-                Text("t")
-                Slider(value: $scrub, in: 0...1) { editing in
-                    if editing { appModel.isPaused = true }
-                }
-                .onChange(of: scrub) { _, value in appModel.renderState.scrubT = Float(value) }
-            }
+            ReopenImmersiveSpaceButton()
+            PlaybackControls()
+            Divider()
             PlacementControlsView()
             Divider()
             ColorAdjustmentSection()
             Divider()
-            Toggle("Splat depth pass (reprojection, hand occlusion)", isOn: $model.settings.splatDepthPass)
-            Toggle("Room mesh occlusion", isOn: $model.settings.roomMeshOcclusion)
-            Toggle("Contact shadow", isOn: $model.settings.contactShadow)
-            Toggle("Solid (no fade at clip ends)", isOn: $model.settings.solidTemporalOpacity)
-            Toggle("Floor grid", isOn: $model.settings.showFloorGrid)
-            Toggle("Room mesh wireframe", isOn: $model.settings.showRoomMeshWireframe)
-            HStack {
-                Text("Render quality")
-                Slider(value: $model.settings.renderQuality, in: 0...1)
-            }
-            Text(status).font(.caption.monospaced()).lineLimit(4)
+            DebugSection()
         }
-        .padding(24)
-        .frame(width: 520)
-        .onReceive(timer) { _ in status = appModel.renderState.status }
+        .padding(Self.windowPadding)
+        .frame(width: Self.windowWidth)
+    }
+}
+
+// MARK: - Immersive space
+
+/// Shown only while the immersive space is closed (closed from Debug, or it failed to open), so that a shoot
+/// can recover without opening "Debug". The toggle itself stays in Debug.
+struct ReopenImmersiveSpaceButton: View {
+    @Environment(AppModel.self) private var appModel
+
+    var body: some View {
+        if !appModel.showImmersiveSpace {
+            Button("Open immersive space") { appModel.showImmersiveSpace = true }
+        }
+    }
+}
+
+// MARK: - Playback
+
+/// Pause and the time scrubber.
+struct PlaybackControls: View {
+    private static let rowSpacing: CGFloat = 12
+
+    @Environment(AppModel.self) private var appModel
+
+    var body: some View {
+        @Bindable var model = appModel
+        VStack(alignment: .leading, spacing: Self.rowSpacing) {
+            Toggle("Pause", isOn: $model.isPaused)
+            TimeScrubberRow()
+        }
+    }
+}
+
+/// t in [0, 1]. Dragging pauses playback; the render thread takes the value on its next frame.
+struct TimeScrubberRow: View {
+    private static let timeRange: ClosedRange<Double> = 0...1
+
+    @Environment(AppModel.self) private var appModel
+    @State private var scrub: Double = 0
+
+    var body: some View {
+        HStack {
+            Text("t")
+            Slider(value: $scrub, in: Self.timeRange) { isEditing in
+                if isEditing { appModel.isPaused = true }
+            }
+            .onChange(of: scrub) { _, value in appModel.renderState.scrubT = Float(value) }
+        }
     }
 }
 

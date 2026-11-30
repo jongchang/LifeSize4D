@@ -1,0 +1,82 @@
+import Foundation
+import SwiftUI
+
+// Developer switches of the control window, folded into "Debug" so that the capture-mode window shows only
+// what a demo shot needs (issue #3). The switches themselves are unchanged (RenderSettings.swift).
+
+// MARK: - Section
+
+/// Collapsed "Debug" group. Starts expanded with LS4D_SHOW_DEBUG=1 (the visionOS simulator does not take
+/// taps from the automation tools, so this is how the expanded state is captured there).
+struct DebugSection: View {
+    static let showDebugEnvironmentKey = "LS4D_SHOW_DEBUG"
+    static var startsExpanded: Bool { ProcessInfo.processInfo.environment[showDebugEnvironmentKey] == "1" }
+
+    @State private var isExpanded = DebugSection.startsExpanded
+
+    var body: some View {
+        DisclosureGroup("Debug", isExpanded: $isExpanded) {
+            DebugSwitchesView()
+        }
+    }
+}
+
+// MARK: - Switches
+
+/// Immersive space, render switches (DESIGN.md section 9), render quality and the last frame log line.
+struct DebugSwitchesView: View {
+    private static let rowSpacing: CGFloat = 12
+
+    @Environment(AppModel.self) private var appModel
+
+    var body: some View {
+        @Bindable var model = appModel
+        VStack(alignment: .leading, spacing: Self.rowSpacing) {
+            Toggle("Immersive space", isOn: $model.showImmersiveSpace)
+            Toggle("Splat depth pass (reprojection, hand occlusion)", isOn: $model.settings.splatDepthPass)
+            Toggle("Room mesh occlusion", isOn: $model.settings.roomMeshOcclusion)
+            Toggle("Contact shadow", isOn: $model.settings.contactShadow)
+            Toggle("Solid (no fade at clip ends)", isOn: $model.settings.solidTemporalOpacity)
+            Toggle("Floor grid", isOn: $model.settings.showFloorGrid)
+            Toggle("Room mesh wireframe", isOn: $model.settings.showRoomMeshWireframe)
+            RenderQualityRow()
+            StatusLine()
+        }
+    }
+}
+
+/// Compositor render quality (only takes effect with foveation, see FrameRenderer.swift). Continuous, as before.
+struct RenderQualityRow: View {
+    @Environment(AppModel.self) private var appModel
+
+    var body: some View {
+        @Bindable var model = appModel
+        HStack {
+            Text("Render quality")
+            Slider(value: $model.settings.renderQuality, in: RenderSettings.renderQualityRange)
+        }
+    }
+}
+
+/// Last frame log line from the render thread, refreshed once a second while the group is open.
+/// The refresh loop lives in `.task`, so it is tied to the view's lifetime and not restarted when the parent
+/// re-renders (e.g. while a debug slider is dragged).
+struct StatusLine: View {
+    private static let refreshInterval: Duration = .seconds(1)
+    private static let maxLines = 4
+
+    @Environment(AppModel.self) private var appModel
+    @State private var status = ""
+
+    var body: some View {
+        Text(status)
+            .font(.caption.monospaced())
+            .lineLimit(Self.maxLines)
+            .task {
+                while !Task.isCancelled {
+                    status = appModel.renderState.status
+                    try? await Task.sleep(for: Self.refreshInterval)
+                }
+            }
+    }
+}

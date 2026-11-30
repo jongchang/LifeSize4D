@@ -11,6 +11,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - 배치 편집과 원안 ↔ 수정안 전환: 창에 X·Z 오프셋(±1.5 m, 배치할 때 보던 방향 기준)·Yaw(±180°) 슬라이더, 'Save original'·'Save revision'·'Original ↔ Revision' 버튼(배치값만 바꿔 재생 t·일시정지 유지, 27.2 시뮬레이터에서 16~71 ms에 반영). `placement:`·`compare:` 로그에 위치·회전·어느 안인지. 계산은 `SplatCore/Placement.swift`(테스트 14개). 시험용 환경 변수 `LS4D_OFFSET_X`·`LS4D_OFFSET_Z`·`LS4D_YAW`·`LS4D_COMPARE_TEST`
 
 ### Changed
+- 촬영 모드 창(이슈 #3): 창에는 Pause · t · 배치 · 원안/수정안 · 색감만 보이고, 개발용 스위치(Immersive space, 깊이 단계·가림·그림자·솔리드·격자·와이어프레임, Render quality, 상태 줄)는 접힌 'Debug' 안으로 옮김(기능 그대로). 몰입 공간이 닫혀 있을 때만 창 위에 'Open immersive space' 버튼. 시험용 환경 변수 `LS4D_SHOW_DEBUG=1`이면 펼친 채로 시작
 - `CLAUDE.md` 기기 상태: '개발 준비 안 됨'(2026-11-17) → 준비됨, 반납 2026-12-02 오전
 - 배치 거리를 `RenderSettings.placementDistance`에서 `PlacementPose.distanceM`으로 옮김(`LS4D_DISTANCE`는 그대로)
 - 테스트 상자(`LS4D_TEST_BOX=1`)가 오브젝트를 따라가지 않고 배치할 때의 기준 자리에 고정됨

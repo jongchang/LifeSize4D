@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-11-30 (이슈 #1 색감 조절 머지 뒤, 이슈 #2 배치 편집 — 브랜치 `feat/placement-compare`)
+- 마지막 갱신: 2026-11-30 (이슈 #1·#2 머지 뒤, 이슈 #3 촬영 모드 창 — 브랜치 `feat/capture-window`)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -24,7 +24,8 @@
 - **G2 진행 중 — 첫 기기 실행(2026-11-18 저녁, 사용자 확인)**: Xcode에서 기기에 빌드·실행, 책상 앞에서 거리를 줄여 **펭귄이 보이는 것까지 확인**. 서명 오류 보고 없음. 남은 것: 두 눈 상 일치, 머리 움직일 때 떨림, 콘솔 `layer:`·`ARKit support:`·`placement:`·`frame` 줄, 버튼·슬라이더 동작(`(re-placed)` 줄).
 - **배치 거리 조절 추가(2026-11-18, 사용자 요청)**: 책상 앞(앞이 벽)에서는 기본 1.5 m 자리가 벽 너머라 방 메시 가림에 가려 안 보였다. 창에 **Distance 슬라이더**(0.5~3.0 m, 끌면 처음 정한 방향을 따라 앞뒤로 이동)와 **Place in front of me** 버튼(지금 보는 방향으로 다시 놓기)을 추가. `LS4D_DISTANCE`는 이제 이 슬라이더의 시작값. 27.2 시뮬레이터에서 `LS4D_DISTANCE=3`·`0.7`로 `placement: … distance 3.00 m / 0.70 m` 로그와 슬라이더 표시값 확인(`out/placement/`). **버튼·슬라이더를 눌러 보는 확인은 못 함**(시뮬레이터 제어 도구가 visionOS 시뮬레이터에 탭을 못 보냄: `hid digitizer not vended`) → 기기에서 확인.
 - **색감 조절 추가(2026-11-30, 이슈 #1)**: 펭귄이 방 조명과 따로 놀아 형광처럼 보이는 문제(사용자 관찰 11-19). 창에 **Exposure**(−2~+1 EV) · **Temperature**(−1~+1, + = 따뜻하게) · **Saturation**(×0~2) 슬라이더와 **Reset color** 버튼. splat 색에만 적용(알파·깊이·그림자·격자는 그대로). 기본값이면 바꾸기 전과 바이트까지 같은 영상(하네스 4조건 PSNR inf). 결정·실측: DESIGN.md 4절 '색감 조절'. **기기에서 방 조명에 맞춘 전후 사진은 아직** → 아래 '기기 확인 순서' 4.
-- **배치 편집·원안 ↔ 수정안(2026-11-30, 이슈 #2, 브랜치 `feat/placement-compare`)**: 창에 Distance·X·Z(±1.5 m, 배치할 때 보던 방향 기준: X + = 오른쪽, Z + = 내 쪽)·Yaw(±180°) 슬라이더, Save original·Save revision·Original ↔ Revision 버튼. 전환은 배치값만 바꾼다(t·일시정지 그대로). 계산은 `Renderer/Sources/SplatCore/Placement.swift`(테스트 14개), 결정은 DESIGN.md 6절 '배치 편집과 원안 ↔ 수정안'. 27.2 시뮬레이터에서 시험 훅 `LS4D_COMPARE_TEST=4`로 4초마다 전환 5회: 창 표시값·`Showing:`이 바뀌고, 오브젝트가 x 0 ↔ 0.6 m로 옮겨지며, 전환 로그 → 새 배치 첫 프레임 16~71 ms, t는 이어짐(`docs/evidence/issue-2/`). **슬라이더·버튼을 손으로 눌러 보는 확인은 못 함**(시뮬레이터가 자동화 탭을 안 받음) → 기기 확인 순서 5번.
+- **배치 편집·원안 ↔ 수정안(2026-11-30, 이슈 #2, PR #7 머지)**: 창에 Distance·X·Z(±1.5 m, 배치할 때 보던 방향 기준: X + = 오른쪽, Z + = 내 쪽)·Yaw(±180°) 슬라이더, Save original·Save revision·Original ↔ Revision 버튼. 전환은 배치값만 바꾼다(t·일시정지 그대로). 계산은 `Renderer/Sources/SplatCore/Placement.swift`(테스트 14개), 결정은 DESIGN.md 6절 '배치 편집과 원안 ↔ 수정안'. 27.2 시뮬레이터에서 시험 훅 `LS4D_COMPARE_TEST=4`로 4초마다 전환 5회: 창 표시값·`Showing:`이 바뀌고, 오브젝트가 x 0 ↔ 0.6 m로 옮겨지며, 전환 로그 → 새 배치 첫 프레임 16~71 ms, t는 이어짐(`docs/evidence/issue-2/`). **슬라이더·버튼을 손으로 눌러 보는 확인은 못 함**(시뮬레이터가 자동화 탭을 안 받음) → 기기 확인 순서 5번.
+- **촬영 모드 창(2026-11-30, 이슈 #3)**: 영상에 개발용 스위치 목록이 보이면 미완성처럼 읽혀서, 창에는 **Pause · t · 배치(Distance·X·Z·Yaw, Place in front of me, 원안/수정안) · 색감**만 두고 나머지(Immersive space 토글, 깊이 단계·가림·그림자·솔리드·격자·와이어프레임, Render quality, 상태 줄)는 접힌 **Debug** 안으로 옮김(기능 그대로). 27.2 시뮬레이터 캡처에서 창 높이 약 1,330 → 1,005 px(약 25% 짧음, 펼치면 약 1,415 px. 3840×2160 화면, 캡처를 확대해 눈으로 읽은 값 ±10 px) — `docs/evidence/issue-3/`. 폭은 520 pt 그대로(원안/수정안 버튼 3개가 한 줄에 들어가야 함). 시뮬레이터는 탭을 안 받으므로 펼친 모습은 `LS4D_SHOW_DEBUG=1`로 확인. 몰입 공간이 닫혀 있으면(Debug에서 끔, 또는 열기 실패) 창 맨 위에 **Open immersive space** 버튼이 보인다. **Debug를 손으로 펼치고 접는 확인은 못 함** → 기기 확인 순서 6번.
 - 코드 준비 끝, 기기 확인 대기: **G4**(방 메시 깊이 가림, 접촉 그림자, 손 가림). 가림·그림자 경로는 맥 하네스와 시뮬레이터에서 상자 대역으로 동작 확인.
 - 막힌 것: 없음.
 - **실행해 보지 못한 것**: 포비에이션 켬 상태의 `renderQuality`(기기 전용) / `surfaceClassification`(시뮬레이터는 평면 미지원) / 뷰 2개 layered 스테레오(맥 하네스 `--stereo`로만 확인) / 실제 ARKit 평면·방 메시·손 가림 / 90 Hz.
@@ -32,7 +33,7 @@
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `tools/verify.sh`(둘 다) 또는 `cd Renderer && swift test` → 11개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
+- 단위 테스트: `tools/verify.sh`(둘 다) 또는 `cd Renderer && swift test` → 25개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
@@ -53,7 +54,7 @@
   4. 캡처: `xcrun simctl io booted screenshot out/g2s/shot.png` (두 번 찍으면 자세가 달라야 함)
   5. 끝: `xcrun simctl shutdown 2B382FBC-8B2B-4A4D-9CA7-042F3786B869`
   - 통과 모습: 방 안 격자 바닥 위에 펭귄이 바로 서서 나를 보고 움직임. 예: `out/g2s/sim25_final.png`
-  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
+  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
 
 ## 측정값
 | 항목 | 값 | 조건 |
@@ -96,6 +97,7 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
    - [ ] 프레임: interval 평균이 11.1 ms 근처인가. 넘으면 Render quality를 낮추고 다시 기록
 4. **색감 조절(이슈 #1)**: 같은 자리·같은 방 조명에서 (a) 기본값, (b) Exposure·Temperature·Saturation을 방에 맞춘 상태로 사진 2장. 맞춘 세 값과 방 조명(전구색/주광색 등)을 적어 붙인다. Temperature를 끝까지(+1) 올려도 모자라면 알려 준다(`temperatureStops` 0.5를 키울지 결정, DESIGN.md 4절 가정). 'Reset color'를 누르면 처음 모습으로 돌아오는가.
 5. **배치 편집·원안 ↔ 수정안(이슈 #2)**: 가림이 생기는 자리(소파·의자 뒤)에 놓고 'Save original' → X·Z·Yaw로 옮겨 가림을 벗어나게 → 'Save revision' → 'Original ↔ Revision'을 몇 번. 볼 것: 전환이 바로 되는가, 펭귄 동작(t)이 끊기거나 처음으로 돌아가지 않는가, Pause를 켠 채 전환해도 멈춘 자세 그대로인가. 붙일 것: `compare:`·`placement: variant …` 줄. 찍을 것: 같은 자리에서 원안·수정안 사진 또는 화면 녹화(핵심 장면).
+6. **촬영 모드 창(이슈 #3)**: 앱을 켜면 Debug가 접혀 있고 Pause · t · 배치 · 색감만 보이는가. 'Debug'를 눌러 펼치고 접기, 펼친 안의 스위치(예: Floor grid)가 전처럼 동작하는가, 상태 줄이 1초마다 바뀌는가. Debug에서 Immersive space를 끄면 창 위에 'Open immersive space'가 나타나고 누르면 다시 열리는가.
 
 ## 함정·주의
 - json 카메라 그대로 보면 오브젝트가 거꾸로다. **축은 자산마다 다르다**(DESIGN.md 7절 표): 위는 cat_rotate만 −y, 정면은 +x / −x / +z / 비스듬함. 사이드카 없이 새 자산을 쓰지 말 것.
@@ -108,6 +110,10 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 - 27.2 시뮬레이터에서 `--console-pty`로 띄운 앱이 오류 없이 끝나면 앱 로그가 아니라 시스템 로그(`simctl spawn … log show`)에 원인이 있다.
 - penguin_walk는 t가 커질수록 최저점이 약 30 mm 올라간다(자산 특성, 다른 자산은 2~63 mm). 접지는 모든 t의 최저점 기준이라 t = 1 근처에서 살짝 떠 보일 수 있다.
 - `out/`·`build/`는 산출물이다(지워도 다시 만들 수 있음).
+
+## 2026-11-30 (Opus 5.5) 바꾼 파일 — 이슈 #3 촬영 모드 창
+- `App/LifeSize4D/ControlView.swift`(창을 Pause·t / 배치 / 색감 / Debug로 나눔, `PlaybackControls`·`TimeScrubberRow`), 새 파일 `App/LifeSize4D/DebugControls.swift`(`DebugSection`·`DebugSwitchesView`·`RenderQualityRow`·`StatusLine`, `LS4D_SHOW_DEBUG`)
+- `docs/HANDOFF.md`, `CHANGELOG.md`, 증거 `docs/evidence/issue-3/`(전 | 후 접힘 | 후 펼침 캡처 1장, 실행 로그). 원본 캡처는 `out/issue3/`
 
 ## 2026-11-30 (Opus 5.5) 바꾼 파일 — 이슈 #2
 - 새 파일: `Renderer/Sources/SplatCore/Placement.swift`, `Renderer/Tests/SplatCoreTests/PlacementTests.swift`, `App/LifeSize4D/PlacementModel.swift`, `App/LifeSize4D/PlacementControls.swift`
