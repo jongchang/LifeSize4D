@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-11-30 (이슈 #1·#2 머지 뒤, 이슈 #3 촬영 모드 창 — 브랜치 `feat/capture-window`)
+- 마지막 갱신: 2026-12-01 (이슈 #1·#2·#3 머지 뒤, 이슈 #9 원안 잔상 — 브랜치 `feat/original-ghost`, PR #33)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -28,18 +28,19 @@
 - **촬영 모드 창(2026-11-30, 이슈 #3)**: 영상에 개발용 스위치 목록이 보이면 미완성처럼 읽혀서, 창에는 **Pause · t · 배치(Distance·X·Z·Yaw, Place in front of me, 원안/수정안) · 색감**만 두고 나머지(Immersive space 토글, 깊이 단계·가림·그림자·솔리드·격자·와이어프레임, Render quality, 상태 줄)는 접힌 **Debug** 안으로 옮김(기능 그대로). 27.2 시뮬레이터 캡처에서 창 높이 약 1,330 → 1,005 px(약 25% 짧음, 펼치면 약 1,415 px. 3840×2160 화면, 캡처를 확대해 눈으로 읽은 값 ±10 px) — `docs/evidence/issue-3/`. 폭은 520 pt 그대로(원안/수정안 버튼 3개가 한 줄에 들어가야 함). 시뮬레이터는 탭을 안 받으므로 펼친 모습은 `LS4D_SHOW_DEBUG=1`로 확인. 몰입 공간이 닫혀 있으면(Debug에서 끔, 또는 열기 실패) 창 맨 위에 **Open immersive space** 버튼이 보인다. **Debug를 손으로 펼치고 접는 확인은 못 함** → 기기 확인 순서 6번.
 - 코드 준비 끝, 기기 확인 대기: **G4**(방 메시 깊이 가림, 접촉 그림자, 손 가림). 가림·그림자 경로는 맥 하네스와 시뮬레이터에서 상자 대역으로 동작 확인.
 - 막힌 것: 없음.
-- **진행 중 — 원안 위치 반투명 잔상(이슈 #9, 브랜치 `feat/original-ghost`, Draft PR에 체크리스트)**: 스위치를 켜면 저장한 원안 자리에 같은 자산을 불투명도 ×0.3으로 한 번 더 그린다(두 번째 오브젝트, 정렬 공유, 같은 t). 렌더러에 오브젝트별 `opacityScale`(0이면 계산·정렬·그리기 생략). 이어받을 때는 PR 본문 체크리스트에서 첫 빈 칸부터.
+- **원안 위치 반투명 잔상(2026-12-01, 이슈 #9, PR #33)**: 창의 배치 영역에 **Ghost at original** 토글(원안을 저장해야 켜짐). 켜면 저장한 원안 자리에 같은 자산을 같은 t·색감으로 **30% 레이어**로 그린다(원안을 보는 중이면 숨김). 처음 계획한 'splat 알파 ×0.3'은 잔상이 거의 불투명(쌓인 알파 중앙값 0.996)이라, 사람이 정한 대로 '잔상 splat을 먼저 그리고 화면 전체 ×0.3'으로 바꿨다 → 중앙값 0.300. 정렬은 한 번만 하고 CPU에서 [보통 | 레이어]로 나눈다(셰이더 분기는 잔상이 없을 때도 영상을 바이트 단위로 바꿔서 쓰지 않음). 잔상은 깊이를 쓰지 않고, 바닥 데칼은 잔상 아래에 깔린다. 끄면 바꾸기 전과 바이트 동일(하네스 5조건). 한계: 잔상은 늘 수정안 뒤에 깔린다(수정안이 더 뒤에 있으면 앞뒤가 틀림). 켜면 GPU +2.0 ms(맥 1920² × 2뷰). 결정: DESIGN.md 6절 '원안 잔상', 증거 `docs/evidence/issue-9/`. **시뮬레이터 실행·기기 사진은 아직** → 기기 확인 순서 7.
 - **실행해 보지 못한 것**: 포비에이션 켬 상태의 `renderQuality`(기기 전용) / `surfaceClassification`(시뮬레이터는 평면 미지원) / 뷰 2개 layered 스테레오(맥 하네스 `--stereo`로만 확인) / 실제 ARKit 평면·방 메시·손 가림 / 90 Hz.
 
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `tools/verify.sh`(둘 다) 또는 `cd Renderer && swift test` → 25개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
+- 단위 테스트: `tools/verify.sh`(둘 다) 또는 `cd Renderer && swift test` → 32개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
   - 접지 숫자: `--ground`, 스테레오: `--stereo`, 성능: `--bench 300 --stereo --size 1920 --world --color linear --focal 1700`
   - 색감 조절: `--exposure 0.5 --temperature 0.5 --saturation 0.5`(배수 · −1~1 · 배수, 기본 1 · 0 · 1)
+  - 원안 잔상(이슈 #9): `--ghost-x 0.35 --ghost-z -0.3`(잔상을 world x·z로 옮김, m) `--ghost-opacity 0.3`(기본 0.3, 0이면 숨김)
 - 앱 빌드(27.0 대상, 서명 없음): `cd App && xcodebuild -project LifeSize4D.xcodeproj -scheme LifeSize4D -configuration Debug -destination 'generic/platform=visionOS Simulator' -derivedDataPath ../build/DerivedData CODE_SIGNING_ALLOWED=NO build`
 - **27.2 시뮬레이터 실행**(기본): 시뮬레이터 기기 `Apple Vision Pro`(27.2, `5D3DDA04-E68B-4950-8467-59A644F3F467`).
   1. 빌드: 위 앱 빌드 명령에서 `-destination 'platform=visionOS Simulator,id=5D3DDA04-E68B-4950-8467-59A644F3F467'`
@@ -55,7 +56,7 @@
   4. 캡처: `xcrun simctl io booted screenshot out/g2s/shot.png` (두 번 찍으면 자세가 달라야 함)
   5. 끝: `xcrun simctl shutdown 2B382FBC-8B2B-4A4D-9CA7-042F3786B869`
   - 통과 모습: 방 안 격자 바닥 위에 펭귄이 바로 서서 나를 보고 움직임. 예: `out/g2s/sim25_final.png`
-  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
+  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_GHOST=1`('Ghost at original'을 켠 채로 시작, 원안 잔상), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
 
 ## 측정값
 | 항목 | 값 | 조건 |
@@ -72,6 +73,7 @@
 | 파일 속 이동(한 주기, 1.0 m 기준) | penguin_walk 앞 +259 / 옆 −53 mm, flamingo +187, cat_rotate +214, seal +140, fluffy_fur +134, bear2 −105, bear +5, penguin_slide −15 | `--stride`, 61단계, 불투명도 ≥ 0.1 |
 | 웹 곡선 차이 | 편집기(자연 3차) vs 이동(균등 CR) 최대 57.6 mm / 4.5단위 경로(1단위 = 1 m로 볼 때). 우리 경로 → 웹 내보내기 → 웹 재생 최대 6.1 mm / 4.35 m | ScenePath 테스트 |
 | 색감 조절 | 기본값: 바꾸기 전과 PSNR inf(바이트 동일, t 0/0.25, gamma·linear·world). 조절값(0.5/+0.5/0.5): 알파·깊이 바이트 동일, 합성 결과 vs 선형 예측 87 dB. GPU 4.59 → 4.44 ms(기본) / 4.44 ms(조절) | 맥 하네스, 800² / 1920² × 2뷰 300프레임 |
+| 원안 잔상(이슈 #9) | 끔: 바꾸기 전과 바이트 동일(5조건). 잔상 알파 중앙값: splat ×0.3 = 0.996, 레이어 ×0.3 = 0.300. GPU 4.68~4.75 ms(끔) → 6.65~6.70 ms(켬), 정렬 0.29~0.31 → 0.79~1.32 ms | 맥 하네스, 1920² × 2뷰 300프레임, 번갈아 3회 |
 | 기기(M2) | 미측정 | — |
 
 ## 다음에 할 일 (순서대로)
@@ -99,6 +101,7 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 4. **색감 조절(이슈 #1)**: 같은 자리·같은 방 조명에서 (a) 기본값, (b) Exposure·Temperature·Saturation을 방에 맞춘 상태로 사진 2장. 맞춘 세 값과 방 조명(전구색/주광색 등)을 적어 붙인다. Temperature를 끝까지(+1) 올려도 모자라면 알려 준다(`temperatureStops` 0.5를 키울지 결정, DESIGN.md 4절 가정). 'Reset color'를 누르면 처음 모습으로 돌아오는가.
 5. **배치 편집·원안 ↔ 수정안(이슈 #2)**: 가림이 생기는 자리(소파·의자 뒤)에 놓고 'Save original' → X·Z·Yaw로 옮겨 가림을 벗어나게 → 'Save revision' → 'Original ↔ Revision'을 몇 번. 볼 것: 전환이 바로 되는가, 펭귄 동작(t)이 끊기거나 처음으로 돌아가지 않는가, Pause를 켠 채 전환해도 멈춘 자세 그대로인가. 붙일 것: `compare:`·`placement: variant …` 줄. 찍을 것: 같은 자리에서 원안·수정안 사진 또는 화면 녹화(핵심 장면).
 6. **촬영 모드 창(이슈 #3)**: 앱을 켜면 Debug가 접혀 있고 Pause · t · 배치 · 색감만 보이는가. 'Debug'를 눌러 펼치고 접기, 펼친 안의 스위치(예: Floor grid)가 전처럼 동작하는가, 상태 줄이 1초마다 바뀌는가. Debug에서 Immersive space를 끄면 창 위에 'Open immersive space'가 나타나고 누르면 다시 열리는가.
+7. **원안 잔상(이슈 #9)**: 가구 뒤처럼 가려지는 자리에 놓고 'Save original' → X·Z로 옮겨 'Save revision' → **Ghost at original** 켜기. 볼 것: 원안 자리에 반투명 펭귄이 같은 동작(t)으로 보이는가, 가구 뒤면 잔상도 가구에 가려지는가, 'Original ↔ Revision'으로 원안을 보면 잔상이 사라지고 수정안으로 돌아오면 다시 나타나는가, 잔상 너머로 방이 비쳐 보이는가(30%가 사진에서 너무 옅거나 진하지 않은가). 붙일 것: `placement: … | ghost (x, z) yaw …` 줄, 켰을 때와 껐을 때의 `frame …` 줄(`cpu sort`·`gpu`). 찍을 것: 같은 자리에서 '수정안 + 잔상' 사진 1장(포트폴리오 핵심 컷).
 
 ## 함정·주의
 - json 카메라 그대로 보면 오브젝트가 거꾸로다. **축은 자산마다 다르다**(DESIGN.md 7절 표): 위는 cat_rotate만 −y, 정면은 +x / −x / +z / 비스듬함. 사이드카 없이 새 자산을 쓰지 말 것.
@@ -111,6 +114,12 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 - 27.2 시뮬레이터에서 `--console-pty`로 띄운 앱이 오류 없이 끝나면 앱 로그가 아니라 시스템 로그(`simctl spawn … log show`)에 원인이 있다.
 - penguin_walk는 t가 커질수록 최저점이 약 30 mm 올라간다(자산 특성, 다른 자산은 2~63 mm). 접지는 모든 t의 최저점 기준이라 t = 1 근처에서 살짝 떠 보일 수 있다.
 - `out/`·`build/`는 산출물이다(지워도 다시 만들 수 있음).
+
+## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #9 원안 잔상
+- `Renderer/Sources/SplatCore/SplatRenderer.swift`(`SplatObject.opacity`, 숨김 생략, 정렬 결과 분할 `partition`, `encodeTranslucentLayer`·풀스크린 곱하기 파이프라인, `encodeDraw`는 레이어 제외), `Shaders/SplatShaders.metal`(풀스크린 삼각형·곱하기 프래그먼트만 추가, splat 셰이더는 그대로), `SceneExtras.swift`(와이어프레임 분리 `encodeOccluderWireframe`, 데칼 `underExistingColor`), `Placement.swift`(`ghostPose(current:)`, `ghostOpacity`)
+- `Renderer/Sources/SplatHarness/main.swift`(`--ghost-x/--ghost-z/--ghost-opacity`, 그리기 순서를 앱과 같게), 테스트 7개(`SplatCoreTests` 4 · `PlacementTests` 3)
+- `App/LifeSize4D/FrameRenderer.swift`(오브젝트 2개, 잔상 갱신, 그리기 순서, placement 로그 `ghost`), `PlacementModel.swift`(`PlacementState.ghostPose`, `LS4D_GHOST`), `LifeSize4DApp.swift`(`isOriginalGhostEnabled`), `PlacementControls.swift`(토글)
+- 문서 `docs/DESIGN.md`(5절 순서, 6절 '원안 잔상', 11절 가정 10, 12절), `docs/HANDOFF.md`, `CHANGELOG.md`, `docs/ai-log.md`, 증거 `docs/evidence/issue-9/`
 
 ## 2026-11-30 (Opus 5.5) 바꾼 파일 — 이슈 #3 촬영 모드 창
 - `App/LifeSize4D/ControlView.swift`(창을 Pause·t / 배치 / 색감 / Debug로 나눔, `PlaybackControls`·`TimeScrubberRow`), 새 파일 `App/LifeSize4D/DebugControls.swift`(`DebugSection`·`DebugSwitchesView`·`RenderQualityRow`·`StatusLine`, `LS4D_SHOW_DEBUG`)
