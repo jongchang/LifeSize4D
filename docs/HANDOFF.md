@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-01 (이슈 #1·#2·#3 머지 뒤, 이슈 #4 프레임별 CSV — 브랜치 `feat/frame-csv`, PR #25)
+- 마지막 갱신: 2026-12-01 (이슈 #4 머지 뒤, 이슈 #22 배치 최소 앞 거리 + #23 재현 절차 — 브랜치 `fix/placement-min-distance`, PR #35. 이슈 #10은 PR #34)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -27,7 +27,7 @@
 - **배치 편집·원안 ↔ 수정안(2026-11-30, 이슈 #2, PR #7 머지)**: 창에 Distance·X·Z(±1.5 m, 배치할 때 보던 방향 기준: X + = 오른쪽, Z + = 내 쪽)·Yaw(±180°) 슬라이더, Save original·Save revision·Original ↔ Revision 버튼. 전환은 배치값만 바꾼다(t·일시정지 그대로). 계산은 `Renderer/Sources/SplatCore/Placement.swift`(테스트 14개), 결정은 DESIGN.md 6절 '배치 편집과 원안 ↔ 수정안'. 27.2 시뮬레이터에서 시험 훅 `LS4D_COMPARE_TEST=4`로 4초마다 전환 5회: 창 표시값·`Showing:`이 바뀌고, 오브젝트가 x 0 ↔ 0.6 m로 옮겨지며, 전환 로그 → 새 배치 첫 프레임 16~71 ms, t는 이어짐(`docs/evidence/issue-2/`). **슬라이더·버튼을 손으로 눌러 보는 확인은 못 함**(시뮬레이터가 자동화 탭을 안 받음) → 기기 확인 순서 5번.
 - **촬영 모드 창(2026-11-30, 이슈 #3)**: 영상에 개발용 스위치 목록이 보이면 미완성처럼 읽혀서, 창에는 **Pause · t · 배치(Distance·X·Z·Yaw, Place in front of me, 원안/수정안) · 색감**만 두고 나머지(Immersive space 토글, 깊이 단계·가림·그림자·솔리드·격자·와이어프레임, Render quality, 상태 줄)는 접힌 **Debug** 안으로 옮김(기능 그대로). 27.2 시뮬레이터 캡처에서 창 높이 약 1,330 → 1,005 px(약 25% 짧음, 펼치면 약 1,415 px. 3840×2160 화면, 캡처를 확대해 눈으로 읽은 값 ±10 px) — `docs/evidence/issue-3/`. 폭은 520 pt 그대로(원안/수정안 버튼 3개가 한 줄에 들어가야 함). 시뮬레이터는 탭을 안 받으므로 펼친 모습은 `LS4D_SHOW_DEBUG=1`로 확인. 몰입 공간이 닫혀 있으면(Debug에서 끔, 또는 열기 실패) 창 맨 위에 **Open immersive space** 버튼이 보인다. **Debug를 손으로 펼치고 접는 확인은 못 함** → 기기 확인 순서 6번.
 - **프레임별 CSV(2026-12-01, 이슈 #4, PR #25)**: `LS4D_CSV=1`이면 앱 Documents에 `frames-<시작시각>-<번호>.csv` — drawable(= command buffer)마다 한 행: frameID·drawableIndex·target·commandBufferID·intervalMs·sortMs·encodeMs·gpuStartS·gpuEndS·splats·trackingState·t·thermalState. 첫 줄 `# build=…,depthPass=…,quality=…,foveation=…,layout=…,views=…,segment=…`. 깊이 단계나 (포비에이션 켬일 때) quality가 바뀌면 기록을 멈추고 45프레임 그대로면 새 파일, `LS4D_CSV_FRAMES=N`이면 파일마다 N프레임. 열 이름은 Codex의 `tools/analyze_frames.py`(PR #19)와 같고, 27.2 시뮬레이터 300프레임 CSV를 그 스크립트가 그대로 읽음(p50/p95 16.67 ms, GPU 행 300/300) — `docs/evidence/issue-4/`. 함께 **1.5초 로그의 간격 평균 분모를 고침**: 첫 구간 뒤에도 89로 나눠 60 Hz에서 16.85 ms로 나왔다(측정값 표의 예전 값). 결정: DESIGN.md 9절 '프레임별 CSV'. **기기 측정(깊이 단계 끔/켬 × 300 × 3)은 아직** → 기기 확인 순서 7번.
-- **진행 중 — 배치 최소 앞 거리(이슈 #22, 브랜치 `fix/placement-min-distance`, Draft PR에 체크리스트)**: 최종 앞 거리(Distance − Z)를 0.5 m 이상으로 묶는다(사용자 결정 2026-12-01: 앞에만, 최소 0.5 m). 같은 PR에 이슈 #23 기기 재현 절차(HANDOFF만). 이어받을 때는 PR 본문 체크리스트의 첫 빈 칸부터.
+- **배치 최소 앞 거리(2026-12-01, 이슈 #22, PR #35)**: 전에는 Distance만 ≥ 0.1 m로 보정한 뒤 Z를 빼서, 창에서 고를 수 있는 값만으로 오브젝트가 발밑(Distance 1.5 · Z +1.5)이나 1 m 뒤(0.5 · +1.5)에 놓였다. **사용자 결정(2026-12-01): 앞에만 두고 최종 앞 거리(Distance − Z)를 0.5 m(Distance 슬라이더 최솟값) 이상으로 묶는다.** X·Yaw는 묶지 않는다. 묶이면 창의 Z 아래에 `Z limited: stays 0.50 m in front`. 계산은 `SplatCore/Placement.swift`(`forwardDistanceM`·`isForwardDistanceClamped`), 테스트 5개(원점·회전 anchor × Distance·Z·X 끝값, 다시 놓기). 순수 계산이라 시뮬레이터 실행은 생략. 기기 확인 9번. 같은 PR에 **이슈 #23(시스템이 몰입 공간을 닫은 뒤 다시 열기) 기기 재현 절차** — 기기 확인 10번, 코드는 재현 뒤.
 - 코드 준비 끝, 기기 확인 대기: **G4**(방 메시 깊이 가림, 접촉 그림자, 손 가림). 가림·그림자 경로는 맥 하네스와 시뮬레이터에서 상자 대역으로 동작 확인.
 - 막힌 것: 없음.
 - **실행해 보지 못한 것**: 포비에이션 켬 상태의 `renderQuality`(기기 전용) / `surfaceClassification`(시뮬레이터는 평면 미지원) / 뷰 2개 layered 스테레오(맥 하네스 `--stereo`로만 확인) / 실제 ARKit 평면·방 메시·손 가림 / 90 Hz.
@@ -35,7 +35,7 @@
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `tools/verify.sh`(둘 다) 또는 `cd Renderer && swift test` → 38개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
+- 단위 테스트: `tools/verify.sh`(둘 다) 또는 `cd Renderer && swift test` → 43개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
@@ -106,6 +106,13 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
    - 꺼내기(맥 터미널, 저장소 폴더, 기기 연결 상태): `xcrun devicectl device copy from --device <기기 이름 또는 UDID> --domain-type appDataContainer --domain-identifier <번들 ID> --source Documents --destination out/device-csv` → `out/device-csv/`에 `frames-*.csv`. 번들 ID는 지금 `com.example.LifeSize4D`(사용자가 바꾸면 그 ID).
    - Xcode로 꺼내기(대안): Window → Devices and Simulators → 기기 선택 → Installed Apps에서 LifeSize4D 선택 → 아래 '⋯'(톱니) → Download Container… → 저장한 `.xcappdata`를 Finder에서 우클릭 → 패키지 내용 보기 → `AppData/Documents/frames-*.csv`. (Xcode 15~16에서 쓰던 메뉴 이름. 27.2에서 이름이 다르면 알려 달라 — 확인 안 됨)
    - 붙일 것: CSV 6개(또는 `out/device-csv/` 폴더째), 콘솔의 `frame CSV:` 줄과 `frame …` 줄 몇 개. 열 상태(`thermalState`)가 `serious` 이상이면 잠시 쉬었다가 다시.
+9. **배치 최소 앞 거리(이슈 #22)**: Distance를 0.5 m로 두고 Z(toward you +)를 끝까지(+1.50) 당긴다 → 펭귄이 0.5 m 앞에서 멈추고(발밑·뒤로 가지 않음) Z 아래에 `Z limited: stays 0.50 m in front`. Z를 0으로 돌리면 문구가 사라지는가. 붙일 것: `placement:` 줄(object 좌표).
+10. **#23 재현 — 시스템이 몰입 공간을 닫은 뒤 다시 열기(코드는 아직 안 고침)**: 목적은 '앱 밖의 동작으로 몰입 공간이 닫혔을 때 창이 그걸 알고 다시 열 수 있는가'를 확인하는 것.
+   1. 앱을 켜서 펭귄이 보이는 상태, 창의 Debug는 접힌 채(창 맨 위에 'Open immersive space' 버튼이 **없어야** 정상).
+   2. 앱 밖의 동작으로 몰입 공간을 닫는다. 하나씩 따로 해 보고 각각 기록: (a) Digital Crown을 한 번 눌러 홈 화면으로, (b) 홈 화면에서 다른 앱을 열기, (c) 다른 앱의 몰입 공간(예: 환경)을 열기. 어느 동작이 몰입 공간을 닫는지는 확인 안 됨(가정) — 펭귄이 사라지면 닫힌 것.
+   3. LifeSize4D 창으로 돌아와서 볼 것: 창 맨 위에 'Open immersive space' 버튼이 보이는가(이슈의 예상: **안 보인다**). Debug를 펼쳐 'Immersive space' 토글이 켜짐/꺼짐 중 무엇인가.
+   4. 다시 열기: 버튼이 보이면 한 번 누른다. 안 보이면 Debug의 'Immersive space'를 껐다 켠다. 펭귄이 다시 나오는가, 몇 번 눌러야 했는가.
+   5. 붙일 것: 2단계 동작마다 Xcode 콘솔의 `layer invalidated, render loop ends` · `immersive space opened` · `immersive space failed to open` 줄(있는 것만, 시각 포함), 3단계 창 사진 한 장, 4단계 결과. 이 결과로 #23의 고칠 방법(몰입 공간 쪽 `onDisappear`·`scenePhase`로 `showImmersiveSpace`를 맞출지)을 정한다.
 
 ## 함정·주의
 - json 카메라 그대로 보면 오브젝트가 거꾸로다. **축은 자산마다 다르다**(DESIGN.md 7절 표): 위는 cat_rotate만 −y, 정면은 +x / −x / +z / 비스듬함. 사이드카 없이 새 자산을 쓰지 말 것.
@@ -118,6 +125,10 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 - 27.2 시뮬레이터에서 `--console-pty`로 띄운 앱이 오류 없이 끝나면 앱 로그가 아니라 시스템 로그(`simctl spawn … log show`)에 원인이 있다.
 - penguin_walk는 t가 커질수록 최저점이 약 30 mm 올라간다(자산 특성, 다른 자산은 2~63 mm). 접지는 모든 t의 최저점 기준이라 t = 1 근처에서 살짝 떠 보일 수 있다.
 - `out/`·`build/`는 산출물이다(지워도 다시 만들 수 있음).
+
+## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #22 배치 최소 앞 거리, #23 재현 절차
+- `Renderer/Sources/SplatCore/Placement.swift`(`minimumDistanceM` 0.1 → 0.5 m = `distanceRangeM.lowerBound`, `requestedForwardDistanceM`·`forwardDistanceM`·`isForwardDistanceClamped`, `resolved(in:)`), `Renderer/Tests/SplatCoreTests/PlacementTests.swift`(5개 추가), `App/LifeSize4D/PlacementControls.swift`('Z limited' 한 줄)
+- 문서 `docs/DESIGN.md`(6절), `docs/HANDOFF.md`(기기 확인 9·10번), `CHANGELOG.md`
 
 ## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #4 프레임별 CSV
 - 새 파일: `Renderer/Sources/SplatCore/FrameTelemetry.swift`(`FrameRunConditions`·`FrameRunInfo`·`FrameSample`·`FrameCSV`·`FrameIntervalStats`·`FrameCSVGate`), `Renderer/Tests/SplatCoreTests/FrameTelemetryTests.swift`(13개), `App/LifeSize4D/FrameRecorder.swift`(`LS4D_CSV`·`LS4D_CSV_FRAMES`, 직렬 큐 파일 쓰기, 빌드 시각·OS·기기·열 상태·추적 상태 이름)
