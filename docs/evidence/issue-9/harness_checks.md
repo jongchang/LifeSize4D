@@ -40,3 +40,8 @@ D는 같은 자리의 '불투명 잔상 × 0.3'과 최대 절대 차 0.0002(floa
 | 참고: main 하네스와 번갈아 4회 (잔상 없음) | main 0.29 ~ 0.68 / 브랜치 0.29 ~ 0.77 | main 4.67 ~ 4.81 / 브랜치 4.68 ~ 4.79 |
 
 정렬은 처음 몇 회에 0.6 ~ 0.8 ms로 튀는 실행이 있다(다른 세션이 같은 맥에서 빌드 중). 기기(M2)는 미측정이다.
+
+## 5. 27.2 시뮬레이터 (앱 경로)
+`SIMCTL_CHILD_LS4D_TEST_BOX=1 SIMCTL_CHILD_LS4D_OFFSET_X=0.6 SIMCTL_CHILD_LS4D_COMPARE_TEST=4 SIMCTL_CHILD_LS4D_GHOST=1 xcrun simctl launch --console-pty …`, 약 30초 동안 4초마다 원안 ↔ 수정안 전환 6회.
+- `sim27_console.log`: 수정안이면 `placement: variant revision | object (0.60, …) | … | ghost (0.00, -1.50) yaw 0.0°`, 원안이면 `ghost off`. `frame` 줄의 그린 splat은 수정안 + 잔상 120,182 / 원안 60,091이다(이 실행의 분모는 자산 1개 기준 60,091이었고, 실행 뒤 커밋에서 '보이는 오브젝트의 splat 합'으로 고쳤다). 정렬은 0.33 ms(원안)에서 0.9~1.5 ms(잔상 켬)로 늘었다(시뮬레이터는 CPU를 같이 써서 맥 하네스보다 큼).
+- `sim27_ghost_crop.png`: 위는 수정안(오른쪽) + 원안 자리 잔상(가운데, 소파·바닥이 비침), 아래는 원안(잔상 없음). 펭귄이 화면 아래에 있어 머리 쪽만 보인다. 토글을 손으로 누르는 확인은 못 했다(시뮬레이터가 자동화 탭을 받지 않음 → `LS4D_GHOST=1`로 켬).
