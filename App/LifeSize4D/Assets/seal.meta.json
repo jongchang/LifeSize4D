@@ -1,0 +1,10 @@
+{
+  "realHeightM": null,
+  "suggestedRealHeightM": 0.9,
+  "upAxis": "+y",
+  "forward": "-x",
+  "loop": "pingpong",
+  "durationS": 3.0,
+  "public": true,
+  "note": "fur seal / sea lion with raised head (body length about 1.8 m). Axes checked on 2026-11-17 with out/assets/axes_sheet_*.png (docs/DESIGN.md section 7). suggestedRealHeightM is a suggestion by Claude, not confirmed: the user decides realHeightM and records why."
+}

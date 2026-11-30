@@ -1,0 +1,299 @@
+// SplatShaders.metal — 4D Gaussian splat evaluation and rasterization.
+//
+// One source file shared by the macOS harness and the visionOS app. It is compiled at run time
+// with MTLDevice.makeLibrary(source:) because `swift build` does not compile .metal files.
+//
+// The math is a port of the web viewer shader
+// (pro-cv-finalproject-cv-09/viewer/web_viewer_final/hybrid.js, lines 350-440; splaTV family).
+// The covariance projection / eigen decomposition structure and the idea of a separate depth
+// output follow MetalSplatter (MIT, https://github.com/scier/MetalSplatter, SplatProcessing.metal).
+//
+// Keep the structs in sync with ShaderTypes.swift.
+
+#include <metal_stdlib>
+using namespace metal;
+
+struct ViewUniforms {
+    float4x4 viewMatrix;        // world -> view, view space is right/up/back (camera looks down -z)
+    float4x4 projectionMatrix;  // view -> clip, reverse-Z
+    float4   viewport;          // xy = logical viewport size in pixels
+};
+
+struct FrameUniforms {
+    ViewUniforms views[2];
+    uint  drawCount;            // number of entries in the sorted index buffer
+    uint  colorMode;            // 0 = blend in gamma space (web look), 1 = sRGB -> linear, blend linear
+    float lowPassPx2;           // added to the 2D covariance diagonal (web: 0)
+    float depthAlphaThreshold;  // depth pass keeps fragments with B >= threshold
+};
+
+struct ObjectUniforms {
+    float4x4 model;             // file (object) space -> world
+    float time;                 // t in [0, 1]
+    uint  baseIndex;            // first splat of this object in the shared buffers
+    uint  count;
+    uint  objectIndex;
+    uint  flags;                // bit 0: solid = ignore the temporal opacity (topacity = 1)
+    uint  pad0;
+    uint  pad1;
+    uint  pad2;
+};
+
+// Output of the compute pass: one per splat, in object (file) space.
+struct EvalSplat {
+    packed_float3 center;       // pos(t)
+    float         alpha;        // rgba.a / 255 * topacity, 0 = skip
+    packed_float3 covA;         // Vrk xx, xy, xz   (Vrk = 4 * Sigma, like the web shader)
+    uint          rgb;          // r | g << 8 | b << 16 (sRGB 8-bit)
+    packed_float3 covB;         // Vrk yy, yz, zz
+    uint          objectIndex;
+};
+
+static inline float2 unpackHalf2x16(uint v) {
+    return float2(float(as_type<half>(ushort(v & 0xffffu))),
+                  float(as_type<half>(ushort(v >> 16))));
+}
+
+// MARK: - 4D evaluation (once per splat per frame)
+
+kernel void evaluateSplats(uint tid [[thread_position_in_grid]],
+                           const device uint *raw [[buffer(0)]],
+                           device EvalSplat *evalOut [[buffer(1)]],
+                           constant ObjectUniforms &obj [[buffer(2)]])
+{
+    if (tid >= obj.count) { return; }
+    uint j = obj.baseIndex + tid;
+    const device uint *w = raw + 16u * j;
+
+    EvalSplat e;
+    e.objectIndex = obj.objectIndex;
+    e.rgb = w[7] & 0x00ffffffu;
+    e.center = float3(0.0);
+    e.covA = float3(0.0);
+    e.covB = float3(0.0);
+    e.alpha = 0.0;
+
+    float2 trbf = unpackHalf2x16(w[15]);
+    float baseAlpha = float(w[7] >> 24) / 255.0;
+    if (!(trbf.y > 0.0) || baseAlpha <= 0.0) {   // padding entries have trbf_scale == 0
+        evalOut[j] = e;
+        return;
+    }
+    float dt = obj.time - trbf.x;
+    float topacity = 1.0;
+    if ((obj.flags & 1u) == 0u) {
+        topacity = exp(-1.0 * pow(dt / trbf.y, 2.0));
+        if (topacity < 0.02) {
+            evalOut[j] = e;
+            return;
+        }
+    }
+
+    float2 m0 = unpackHalf2x16(w[8]), m1 = unpackHalf2x16(w[9]), m2 = unpackHalf2x16(w[10]),
+           m3 = unpackHalf2x16(w[11]), m4 = unpackHalf2x16(w[12]);
+    float4 trot = float4(unpackHalf2x16(w[13]), unpackHalf2x16(w[14])) * dt;
+    float3 tpos = float3(m0.xy, m1.x) * dt + float3(m1.y, m2.xy) * dt * dt + float3(m3.xy, m4.x) * dt * dt * dt;
+    float3 p = float3(as_type<float>(w[0]), as_type<float>(w[1]), as_type<float>(w[2])) + tpos;
+
+    float4 rot = float4(unpackHalf2x16(w[3]), unpackHalf2x16(w[4])) + trot;
+    float3 scale = float3(unpackHalf2x16(w[5]), unpackHalf2x16(w[6]).x);
+    rot /= sqrt(dot(rot, rot));
+
+    // Same constructor order as the GLSL source (both languages are column-major).
+    float3x3 S = float3x3(scale.x, 0.0, 0.0, 0.0, scale.y, 0.0, 0.0, 0.0, scale.z);
+    float3x3 R = float3x3(
+        1.0 - 2.0 * (rot.z * rot.z + rot.w * rot.w), 2.0 * (rot.y * rot.z - rot.x * rot.w), 2.0 * (rot.y * rot.w + rot.x * rot.z),
+        2.0 * (rot.y * rot.z + rot.x * rot.w), 1.0 - 2.0 * (rot.y * rot.y + rot.w * rot.w), 2.0 * (rot.z * rot.w - rot.x * rot.y),
+        2.0 * (rot.y * rot.w - rot.x * rot.z), 2.0 * (rot.z * rot.w + rot.x * rot.y), 1.0 - 2.0 * (rot.y * rot.y + rot.z * rot.z));
+    float3x3 M = S * R;
+    float3x3 Vrk = 4.0 * transpose(M) * M;
+
+    e.center = p;
+    e.alpha = baseAlpha * topacity;
+    e.covA = float3(Vrk[0][0], Vrk[0][1], Vrk[0][2]);
+    e.covB = float3(Vrk[1][1], Vrk[1][2], Vrk[2][2]);
+    evalOut[j] = e;
+}
+
+// MARK: - Rasterization
+
+struct SplatVertexOut {
+    float4 position [[position]];
+    float2 corner;              // quad coordinate in [-2, 2]
+    float4 color;               // rgb (not premultiplied), a
+};
+
+static inline float3 srgbToLinear(float3 c) {
+    float3 lo = c / 12.92;
+    float3 hi = pow((c + 0.055) / 1.055, float3(2.4));
+    return select(hi, lo, c <= float3(0.04045));
+}
+
+vertex SplatVertexOut splatVertex(uint vertexID [[vertex_id]],
+                                  ushort ampID [[amplification_id]],
+                                  constant FrameUniforms &frame [[buffer(0)]],
+                                  const device ObjectUniforms *objects [[buffer(1)]],
+                                  const device EvalSplat *evalSplats [[buffer(2)]],
+                                  const device uint *sortedIndices [[buffer(3)]])
+{
+    SplatVertexOut out;
+    out.position = float4(0.0, 0.0, -1.0, 1.0);   // outside the clip volume
+    out.corner = float2(0.0);
+    out.color = float4(0.0);
+
+    uint splatSlot = vertexID >> 2;
+    if (splatSlot >= frame.drawCount) { return out; }
+    EvalSplat e = evalSplats[sortedIndices[splatSlot]];
+    if (e.alpha <= 0.0) { return out; }
+
+    ViewUniforms view = frame.views[min(uint(ampID), 1u)];
+    float4x4 modelView = view.viewMatrix * objects[e.objectIndex].model;
+    float4 cam = modelView * float4(float3(e.center), 1.0);
+    if (cam.z > -0.05) { return out; }             // behind or too close to the eye
+    float4 pos = view.projectionMatrix * cam;
+    float clip = 1.2 * pos.w;
+    if (pos.x < -clip || pos.x > clip || pos.y < -clip || pos.y > clip) { return out; }
+
+    float3 a = float3(e.covA), b = float3(e.covB);
+    float3x3 Vrk = float3x3(a.x, a.y, a.z,
+                            a.y, b.x, b.y,
+                            a.z, b.y, b.z);
+    float3x3 W = float3x3(modelView[0].xyz, modelView[1].xyz, modelView[2].xyz);
+
+    // Focal lengths in logical pixels. Off-center (per-eye) projection terms vanish in the Jacobian.
+    float2 focal = float2(view.projectionMatrix[0][0], view.projectionMatrix[1][1]) * view.viewport.xy * 0.5;
+    float invZ = 1.0 / cam.z;
+    // Rows of J for right/up/back view space, 2D output in pixels with y up (matches the web's -focal.y).
+    float3 j0 = float3(-focal.x * invZ, 0.0, focal.x * cam.x * invZ * invZ);
+    float3 j1 = float3(0.0, -focal.y * invZ, focal.y * cam.y * invZ * invZ);
+    float3 t0 = j0 * W;   // row vector * matrix
+    float3 t1 = j1 * W;
+    float3 v0 = Vrk * t0;
+    float3 v1 = Vrk * t1;
+    float c00 = dot(t0, v0) + frame.lowPassPx2;
+    float c01 = dot(t0, v1);
+    float c11 = dot(t1, v1) + frame.lowPassPx2;
+
+    float mid = (c00 + c11) / 2.0;
+    float radius = length(float2((c00 - c11) / 2.0, c01));
+    float lambda1 = mid + radius, lambda2 = mid - radius;
+    if (lambda2 < 0.0) { return out; }
+    float2 diag = float2(c01, lambda1 - c00);
+    float diagLen = length(diag);
+    float2 diagonalVector = diagLen > 1e-20 ? diag / diagLen : float2(1.0, 0.0);
+    float2 majorAxis = min(sqrt(2.0 * lambda1), 1024.0) * diagonalVector;
+    float2 minorAxis = min(sqrt(2.0 * lambda2), 1024.0) * float2(diagonalVector.y, -diagonalVector.x);
+
+    const float2 corners[4] = { float2(-2.0, -2.0), float2(2.0, -2.0), float2(-2.0, 2.0), float2(2.0, 2.0) };
+    float2 corner = corners[vertexID & 3u];
+
+    float3 rgb = float3(float(e.rgb & 0xffu), float((e.rgb >> 8) & 0xffu), float((e.rgb >> 16) & 0xffu)) / 255.0;
+    if (frame.colorMode == 1u) { rgb = srgbToLinear(rgb); }
+
+    float2 ndcOffset = (corner.x * majorAxis + corner.y * minorAxis) / view.viewport.xy;
+    out.position = float4(pos.xy + ndcOffset * pos.w, pos.z, pos.w);
+    out.corner = corner;
+    out.color = float4(rgb, e.alpha);
+    return out;
+}
+
+// Color: premultiplied output, blended back-to-front with (ONE, ONE_MINUS_SRC_ALPHA).
+fragment float4 splatColorFragment(SplatVertexOut in [[stage_in]])
+{
+    float A = -dot(in.corner, in.corner);
+    if (A < -4.0) { discard_fragment(); }
+    float B = exp(A) * in.color.a;
+    return float4(B * in.color.rgb, B);
+}
+
+// Depth: second pass, writes the depth of the nearest "solid enough" fragment (color writes off).
+fragment float4 splatDepthFragment(SplatVertexOut in [[stage_in]],
+                                   constant FrameUniforms &frame [[buffer(0)]])
+{
+    float A = -dot(in.corner, in.corner);
+    float B = exp(A) * in.color.a;
+    if (A < -4.0 || B < frame.depthAlphaThreshold) { discard_fragment(); }
+    return float4(0.0);
+}
+
+// MARK: - Scene extras: real-world occluders (room mesh), floor decals (contact shadow, debug grid)
+
+struct OccluderUniforms {
+    float4x4 model;       // mesh anchor -> world
+    float4   params;      // x = bias in meters: pushes the occluder away from the eye
+    float4   debugColor;  // premultiplied; used only by the debug pipeline
+};
+
+struct OccluderVertexIn {
+    float3 position [[attribute(0)]];
+};
+
+struct OccluderVertexOut {
+    float4 position [[position]];
+};
+
+// Depth-only draw of real geometry so that furniture hides virtual content behind it.
+// The bias keeps the noisy reconstructed floor from cutting off feet and the contact shadow.
+vertex OccluderVertexOut occluderVertex(OccluderVertexIn in [[stage_in]],
+                                        ushort ampID [[amplification_id]],
+                                        constant FrameUniforms &frame [[buffer(0)]],
+                                        constant OccluderUniforms &u [[buffer(1)]])
+{
+    ViewUniforms view = frame.views[min(uint(ampID), 1u)];
+    float4 cam = view.viewMatrix * (u.model * float4(in.position, 1.0));
+    float d = length(cam.xyz);
+    cam.xyz *= (d + u.params.x) / max(d, 1e-4);
+    OccluderVertexOut out;
+    out.position = view.projectionMatrix * cam;
+    return out;
+}
+
+fragment float4 occluderFragment(constant OccluderUniforms &u [[buffer(1)]])
+{
+    return u.debugColor;
+}
+
+struct DecalUniforms {
+    float4 center;   // xyz = world position on the floor
+    float4 params;   // x, z half extents in meters, mode (0 = soft shadow, 1 = grid), grid spacing in meters
+    float4 color;    // rgb, a = strength
+};
+
+struct DecalVertexOut {
+    float4 position [[position]];
+    float2 local;    // meters from the center
+};
+
+vertex DecalVertexOut decalVertex(uint vertexID [[vertex_id]],
+                                  ushort ampID [[amplification_id]],
+                                  constant FrameUniforms &frame [[buffer(0)]],
+                                  constant DecalUniforms &u [[buffer(1)]])
+{
+    ViewUniforms view = frame.views[min(uint(ampID), 1u)];
+    float2 c = float2((vertexID & 1u) ? 1.0 : -1.0, (vertexID & 2u) ? 1.0 : -1.0);
+    float3 world = u.center.xyz + float3(c.x * u.params.x, 0.0, c.y * u.params.y);
+    DecalVertexOut out;
+    out.position = view.projectionMatrix * (view.viewMatrix * float4(world, 1.0));
+    out.local = c * u.params.xy;
+    return out;
+}
+
+fragment float4 decalFragment(DecalVertexOut in [[stage_in]],
+                              constant DecalUniforms &u [[buffer(1)]])
+{
+    float2 n = in.local / u.params.xy;
+    float r2 = dot(n, n);
+    float a;
+    if (u.params.z < 0.5) {
+        // Soft contact shadow: Gaussian blob that reaches zero at the edge of the quad.
+        a = u.color.a * exp(-3.0 * r2) * saturate(1.0 - r2);
+    } else {
+        float spacing = max(u.params.w, 1e-3);
+        float2 cell = abs(fract(in.local / spacing + 0.5) - 0.5) * spacing;   // distance to the nearest line
+        float2 width = max(fwidth(in.local), float2(1e-5));
+        float line = 1.0 - saturate(min(cell.x / width.x, cell.y / width.y) - 0.5);
+        a = u.color.a * line * saturate(1.0 - r2);
+    }
+    if (a <= 0.001) { discard_fragment(); }
+    return float4(u.color.rgb * a, a);
+}

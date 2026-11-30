@@ -1,0 +1,118 @@
+# HANDOFF — 지금 어디까지 했나
+
+- 마지막 갱신: 2026-11-18 18:10 KST경
+- 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
+
+## 기기 상태
+- Vision Pro: **준비됨** (2026-11-18 사용자 알림 — 서명·번들 ID는 사용자가 한다). 단 사용자가 이동 중이라 **몇 시간 동안은 기기 연동이 어려움** → 그동안은 기기 없이 되는 일. 기기를 쓸 수 있게 되면 아래 '기기 확인 순서' G2부터.
+- 기기 모델: MQL83LL/A(2024 첫 모델), **M2 8코어 CPU · 10코어 GPU, 16 GB** → 예산은 DESIGN.md 9절(보수적, 맥 수치의 3~4배로 가정).
+
+## 사용자 작업 (Claude가 고치지 않는 것: 서명·기기·런타임)
+- ~~visionOS 27.x 시뮬레이터 런타임 설치~~ → 완료(27.2, 2026-11-18 확인).
+- **서명·번들 ID**: 지금 번들 ID는 임시 `com.example.LifeSize4D`. 기기 빌드 전에 Xcode에서 팀·번들 ID를 바꿔 준다(위 시뮬레이터 명령의 `simctl launch … com.example.LifeSize4D`도 그 ID로 바뀐다).
+- **자산별 `realHeightM` 정하기**: `App/LifeSize4D/Assets/*.meta.json`. 지금은 `null`(앱은 1.0 m로 대체)이고 `suggestedRealHeightM`에 제안값·근거만 있다(penguin_walk만 임시 1.0 m).
+- 서명 관련 오류: 없음(기기 빌드를 시도하지 않음).
+
+## 현재 게이트
+- 통과: **G0**(DESIGN.md) · **G1**(기준 vs Metal PSNR 62~69 dB, 축 확정) · **G2s**(2.5 시뮬레이터에서 몰입 공간에 재생, 캡처·로그) · **G3s**(가짜 바닥 + realHeightM + 모든 t 접지, 숫자 로그)
+- **G2s-27 통과(2026-11-18)**: 27.0 대상 빌드를 **27.2 시뮬레이터**에서 실행. 처음엔 몰입 공간을 열자마자 프로세스가 중단됐다 — `Layer configuration not supported … Code=-18 {foveation_enabled=false}`. SDK `cp_error.h` 116~119행: `-18 = unsupported_render_quality`, **render quality는 포비에이션이 켜져 있어야 한다**. 시뮬레이터는 포비에이션을 지원하지 않는데 26+ 분기가 `maxRenderQuality`를 설정했기 때문. 수정: 포비에이션이 켜졌을 때만 `maxRenderQuality`(`LifeSize4DApp.swift`)와 프레임별 `renderQuality`(`FrameRenderer.swift`)를 설정. 수정 뒤 정상 재생(`out/g2s27/shot1.png`·`shot2.png` — 자세가 달라 재생 확인, 펭귄이 바로 섬), 로그 `out/g2s27/console_sim27.log`.
+  - 이걸로 실제로 실행해 본 것: `queryDrawables()` 분기, **layered 레이아웃**(27.2 시뮬레이터는 layout 2 = layered, 뷰 1개 — 2.5는 dedicated였음), 26+ 분기의 `#available` 처리.
+  - 기기에서는 포비에이션이 켜지므로 원래 코드도 중단되지 않았을 것(가정). 다만 설정에서 포비에이션을 끄면 기기에서도 같은 중단이 났을 것 → 이제 안전.
+- **E2 경로·장면 모듈 완료(2026-11-18, 기기 불필요, 사용자 승인)**: `Packages/ScenePath/`(순수 Swift) — 광선–바닥 교점·원기둥 고르기·제스처 상태 기계(탭/끌기, 바닥 이동, 두 손 요·크기, 시간 문지르기)·손 경로(RDP → 구심 Catmull–Rom → 1 cm 호 길이 표 → 급커브 평활)·따라 걷기·웹 경로/장면 읽기·쓰기·장면 JSON v1. `swift test` **45개 통과**, visionOS 27 대상 타입 검사 통과, 경고 0. 웹 곡선은 웹 원본 JS를 node로 돌린 기준값과 오차 2e-6 이하. **앱에는 아직 연결 안 함**(README 8절). 결정·측정: `Packages/ScenePath/README.md`.
+  - **새 사실**: 자산 8개 중 6개가 파일 안에서 몸이 움직인다(penguin_walk: 1.0 m 기준 한 주기에 앞 259 mm · 옆 −53 mm). → 따라 걷기는 파일 속 진행을 빼고 경로 진행으로 바꾸는 방식으로 결정(INTERACTION 6.3 갱신). bear2는 **뒤로** 105 mm → 정면 축 재확인 필요.
+  - **새 사실**: 웹은 경로 편집기에 자연 3차 스플라인을 그리지만 오브젝트는 균등 Catmull–Rom으로 움직인다(같은 경로에서 최대 57.6 mm 차이). 가져온 웹 경로는 이동 곡선을 쓴다.
+- **G2 진행 중 — 첫 기기 실행(2026-11-18 저녁, 사용자 확인)**: Xcode에서 기기에 빌드·실행, 책상 앞에서 거리를 줄여 **펭귄이 보이는 것까지 확인**. 서명 오류 보고 없음. 남은 것: 두 눈 상 일치, 머리 움직일 때 떨림, 콘솔 `layer:`·`ARKit support:`·`placement:`·`frame` 줄, 버튼·슬라이더 동작(`(re-placed)` 줄).
+- **배치 거리 조절 추가(2026-11-18, 사용자 요청)**: 책상 앞(앞이 벽)에서는 기본 1.5 m 자리가 벽 너머라 방 메시 가림에 가려 안 보였다. 창에 **Distance 슬라이더**(0.5~3.0 m, 끌면 처음 정한 방향을 따라 앞뒤로 이동)와 **Place in front of me** 버튼(지금 보는 방향으로 다시 놓기)을 추가. `LS4D_DISTANCE`는 이제 이 슬라이더의 시작값. 27.2 시뮬레이터에서 `LS4D_DISTANCE=3`·`0.7`로 `placement: … distance 3.00 m / 0.70 m` 로그와 슬라이더 표시값 확인(`out/placement/`). **버튼·슬라이더를 눌러 보는 확인은 못 함**(시뮬레이터 제어 도구가 visionOS 시뮬레이터에 탭을 못 보냄: `hid digitizer not vended`) → 기기에서 확인.
+- 코드 준비 끝, 기기 확인 대기: **G4**(방 메시 깊이 가림, 접촉 그림자, 손 가림). 가림·그림자 경로는 맥 하네스와 시뮬레이터에서 상자 대역으로 동작 확인.
+- 막힌 것: 없음.
+- **실행해 보지 못한 것**: 포비에이션 켬 상태의 `renderQuality`(기기 전용) / `surfaceClassification`(시뮬레이터는 평면 미지원) / 뷰 2개 layered 스테레오(맥 하네스 `--stereo`로만 확인) / 실제 ARKit 평면·방 메시·손 가림 / 90 Hz.
+
+## 실행 방법 (지금 상태로)
+모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
+- G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
+- 단위 테스트: `cd Renderer && swift test` → 8개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과
+- 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
+- Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
+  - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
+  - 접지 숫자: `--ground`, 스테레오: `--stereo`, 성능: `--bench 300 --stereo --size 1920 --world --color linear --focal 1700`
+- 앱 빌드(27.0 대상, 서명 없음): `cd App && xcodebuild -project LifeSize4D.xcodeproj -scheme LifeSize4D -configuration Debug -destination 'generic/platform=visionOS Simulator' -derivedDataPath ../build/DerivedData CODE_SIGNING_ALLOWED=NO build`
+- **27.2 시뮬레이터 실행**(기본): 시뮬레이터 기기 `Apple Vision Pro`(27.2, `5D3DDA04-E68B-4950-8467-59A644F3F467`).
+  1. 빌드: 위 앱 빌드 명령에서 `-destination 'platform=visionOS Simulator,id=5D3DDA04-E68B-4950-8467-59A644F3F467'`
+  2. `xcrun simctl boot 5D3DDA04-E68B-4950-8467-59A644F3F467` → `xcrun simctl install 5D3DDA04-E68B-4950-8467-59A644F3F467 build/DerivedData/Build/Products/Debug-xrsimulator/LifeSize4D.app`
+  3. `SIMCTL_CHILD_LS4D_DISTANCE=3 xcrun simctl launch --console-pty --terminate-running-process 5D3DDA04-E68B-4950-8467-59A644F3F467 com.example.LifeSize4D` → `layer:` 줄에 `layout … rawValue: 2 … views 1 … foveation false`, 이어서 `frame …` 줄
+  4. 캡처 `xcrun simctl io 5D3DDA04-E68B-4950-8467-59A644F3F467 screenshot out/g2s27/shot.png`, 끝 `xcrun simctl shutdown 5D3DDA04-E68B-4950-8467-59A644F3F467`
+  - 앱이 `immersive space opened` 직후 조용히 끝나면: `xcrun simctl spawn <id> log show --last 3m --style compact --predicate 'process == "LifeSize4D"' | grep -i "not supported\|error"`로 Compositor 오류를 찾는다(이번 -18이 이렇게 나왔다).
+- **2.5 시험 실행**(구 런타임, 26 미만 분기 확인용): 위 빌드 명령에서 `-derivedDataPath ../build/DerivedData-sim25`로 바꾸고 끝에 `XROS_DEPLOYMENT_TARGET=2.5`를 붙여 빌드한 뒤:
+  1. `xcrun simctl boot 2B382FBC-8B2B-4A4D-9CA7-042F3786B869` (시뮬레이터 기기 `LifeSize4D-AVP-2.5`, 이 세션에서 만듦. 지금은 꺼 둠). 화면을 보려면 `open -a Simulator`
+  2. `xcrun simctl install booted build/DerivedData-sim25/Build/Products/Debug-xrsimulator/LifeSize4D.app`
+  3. `SIMCTL_CHILD_LS4D_DISTANCE=3 xcrun simctl launch --console-pty booted com.example.LifeSize4D` → 콘솔에 1.5초마다 `[LifeSize4D] frame N | interval … | cpu sort … | gpu … | splats 60091/60091 | t … | floor … | head …`
+  4. 캡처: `xcrun simctl io booted screenshot out/g2s/shot.png` (두 번 찍으면 자세가 달라야 함)
+  5. 끝: `xcrun simctl shutdown 2B382FBC-8B2B-4A4D-9CA7-042F3786B869`
+  - 통과 모습: 방 안 격자 바닥 위에 펭귄이 바로 서서 나를 보고 움직임. 예: `out/g2s/sim25_final.png`
+  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_TEST_BOX=1`(가구 대역 상자), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
+
+## 측정값
+| 항목 | 값 | 조건 |
+| --- | --- | --- |
+| PSNR 기준 vs Metal | 62.1 / 67.6 / 68.6 dB (t 0 / 0.25 / 0.5), 솔리드 모드 t 0: 68.7 dB | 맥 M3 Pro, penguin_walk 60,091개, 800² |
+| CPU 정렬 | 평균 0.30 ms, 최대 0.40 ms | 맥 하네스, 300프레임 |
+| GPU 전체 | 4.5 ms(깊이 단계 끄면 2.6 ms) | 맥, 1920² × 2뷰, 1.5 m |
+| 스테레오 시차 | 25.8 px (기대 23~25 px) | 맥 하네스, 초점 700 px, IPD 63 mm |
+| 접지(penguin_walk, 솔리드) | 파일 높이 1.4931 → 1.000 m(스케일 0.6697 m/단위), 접지 오프셋 0.7518 단위 = 503.5 mm, floater 여유 29.9 mm, 발 들림 최대 29.1 mm | 61단계, 불투명도 ≥ 0.1, 0.5 백분위 |
+| 시뮬레이터(2.5) | 간격 16.67 ms(60 Hz), 정렬 0.3 → 1.1~1.9 ms, 뷰 1개, layout dedicated | Debug, 맥 위 시뮬레이터 |
+| ARKit isSupported(시뮬레이터 2.5) | world = true, plane = false, mesh = false, hand = false | 로그 |
+| 시뮬레이터(27.2) | 간격 16.85 ms(60 Hz), 정렬 0.3~1.7 ms, 인코딩 0.03~0.54 ms, layout layered(2), 뷰 1개, 포비에이션 꺼짐, 머리 (0,0,0) → `fakeBelowHead` | Debug, 2,520프레임. 시뮬레이터 GPU 값(0.2 ms)은 의미 없음 |
+| ARKit isSupported(시뮬레이터 27.2) | world = true, plane = false, mesh = false, hand = false | 로그(2.5와 같음) |
+| 파일 속 이동(한 주기, 1.0 m 기준) | penguin_walk 앞 +259 / 옆 −53 mm, flamingo +187, cat_rotate +214, seal +140, fluffy_fur +134, bear2 −105, bear +5, penguin_slide −15 | `--stride`, 61단계, 불투명도 ≥ 0.1 |
+| 웹 곡선 차이 | 편집기(자연 3차) vs 이동(균등 CR) 최대 57.6 mm / 4.5단위 경로(1단위 = 1 m로 볼 때). 우리 경로 → 웹 내보내기 → 웹 재생 최대 6.1 mm / 4.35 m | ScenePath 테스트 |
+| 기기(M2) | 미측정 | — |
+
+## 다음에 할 일 (순서대로)
+1. ~~27.x 런타임에서 26+ 분기 확인~~ → 완료(G2s-27, 위).
+2. 기기를 쓸 수 있게 되면 기기 확인(아래 순서, G2부터).
+   - ~~기기 없이: PROMPTS.md E2~~ → 완료(위). 기기를 기다리는 동안 더 할 수 있는 것: (a) `InFileMotion` 계산을 SplatCore로 옮기고 ScenePath를 앱에 연결(시뮬레이터에서 핀치 = 마우스 클릭으로 선택·이동·문지르기 확인 — INTERACTION 8절 3번), (b) bear2 정면 축 재확인, (c) PROMPTS.md E1 2·3번.
+3. G5(Opus): `TODO(opus)` 검색 — 자산 선택(지금은 penguin_walk 하나만 번들, 다른 `.splatv`는 메타만 있음), 여러 오브젝트(렌더러는 8개까지 지원, 앱은 1개), 손으로 배치·회전, UI.
+4. 기기 실측 뒤: 깊이 단계 기본값, `occluderBiasM`(0.03), 그림자 크기·세기, `lowPassPx2` 결정.
+
+## 기기 확인 순서 ('기기 준비됨' 이후)
+Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·서명은 사용자). 실행 뒤 Xcode 콘솔의 `[LifeSize4D]` 줄을 붙여 준다(PROMPTS.md B 양식).
+0. 앉아서(책상 앞) 할 때: 창의 **Distance**를 0.7 m 근처로 내리고 **Place in front of me**를 누른다. 책상·벽이 가리면 **Room mesh occlusion**을 잠시 끈다. 서서 트인 쪽을 보고 하면 기본 1.5 m 그대로.
+1. **G2**: 설정 그대로(splat 깊이 단계 꺼짐). 볼 것: 펭귄이 1.5 m 앞에 서서 재생되는가 / 두 눈 상이 맞는가(한쪽 눈씩 감아 보기) / 머리를 움직일 때 떨림. 붙일 것: `layer:` 줄(layout·views·foveation — 기대값 `rawValue: 2`, `views 2`, `foveation true`), `ARKit support:` 줄, `frame …` 줄 3개. 앱이 몰입 공간을 열자마자 끝나면 Xcode 콘솔에서 `Layer configuration not supported` 줄을 찾아 붙인다(코드 번호가 원인: `cp_error.h`).
+2. **G3**: `placement:` 줄의 floor 출처(`planeDetection`이면 정상, 처음 몇 초는 `fakeOrigin`일 수 있음)와 머리 높이(서 있으면 1.4~1.8이어야 원점 = 바닥 가정이 맞음). 발이 바닥에 닿는가. 줄자 옆 사진(높이 = realHeightM).
+3. **G4 체크리스트**
+   - [ ] 'Room mesh wireframe' 켜기: 초록 선이 실제 가구·바닥과 겹치는가, `frame` 줄의 `meshes` > 0
+   - [ ] 소파·의자 뒤에 서서 보면 펭귄이 가려지는가(사진). 경계가 3 cm쯤 뒤로 밀려 보이는 것은 `occluderBiasM` 때문(정상)
+   - [ ] 바닥 메시가 발·그림자를 잘라먹지 않는가(잘리면 bias 0.05로)
+   - [ ] 접촉 그림자가 발 아래 바닥에 붙어 보이는가, 가구 뒤에서는 가려지는가
+   - [ ] 'Splat depth pass' 켜기 → 손을 펭귄 앞·뒤에 놓았을 때 가림이 맞는가, 가장자리 헤일로, `gpu` 값 변화
+   - [ ] 깊이 단계 켬/끔에서 머리를 움직일 때 떨림 차이
+   - [ ] 가상 콘텐츠가 없는 곳에서 손·패스스루가 이상하지 않은가(방 메시 깊이만 남는 영역)
+   - [ ] 'Solid' 끄고 켜며 t 양 끝에서 비침 차이 확인
+   - [ ] 프레임: interval 평균이 11.1 ms 근처인가. 넘으면 Render quality를 낮추고 다시 기록
+
+## 함정·주의
+- json 카메라 그대로 보면 오브젝트가 거꾸로다. **축은 자산마다 다르다**(DESIGN.md 7절 표): 위는 cat_rotate만 −y, 정면은 +x / −x / +z / 비스듬함. 사이드카 없이 새 자산을 쓰지 말 것.
+- 모든 동물 자산의 trbf_center = trbf_scale = 0.5(SPEC의 '0~0.5'와 다름) → 웹 식 그대로면 t 양 끝에서 전체가 0.37배로 흐려진다. 앱 기본은 솔리드 모드(DESIGN.md 8절). G1 비교는 솔리드 없이.
+- 파일의 splat 수에는 0으로 채운 자리가 들어 있다(penguin_walk 60,416 중 325). 읽을 때 뺀다.
+- 셰이더는 `Renderer/Sources/SplatCore/Shaders/SplatShaders.metal` 하나를 실행 중 소스 컴파일한다. Swift 쪽 구조체(`ShaderTypes.swift`: FrameUniforms 304 B, ObjectUniforms 96 B / `SceneExtras.swift`)와 크기를 맞출 것.
+- 2.5 시뮬레이터는 머리 위치가 (0,0,0) → 가짜 바닥이 '머리 아래 1.6 m'. 카메라가 정면만 보므로 발까지 보려면 `LS4D_DISTANCE=3`.
+- `#available(visionOS 26.0, *)` 분기(`FrameRenderer.swift`, `LifeSize4DApp.swift`, `WorldSensing.swift`)는 2.5 시험 실행용이다. 지우지 말 것.
+- **render quality는 포비에이션이 켜져 있을 때만** 설정한다(`maxRenderQuality`·`renderQuality`). 꺼진 상태에서 설정하면 레이어 생성이 -18로 실패하고 프로세스가 중단된다(SDK `cp_error.h` 116~119행, 27.2 시뮬레이터에서 실측). 포비에이션이 꺼지면 'Render quality' 슬라이더는 효과가 없다.
+- 27.2 시뮬레이터에서 `--console-pty`로 띄운 앱이 오류 없이 끝나면 앱 로그가 아니라 시스템 로그(`simctl spawn … log show`)에 원인이 있다.
+- penguin_walk는 t가 커질수록 최저점이 약 30 mm 올라간다(자산 특성, 다른 자산은 2~63 mm). 접지는 모든 t의 최저점 기준이라 t = 1 근처에서 살짝 떠 보일 수 있다.
+- `out/`·`build/`는 산출물이다(지워도 다시 만들 수 있음).
+
+## 2026-11-18 (Opus 5.5) 바꾼 파일
+- `App/LifeSize4D/LifeSize4DApp.swift`(포비에이션 켬일 때만 `maxRenderQuality`), `App/LifeSize4D/FrameRenderer.swift`(같은 조건으로 프레임별 `renderQuality`)
+- `docs/HANDOFF.md`, `docs/DESIGN.md`(9절 스위치 2, 10절 27.2 실측)
+- 배치 거리: `App/LifeSize4D/RenderSettings.swift`(`placementDistance`, `requestPlacement`), `FrameRenderer.swift`(배치 = 머리 위치 + 방향 × 거리, 다시 놓기, `placement:` 로그에 distance), `ControlView.swift`(슬라이더·버튼). 산출물 `out/placement/`
+- 산출물 `out/g2s27/`(로그·캡처)
+- **E2**: `Packages/ScenePath/`(새로 만듦: `Package.swift`, `README.md`, `Sources/ScenePath/{MathUtil,Geometry,Manipulation,Curves,FloorPath,FollowWalk,WebFormat,SceneDocument}.swift`, `Tests/ScenePathTests/*.swift` 7개), `Renderer/Sources/SplatHarness/main.swift`(`--stride` 추가, 렌더 경로는 그대로), `docs/INTERACTION.md`(6.3 ①·8절), `docs/DESIGN.md`(0절 폴더 한 줄)
+- 산출물 `out/stride/stride_all.txt`(자산 8개 파일 속 이동), `out/scenepath/swift_test.log`
+
+## 2026-11-17 (Fable 5.2) 만든·바꾼 파일
+- `docs/DESIGN.md`, `docs/HANDOFF.md`
+- `tools/ref_render.py`, `tools/compare.py`, `tools/g1_check.sh`
+- `Renderer/Package.swift`, `Renderer/Sources/SplatCore/{SplatvAsset,Grounding,SplatSorter,ShaderTypes,SplatRenderer,SceneExtras}.swift`, `Renderer/Sources/SplatCore/Shaders/SplatShaders.metal`, `Renderer/Sources/SplatHarness/main.swift`, `Renderer/Tests/SplatCoreTests/SplatCoreTests.swift`
+- `App/LifeSize4D.xcodeproj/project.pbxproj`, `App/LifeSize4D/{LifeSize4DApp,ControlView,FrameRenderer,WorldSensing,RenderSettings}.swift`, `App/LifeSize4D/Info.plist`, `App/LifeSize4D/Assets/penguin_walk.splatv`(웹 저장소에서 복사), `App/LifeSize4D/Assets/*.meta.json` 8개
+- 시뮬레이터 기기 `LifeSize4D-AVP-2.5` 생성(지울 때: `xcrun simctl delete 2B382FBC-8B2B-4A4D-9CA7-042F3786B869`)

@@ -1,0 +1,15 @@
+{
+  "realHeightM": null,
+  "suggestedRealHeightM": 1.25,
+  "upAxis": "+y",
+  "forward": "-z",
+  "forwardVector": [
+    -0.55,
+    0.0,
+    -0.83
+  ],
+  "loop": "pingpong",
+  "durationS": 3.0,
+  "public": true,
+  "note": "greater flamingo; faces 34 deg off -z (head offset measured). Axes checked on 2026-11-17 with out/assets/axes_sheet_*.png (docs/DESIGN.md section 7). suggestedRealHeightM is a suggestion by Claude, not confirmed: the user decides realHeightM and records why."
+}

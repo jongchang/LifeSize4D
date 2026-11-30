@@ -1,0 +1,31 @@
+# macOS
+.DS_Store
+
+# Xcode
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Local outputs (regenerable). Keep small evidence files in docs/evidence/ instead.
+out/
+
+# Third-party reference code (Apple samples, MetalSplatter). Not ours; see CLAUDE.md.
+reference/
+
+# Device captures and large media go to GitHub Releases or external storage, not git.
+captures/
+*.mov
+*.mp4
+
+# Local-only settings
+*.local.xcconfig
+
+# Claude Code personal settings and worktrees (project rules live in .claude/settings.json)
+.claude/settings.local.json
+.claude/worktrees/

@@ -1,0 +1,10 @@
+{
+  "realHeightM": 1.0,
+  "suggestedRealHeightM": 1.1,
+  "upAxis": "+y",
+  "forward": "+x",
+  "loop": "pingpong",
+  "durationS": 3.0,
+  "public": true,
+  "note": "realHeightM 1.0 is a placeholder (TODO: the user decides). emperor penguin, standing. Axes checked on 2026-11-17 with out/assets/axes_sheet_*.png (docs/DESIGN.md section 7). suggestedRealHeightM is a suggestion by Claude, not confirmed: the user decides realHeightM and records why."
+}

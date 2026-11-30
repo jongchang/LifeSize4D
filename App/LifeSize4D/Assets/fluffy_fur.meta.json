@@ -1,0 +1,10 @@
+{
+  "realHeightM": null,
+  "suggestedRealHeightM": 0.4,
+  "upAxis": "+y",
+  "forward": "+x",
+  "loop": "pingpong",
+  "durationS": 3.0,
+  "public": true,
+  "note": "seal pup (body length about 0.9 m). Axes checked on 2026-11-17 with out/assets/axes_sheet_*.png (docs/DESIGN.md section 7). suggestedRealHeightM is a suggestion by Claude, not confirmed: the user decides realHeightM and records why."
+}

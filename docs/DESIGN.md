@@ -1,0 +1,184 @@
+# DESIGN — 렌더러·좌표·예산 결정
+
+작성: Claude(Fable 5.2), 2026-11-17. 형식: 결정 · 이유 · 검토한 대안 · 확인 안 된 것(가정).
+측정값은 9절 표에 모으고, 무엇을 어떻게 검증했는지는 12절에 있다. '가정'이라고 적힌 것은 SDK 헤더나 실행으로 확인하지 못한 것이다.
+
+읽은 것: Apple 샘플 `reference/InteractingWithVirtualContentBlendedWithPassthrough`(Renderer.swift, Uniforms.swift, App, Scene, Shaders.metal), `reference/RealityKitGaussianSplats`(SplatEntityBuilder.swift, USDLoader.swift), MetalSplatter(Resources/*.metal·h, SplatRenderer.swift의 깊이·블렌드 부분, SplatSorter.swift 머리말), 웹 `hybrid.js` 61~98행(정렬), 350~440행(셰이더), 536행(블렌드), 1217~1238행(투영·뷰 행렬), Xcode 27.2 SDK(`XROS27.2.sdk`, `XRSimulator27.2.sdk`).
+
+## 0. 폴더 구조
+- `Renderer/` — Swift Package `SplatCore`(읽기·4D 평가·정렬·래스터·접지, Metal 셰이더 원본 1개) + 실행 파일 `SplatHarness`(macOS, `swift run`, 서명 불필요).
+- `App/` — visionOS 앱(Xcode 프로젝트). `SplatCore`를 로컬 패키지로 쓴다. 앱과 하네스가 **같은 셰이더 파일·같은 Swift 렌더 코드**를 쓴다.
+- `tools/ref_render.py` — 웹 셰이더 식을 그대로 옮긴 CPU 기준 렌더러(numpy). `tools/compare.py`(PSNR + 나란히 놓은 그림), `tools/g1_check.sh`(G1 한 번에 재현).
+- `Renderer/Tests/SplatCoreTests` — `swift test`(합성 `.splatv`로 읽기·정렬·접지·축·재생 확인).
+- `Packages/ScenePath/` — G5·G6 상호작용 계산과 장면·경로 파일 형식(순수 Swift, 렌더러와 무관, 2026-11-18). 결정·측정은 그 폴더의 README.md와 `docs/INTERACTION.md`. 앱에는 아직 연결 안 함.
+- 셰이더는 `Renderer/Sources/SplatCore/Shaders/SplatShaders.metal` 하나이고, 실행 중 `MTLDevice.makeLibrary(source:)`로 컴파일한다. 이유: `swift build`는 `.metal`을 컴파일하지 않는다 → 하네스와 앱이 같은 원본·같은 경로를 쓰게 하려면 소스 컴파일이 가장 단순. 비용은 시작할 때 1회(9절).
+
+## 1. 렌더 경로 — Compositor Services(혼합 몰입) + Metal 직접 렌더
+- **결정**: `ImmersiveSpace { CompositorLayer }` + `LayerRenderer`, Apple 샘플의 프레임 루프(`queryNextFrame → predictTiming → queryDrawable → optimalInputTime까지 대기 → deviceAnchor 조회 → encodePresent`)를 그대로 쓰고 그리기 부분만 교체. 색 `rgba16Float`, 깊이 `depth32Float`, 역방향 Z(clearDepth 0, compare greater) — 샘플과 동일.
+- **이유(SDK로 확인)**: RealityKit의 `GaussianSplatResource`(`XROS27.2.sdk/.../RealityFoundation.swiftmodule/arm64e-apple-xros.swiftinterface` 7259~7337행)는 버퍼가 `position · scale · rotation · opacity · sphericalHarmonics` 5개뿐이다. 시간·속도·trbf 입력이 없다 → 4D(시간에 따라 위치·회전·불투명도가 바뀜)를 직접 표현할 수 없다. 또 시뮬레이터 SDK(`XRSimulator27.2.sdk`)의 같은 인터페이스에는 `GaussianSplat` 문자열이 0건이고, Apple 샘플도 시뮬레이터에서는 `throw`한다(`SplatEntityBuilder.swift` 44~49행) → 오늘(기기 없음) 검증할 수 없다.
+- **검토한 대안**
+  - RealityKit `GaussianSplatComponent` + 매 프레임 `LowLevelBuffer` 갱신(컴퓨트로 pos·rot·opacity를 다시 써 넣기): 접지 그림자·가림을 RealityKit이 해 주는 장점. 기각 — 매 프레임 갱신이 지원되는지·정렬이 따라오는지 확인 불가(**가정: 정적 전용**), 시뮬레이터 불가, 정렬·블렌드·깊이를 제어할 수 없음.
+  - MetalSplatter를 의존성으로 그대로 사용: 정적 `Splat` 구조(위치·색·공분산 고정)와 비동기 정렬 전제. 4D는 매 프레임 순서가 바뀌므로 구조를 바꿔야 함 → 셰이더 수식(공분산 투영·고유분해)과 깊이 방식만 참고하고 새로 씀(출처 주석).
+- **가정**: 혼합 몰입에서 `CompositorLayer` 출력은 알파 사전곱(premultiplied)으로 패스스루 위에 합성된다(샘플 셰이더 주석 "Premultiply color channel by alpha channel"에 근거, 기기에서 확인).
+
+## 2. 데이터와 4D 평가 — 프레임당 1회 컴퓨트 패스
+- **결정**
+  - GPU 입력: `.splatv`의 texdata를 그대로(64 B/splat, uint32×16) `MTLBuffer`로 올린다. penguin_walk 60,416개 = 3.87 MB.
+  - 컴퓨트 커널 `evaluateSplats`(오브젝트마다 프레임당 1회): 입력 texdata + `t` → 출력 `EvalSplat`(48 B: `center.xyz + alpha`, `covA.xyz + rgb(8비트×3, uint 비트)`, `covB.xyz + pad`). 식은 SPLATV_SPEC 1절(=웹 셰이더)과 같다: `dt = t − c`, `topacity = exp(−(dt/s)²)`, `topacity < 0.02`면 `alpha = 0`(정점 셰이더가 버림), `pos = p + m₀dt + m₁dt² + m₂dt³`, `q = normalize(q + ω·dt)`, `Σ = R S² Rᵀ`. 웹의 `Vrk = 4·MᵀM`의 계수 4는 정점 셰이더의 축 길이 `sqrt(2λ)`와 묶여 결국 표준 가우시안 `exp(−d²/2σ²)`, 절단 `2√2σ`가 된다(유도는 `ref_render.py` 머리말). 우리 셰이더도 같은 값이 나오게 한다.
+  - 공분산은 **파일(오브젝트) 좌표·float32**로 둔다. 모델 행렬(축 보정·스케일·배치)은 정점 셰이더에서 `Σ_view = (W·M₃)Σ(W·M₃)ᵀ`로 곱한다 → 굽지 않고 오브젝트별 행렬만 넘긴다(SPEC 4절 요구).
+- **이유**: 정점 셰이더에서 평가하면(웹 방식) splat당 4정점 × 2눈 = 8번 반복(half 풀기 18개, 쿼터니언, 3×3 곱). 컴퓨트는 1번. 60,416개 기준 483,328회 → 60,416회. 또 정렬 키·접지 계산과 같은 `pos(t)`를 쓴다.
+- **half 대신 float32인 이유**: 스케일 중앙값 3~9 mm(파일 단위) → σ² ≈ 9e-6~8e-5. half의 최소 정규값 6.1e-5보다 작아 비정규 구간(간격 6e-8)에 들어가고, 실제 크기 축소(예: ×0.38)까지 구우면 오차가 5% 수준이 된다. MetalSplatter의 `packed_half3 covA/covB`를 그대로 쓰지 않는 이유.
+- **대안**: 웹처럼 정점 셰이더에서 전부 평가(코드 최소, 버퍼 없음) — 반복 계산과 정렬 키 분리 때문에 기각. 단 G1에서 결과는 같아야 한다.
+- **가정**: 없음(G1에서 기준 렌더와 PSNR로 확인).
+
+## 3. 정렬 — CPU 16비트 계수 정렬, 매 프레임, 두 눈 공용
+- **결정**: 키 = 두 눈 가운데 위치(머리)에서 `pos(t)`까지의 **거리**(오브젝트 좌표로 눈 위치를 옮겨 계산). CPU에서 `pos(t)`(위치 다항식만, 미리 풀어 둔 float SoA 48 B/splat)를 평가해 16비트(65,536칸) 계수 정렬 → 인덱스 버퍼(uint32)로 올린다. 뒤→앞 순서. 한 번 정렬해 두 눈이 같이 쓴다. 오브젝트 여러 개는 전체를 한 배열로 합쳐 정렬(오브젝트 id 8비트 + splat 인덱스 24비트).
+- **이유**
+  - 4D는 머리가 안 움직여도 `t`가 바뀌면 순서가 바뀐다 → MetalSplatter의 '비동기·몇 프레임 늦은 정렬'은 걷는 다리처럼 빠른 부분에서 깜빡임. 60,416개는 CPU 계수 정렬이 프레임 예산 안(9절 측정)이라 동기 정렬이 가능.
+  - 거리 기준: 머리 회전만으로는 순서가 안 바뀜(헤드셋은 회전이 잦다). MetalSplatter도 `sortByDistance = true`.
+  - 웹은 **정적 위치 p**로 정렬한다(`hybrid.js` 78~80행: texdata 워드 0~2만 사용) → 움직임이 큰 splat은 순서가 틀릴 수 있는 근사. 우리는 `pos(t)`로 정렬(더 정확). 기준 렌더러는 두 방식 모두 지원해 차이를 수치로 남긴다.
+- **대안**: GPU 기수 정렬(컴퓨트) — 배경 50만~100만 개가 들어올 때 필요해질 수 있음. 지금은 구현·검증 비용이 큼. 배경은 정적이므로 MetalSplatter식 비동기 정렬로 충분할 것(2주 차 결정). / 비토닉 정렬 — 65,536개에 136패스, 기각.
+- **가정**: 동공 간 거리 약 63 mm에서 눈마다 순서가 달라져 생기는 오류는 1.5 m 거리에서 보이지 않는다(기기에서 확인: 한쪽 눈씩 감고 가장자리 깜빡임 보기).
+
+## 4. 블렌드 — 뒤→앞, 사전곱 'over'
+- **결정**: 정렬 뒤→앞, `src = ONE, dst = ONE_MINUS_SRC_ALPHA`(rgb·alpha 모두). 프래그먼트 출력 `(B·rgb, B)`, `B = exp(−r²)·a`, `r² > 4`면 discard(웹과 같은 식, 사각형 좌표 ±2).
+- **웹과 같은 이유**: 웹은 앞→뒤 + `ONE_MINUS_DST_ALPHA, ONE`('under'). 두 방식 모두 픽셀 결과가 `C = Σᵢ cᵢ aᵢ Πⱼ₍앞₎(1−aⱼ)`, `A = 1 − Π(1−aᵢ)`로 같다(부동소수 오차만 다름). G1에서 기준 렌더러(웹 방식 그대로)와 PSNR로 확인.
+- **뒤→앞을 고른 이유**: 같은 렌더 패스에서 splat보다 먼저 그린 것(접촉 그림자, 디버그 바닥) 위에 자연스럽게 합성된다. 'under'는 먼저 그린 것을 '앞에 있는 것'으로 취급해 그림자가 오브젝트를 덮는다.
+- **색 공간**: 파일 RGB는 sRGB 8비트. 웹은 감마 공간에서 섞는다. visionOS 드로어블 `rgba16Float`는 선형 값을 기대한다(**가정**, MetalSplatter도 sRGB→선형 후 블렌드) → 앱은 `sRGB→선형` 변환 후 선형 공간에서 섞는다. 반투명 가장자리가 웹보다 약간 밝다. 셰이더 유니폼 `colorMode`(0 = 감마 그대로, 1 = 선형)로 G1에서 두 방식 모두 기준과 비교해 차이를 수치로 남긴다.
+- **저역 필터**: 웹에는 `cov2d += 0.3`(픽셀 단위 최소 크기)이 없다. 기본 0(웹과 동일), 유니폼 `lowPassPx2`로 켤 수 있게만 둔다. 멀리서 깜빡임이 보이면 0.3으로(기기 확인 항목).
+
+## 5. 깊이 — 한 패스 안에서 4단계
+역방향 Z, clearDepth 0. 한 `MTLRenderCommandEncoder` 안에서 순서대로:
+1. **방 메시(기기 전용)**: 깊이만 쓰기(colorWriteMask 없음). 실제 가구가 가상 오브젝트를 가리게 하는 가림막.
+2. **접촉 그림자**: 바닥 평면 위 부드러운 타원(검정, 알파 사전곱). 깊이 테스트만(쓰기 없음) → 가구 뒤 그림자는 가려짐.
+3. **splat 색**: 깊이 테스트 `greaterEqual`(방 메시보다 가까운 것만), 깊이 쓰기 없음, 4절 블렌드.
+4. **splat 깊이**: 같은 splat을 다시 그리되 `B < 0.35`인 프래그먼트는 discard, 깊이 쓰기 + `greater`, colorWriteMask 없음. '충분히 불투명한 가장 가까운 면'의 깊이가 남는다.
+- **이유**: 컴포지터는 깊이로 재투영(머리 움직임 보정)을 하고, `upperLimbVisibility(.automatic)`의 손 가림도 깊이를 쓴다(**가정**, 기기 확인). 블렌드 패스에서 깊이를 쓰면 가장 먼저 그린(가장 먼) splat 깊이가 남거나, 테스트를 켜면 블렌드가 깨진다 → 별도 단계가 필요.
+- **대안**: MetalSplatter의 다단계 경로(타일 메모리 imageblock으로 알파 가중 평균 깊이, `MultiStageRenderPath.metal`) — 더 연속적인 깊이. 기각(지금): 시뮬레이터에서 타일 셰이더 지원이 확인 안 됨, 방 메시 깊이 테스트와 합치려면 구조가 더 복잡. 떨림이 보이면 2차로 검토. / 깊이를 아예 안 쓰기: 재투영이 기본 깊이로 되어 머리 움직일 때 오브젝트가 흔들릴 수 있음.
+- **비용**: 4단계는 래스터를 한 번 더 한다(블렌드 없음, discard 있음). 9절 측정으로 예산 확인. 설정으로 끌 수 있게.
+- **가정**: (a) 가상 콘텐츠가 없는(알파 0) 영역에 방 메시 깊이가 남아도 합성·손 가림에 문제가 없다. (b) 깊이 임계 0.35가 가장자리 헤일로를 만들지 않는다. 둘 다 기기 확인 항목(HANDOFF G4 체크리스트).
+- **MSAA**: 쓰지 않음(샘플은 4×). splat은 가우시안이라 가장자리가 이미 부드럽고, 4×는 블렌드·저장 비용이 는다. 방 메시 가림 경계는 계단이 보일 수 있음(기기 확인).
+
+## 6. 좌표·스케일·접지
+- 월드: ARKit 월드(미터, +y 위, 오른손). 뷰 행렬 = `(deviceAnchor.originFromAnchorTransform · view.transform)⁻¹`, 투영 = `drawable.computeProjection(convention: .rightUpBack, viewIndex:)`(샘플 `Uniforms.swift`와 동일).
+- 오브젝트 모델 행렬(굽지 않고 유니폼으로): `M = Placement · T(접지) · S(s) · A`
+  - `A`(축 보정): 파일 좌표 → 정준 좌표(+y 위, +z가 오브젝트 정면). G1에서 확정한 값은 7절.
+  - `s = realHeightM / fileHeight`. `fileHeight` = 모든 t(61단계)에서 '위' 방향 범위(불투명도 ≥ 0.1인 splat만, 0.5~99.5 백분위 — floater 제외).
+  - `T(접지)`: 모든 t에서의 최저점(같은 필터, 0.5 백분위)을 y = 0에, 수평은 t = 0의 중심을 원점에.
+  - `Placement`: 바닥 위 위치 + yaw. 바닥 높이는 `FloorProvider`가 준다.
+- 바닥(`FloorProvider`): `PlaneDetectionProvider.isSupported`이면 분류 floor인 평면 중 머리 아래 가장 가까운 것의 y. 아니면 **가짜 바닥**: y = 0(월드 원점 높이). 머리 높이가 0.3 m보다 낮게 나오면(원점이 바닥이 아닌 경우) `머리 y − 1.6`으로 대체.
+- 공분산 변환: `Σ_view = (W₃·M₃) Σ (W₃·M₃)ᵀ` — 균일 스케일·회전·반사 모두 한 식으로 처리.
+- 투영 야코비안: `rightUpBack`(카메라가 −z를 봄)에서 NDC 단위로 `J = [[P₀₀/(−z), 0, P₀₀·x/z²], [0, P₁₁/(−z), P₁₁·y/z²]]`. 비대칭(눈마다 다른) 투영의 중심 이동 항은 미분에서 사라지므로 `P₀₀, P₁₁`만 쓴다. 사각형 크기도 NDC 단위로 주므로 포비에이션(rasterization rate map)과 무관하다.
+- **가정**: 혼합 몰입에서 ARKit 월드 원점의 y = 0이 바닥 근처다(시뮬레이터·기기에서 머리 높이 로그로 확인).
+
+## 7. 축 — G1에서 확정 (2026-11-17)
+- **결정**: `.splatv` 오브젝트 파일 좌표는 **위 = +y, 정면(부리 방향) = +x**, 오른손 좌표계. 정준 좌표(+y 위, +z 정면)로 가는 `A`는 y축 둘레 회전(반사 없음): 정준 x = −파일 z, 정준 y = 파일 y, 정준 z = 파일 x. 코드: `AxisConvention.splatvDefault`(`Renderer/Sources/SplatCore/Grounding.swift`), 사이드카 `upAxis`·`forward`로 자산별 덮어쓰기.
+- **근거(이미지를 직접 확인)**: json 카메라(위치 (0,0,−3), 단위 회전)를 웹 코드 그대로 OpenCV식(y 아래, z 앞)으로 해석하면 penguin_walk가 **거꾸로** 나온다 — 머리·부리가 화면 아래(= +y), 발이 위(`out/g1/ref_t025.png`, `cmp_t000.png`). yaw 0에서 부리가 화면 오른쪽(+x), yaw 90(카메라가 −x에서 +x를 봄)에서는 등만 보인다(`out/g1/ref_t025_yaw90.png`) → 배가 +x 쪽. 위 = +y, 정면 = +x로 놓고 월드(y 위)에 세운 렌더 `out/g3/world_t025.png`에서 펭귄이 바로 서서 카메라를 본다.
+- SPEC의 '카메라는 OpenCV식' 가정은 **카메라 해석으로는 맞고**(웹 `getViewMatrix`/`getProjectionMatrix`가 그렇게 씀), 다만 그 카메라로 보면 오브젝트가 뒤집혀 있다. 웹 Scene Composer는 레이어 회전으로 세운 것으로 보인다(**가정**, 확인 안 함 — 우리에겐 필요 없음).
+- **다른 자산은 축이 다르다(확인함, 처음 가정은 틀렸음)**: 8개를 네 방향 + 위에서 렌더(`out/assets/axes_sheet_0.png`, `axes_sheet_1.png`)하고 수평 주축·머리 쪽 치우침을 수치로 계산해 정했다. 사이드카 `App/LifeSize4D/Assets/<이름>.meta.json`에 기록, 그 메타로 바닥에 세운 확인 렌더는 `out/assets/world_sheet.png`(8개 모두 바로 서서 카메라를 봄).
+  | 자산 | 위 | 정면 | 비고 |
+  | --- | --- | --- | --- |
+  | penguin_walk | +y | +x | |
+  | bear | +y | +x | |
+  | fluffy_fur | +y | +x | |
+  | seal | +y | −x | |
+  | penguin_slide | +y | −x | 엎드린 자세 |
+  | bear2 | +y | +z | |
+  | flamingo | +y | (−0.55, 0, −0.83) | −z에서 34° 틀어짐 → `forwardVector`로 기록 |
+  | cat_rotate | **−y** | +x | 파일이 다른 자산과 위아래 반대(다리가 +y 쪽) |
+- 따라서 `AxisConvention.splatvDefault`(위 +y, 정면 +x)는 기본값일 뿐이고, **자산마다 사이드카가 있어야 한다**. 새 자산은 `SplatHarness --world --meta <파일>`로 한 장 렌더해 확인한다.
+- 사이드카의 `realHeightM`은 사용자가 정한다(BRIEF 4.2). 지금은 `null`(앱은 1.0 m로 대체)이고 `suggestedRealHeightM`에 Claude 제안값과 근거만 적어 두었다(penguin_walk만 임시 1.0 m).
+
+### G1 결과 — 기준 렌더러와 Metal 비교 (penguin_walk, 800×800, 60,091개 유효)
+| 조건 | PSNR(RGBA float) | 8비트 RGB | 최대 절대 오차 |
+| --- | --- | --- | --- |
+| t = 0, 감마 블렌드 | 62.1 dB | 61.1 dB | 0.019 |
+| t = 0.25, 감마 | 67.6 dB | 64.3 dB | 0.043 |
+| t = 0.5, 감마 | 68.6 dB | 64.9 dB | 0.050 |
+| t = 0.25, 선형 블렌드(기준도 선형) | 69.3 dB | 65.8 dB | 0.060 |
+| t = 0.25, yaw 90 | 69.0 dB | 65.6 dB | 0.064 |
+| t = 0.5, yaw 200·elev 25·dist 2 | 63.7 dB | 60.5 dB | 0.038 |
+- 기준: `tools/ref_render.py`(웹 식 그대로, 앞→뒤 'under', float64) `--sort dist`. Metal: 뒤→앞 'over', rgba16Float, 16비트 계수 정렬. → 4절의 '두 블렌드가 같다'와 2절의 컴퓨트 평가가 맞음을 확인. 남은 차이는 정렬 양자화(65,536칸)와 half 정밀도.
+- 정렬 기준에 따른 차이(같은 Metal 그림 대비): 웹 방식(정적 위치의 z) 46.4 dB, pos(t)의 z 47.4 dB, 최대 오차 0.31 — 겹친 splat의 순서가 달라지는 몇몇 픽셀. 거리 기준을 유지(3절).
+- 파일의 60,416개 중 325개는 0으로 채운 자리(텍스처 폭 맞춤, trbf_scale = 0). 웹은 NaN으로 우연히 안 그려진다. 우리는 읽을 때 뺀다 → 유효 60,091개.
+
+## 8. 시간(재생)
+- 위상 `t ∈ [0,1]`. `durationS`(메타, 없으면 웹과 같은 느낌의 3.14 s 반주기 → 기본 3 s), 모드 `pingpong`(웹 `sin` 왕복과 같은 방향 전환) 또는 `loop`. 일시정지·문지르기는 위상을 직접 설정.
+- 프레임의 `t`는 벽시계가 아니라 `drawable.frameTiming.presentationTime` 기준으로 계산(표시 시각과 맞춰 떨림 방지).
+- `loop`에서는 t = 1 → 0 경계에서 자세가 튄다(자산이 순환 동작으로 만들어지지 않음). 기본은 `pingpong`.
+
+### 시간 불투명도 — 앱은 '솔리드' 모드가 기본 (2026-11-17 추가)
+- **확인한 사실**: 동물 자산 8개 모두 **모든 splat의 trbf_center = 0.5, trbf_scale = 0.5**다(SPEC의 'center 0~0.5'는 실제와 다름). 그러면 `topacity = exp(−((t−0.5)/0.5)²)`는 splat마다 다른 타이밍이 아니라 **오브젝트 전체에 걸리는 하나의 페이드**다: t = 0.5에서 1, t = 0과 1에서 0.37.
+- **결정**: `asset.hasUniformTrbf`인 자산은 앱에서 시간 불투명도를 무시한다(`SplatObject.solidOpacity`, 설정 `solidTemporalOpacity`, 기본 켬). 셰이더 `ObjectUniforms.flags` 비트 0, CPU 정렬·접지 계산도 같은 플래그를 쓴다.
+- **이유**: 실제 크기로 방에 서 있는 오브젝트가 3초마다 반투명(속이 비쳐 보임)해졌다 돌아오면 '거기 있다'는 느낌이 깨진다. 비교 그림 `out/g1b/web_vs_solid_t000.png`: t = 0에서 웹 방식은 몸통 안쪽이 얼룩처럼 비친다(불투명 영역 평균 알파 0.916 → 솔리드 0.976). 웹은 `sin` 시간이라 양 끝에 오래 머물러 대부분의 시간 동안 흐린 상태다.
+- **검증**: 기준 렌더러에도 `--solid`를 넣어 비교 — t = 0에서 68.7 dB, t = 0.5에서는 웹 방식과 같은 그림(68.6 dB). G1 비교(웹과 같은 식)는 그대로 `solid` 없이 한다.
+- **대안**: 웹 그대로(충실하지만 흐림) / 균일하지 않은 trbf를 가진 자산이 들어오면 자동으로 웹 방식(`hasUniformTrbf == false`).
+
+## 9. 프레임 예산 (90 Hz = 11.1 ms) — 맥 실측 + M2 보수적 가정
+| 단계 | 예산 | 측정(M3 Pro, penguin_walk 60,091개, 300프레임 평균/최대) | 비고 |
+| --- | --- | --- | --- |
+| CPU 키 계산 + 계수 정렬 | ≤ 1.5 ms | 0.30 / 0.40 ms | 5개(약 30만 개)면 약 1.5 ms 예상 |
+| CPU 인코딩(컴퓨트 + 그리기 명령) | ≤ 0.3 ms | 0.02 / 0.08 ms | |
+| GPU 전체(4D 평가 + 색 + 깊이), 1920×1920 × 2뷰 | ≤ 7 ms | 4.5 ms(깊이 패스 끔: 2.6 ms) | 오브젝트가 1.5 m 앞, 화면 높이의 약 1/3 |
+| GPU 전체, 800×800 × 1뷰 | — | 1.3 ms | G1 비교 조건 |
+| 셰이더 소스 컴파일 + 파이프라인(시작 1회) | — | 약 325 ms(캐시 뒤 2~43 ms) | |
+| 자산 읽기 + 접지 계산(시작 1회) | — | 2.7~12 ms + 32 ms | 61단계 |
+| 여유 | ≥ 2 ms | | |
+- 측정 명령: `cd Renderer && swift run -c release SplatHarness --asset <penguin_walk.splatv> --bench 300 --stereo --size 1920 --world --color linear --focal 1700`. GPU 시간은 `commandBuffer.gpuEndTime − gpuStartTime`. 최대값(27.9 ms)은 첫 몇 프레임의 준비 비용이 섞인 값.
+- 깊이 패스가 GPU 시간의 약 43%(1.9 ms)다 → 기기에서 예산이 모자라면 가장 먼저 줄일 곳(해상도 절반 깊이, 또는 imageblock 방식).
+### 기기와 보수적 예산 (사용자 확인, 2026-11-17)
+- **기기**: Apple Vision Pro MQL83LL/A(2024년 첫 모델) — **M2, 8코어 CPU · 10코어 GPU, 16 GB**. 위 표의 맥(M3 Pro, 18코어 GPU급) 수치는 **낙관적 하한**으로만 쓴다. 근거: GPU 코어 수가 적고, 기기는 같은 SoC로 추적·패스스루 합성도 함께 돌리며, 눈당 렌더 해상도가 맥 시험(1920²)보다 크고, 열 제한이 있다. → 기기 GPU 시간을 맥의 **3~4배로 가정**하고 계획한다(가정, 첫 기기 실행에서 실측으로 교체).
+- **보수적 예산(M2, 90 Hz = 11.1 ms)**
+  | 구성 | splat 수 | 맥 실측/추정 GPU | M2 가정(×3~4) | 판단 |
+  | --- | --- | --- | --- | --- |
+  | 오브젝트 1개, 깊이 단계 켬 | 6만 | 4.5 ms | 14~18 ms | **초과 가능** → 깊이 단계 끄거나 품질 낮춤 |
+  | 오브젝트 1개, 깊이 단계 끔 | 6만 | 2.6 ms | 8~10 ms | 경계 |
+  | 오브젝트 3~5개, 깊이 단계 끔 | 18만~30만 | 화면 점유에 비례(추정 4~8 ms) | 12~30 ms | 품질 스위치 필수 |
+  | 배경 | 25만~50만부터 | 미측정 | — | 2주 차, 기기 실측 뒤 결정 |
+- **계획 한도**: 동시 오브젝트 **3~5개**(코드 한도 `SplatRenderer.maxObjects = 8`), 배경은 **25만~50만 개부터** 시작해 실측으로 올린다(100만은 M2에서 기본값으로 두지 않는다).
+- **끌 수 있는 스위치(유지할 것)** — `App/LifeSize4D/RenderSettings.swift`
+  1. `splatDepthPass`(splat 깊이 단계): 끄면 GPU 약 43% 절감(맥 기준). 끄면 재투영·손 가림이 방 메시 깊이만 쓴다.
+  2. `renderQuality`(Compositor `LayerRenderer.Configuration.maxRenderQuality` + 포비에이션): 눈당 해상도를 낮춘다. **포비에이션이 켜져 있을 때만 쓸 수 있다**(SDK `cp_error.h` 116~119행 `unsupported_render_quality = -18`: "foveation is disabled" 이면 레이어 생성 실패 → 프로세스 중단, 27.2 시뮬레이터에서 실측 2026-11-18). 포비에이션이 꺼진 환경(시뮬레이터)에서는 이 스위치가 없는 것으로 보고 1·3·4만 쓴다.
+  3. `maxSplatPixelRadius`(큰 splat 상한, 지금은 웹과 같은 1024) · `lowPassPx2` — 덮어그리기(overdraw) 조절.
+  4. 접촉 그림자·방 메시 가림 각각 켬/끔.
+  - 기본값은 **보수적으로**: 기기 첫 실행은 `splatDepthPass = false`로 시작해 프레임 시간을 본 뒤 켠다.
+- CPU 쪽은 여유가 크다: 정렬 0.3 ms/6만 개(M3 Pro) → M2에서 2배로 봐도 5개(30만) 약 3 ms. 3 ms를 넘으면 오브젝트별로 프레임을 번갈아 정렬(2주 차).
+- 기기에서 첫 실행 때 로그의 `sort/encode ms`와 Metal HUD GPU 시간을 HANDOFF 측정값 표에 기록한다.
+
+## 10. 시뮬레이터/기기 분기
+| 기능 | 기기 | 시뮬레이터 | 분기 방법 |
+| --- | --- | --- | --- |
+| WorldTracking(머리 포즈) | 됨 | 됨(2023 포럼 기준, 가정) | `WorldTrackingProvider.isSupported` |
+| 바닥 | PlaneDetection(floor) | 가짜 바닥 y = 0 | `PlaneDetectionProvider.isSupported` |
+| 방 메시 가림 | SceneReconstruction | 없음(가림 없이 그림) | `SceneReconstructionProvider.isSupported` |
+| 손 가림 | `upperLimbVisibility(.automatic)` + splat 깊이 | 없음 | 장면 수식어는 항상 적용 |
+| 손 추적(경로 그리기, G6) | HandTracking | 없음 | `HandTrackingProvider.isSupported` |
+| 스테레오 | layered + 정점 증폭 | **뷰 1개, dedicated**(2.5 런타임 실측) | `drawable.views.count`, `configuration.layout` |
+- 컴파일 분기(`#if targetEnvironment(simulator)`)는 쓰지 않고 실행 중 `isSupported`만 쓴다. `isSupported`는 SDK C 헤더에 `ar_*_provider_is_supported`로 있음(`ARKit.framework/Headers/plane_detection.h` 506행, `scene_reconstruction.h` 704행, `hand_tracking.h` 307행, `world_tracking.h` 397행).
+- 배포 대상 visionOS 27.0. **이 맥에는 visionOS 시뮬레이터 런타임이 2.5만 있다**(27.x 없음) → 27.0 대상 앱은 빌드만 되고 실행은 런타임 설치 뒤.
+- **2.5 런타임 시험 실행(결정)**: SDK 27.2는 배포 대상 2.5를 허용한다(`SDKSettings.json`의 `ValidDeploymentTargets`). 프로젝트 설정은 27.0으로 두고, 명령줄에서만 `XROS_DEPLOYMENT_TARGET=2.5`로 낮춘 빌드를 2.5 시뮬레이터에서 돌려 프레임 루프·셰이더·접지·가림 경로를 실제로 실행해 본다. 이를 위해 visionOS 26+ API(`queryDrawables`, `renderQuality`, `surfaceClassification`)는 `#available(visionOS 26.0, *)`로 감싸고 이전 API로 대체한다. 27.x에서만 타는 분기(`queryDrawables` 등)는 **아직 실행해 보지 못했다**.
+- **2.5 시뮬레이터 실측(2026-11-17, 로그 `out/g2s/console_sim25_final.log`)**: `isSupported` — world = true, plane = false, mesh = false, hand = false(포럼 내용과 일치). layout = dedicated(rawValue 0), 뷰 1개, 포비에이션 꺼짐, 60 Hz(간격 16.67 ms). 장치 앵커는 `isTracked = true`이지만 **위치가 (0, 0, 0)** — 월드 원점이 바닥이 아니라 머리다 → 가짜 바닥은 '머리 아래 1.6 m'(`fakeBelowHead`) 경로를 탄다. 기기에서는 원점이 바닥일 것(11절 가정 4)이라 `fakeOrigin` 또는 평면 검출 경로가 된다.
+- **27.2 시뮬레이터 실측(2026-11-18, Opus 5.5, 로그 `out/g2s27/console_sim27.log`)**: 27.0 대상 빌드가 실행됨. `isSupported`는 2.5와 같음(world만 true). layout = **layered**(rawValue 2, 2.5는 dedicated), 뷰 1개, 포비에이션 꺼짐(`supportsFoveation` false), 60 Hz(간격 16.85 ms), 머리 위치 (0,0,0) → `fakeBelowHead`. 정렬 0.3~1.7 ms(2.5와 같은 경향, 11절 가정 9). `queryDrawables()` 분기와 layered(1층) 렌더 타깃 경로가 이걸로 처음 실행됐다. 처음 실행에서 render quality 설정 때문에 중단 → 9절 스위치 2의 조건 추가.
+- 시뮬레이터에서 가림 경로 확인: 환경 변수 `LS4D_TEST_BOX=1`로 가구 대역 상자를 넣으면 상자 뒤의 펭귄 아래쪽·격자가 잘리고 방이 그대로 보인다(`out/g2s/sim25_box_zoom.png`). 깊이 단계(`LS4D_DEPTH_PASS=1`)도 같이 켠 상태.
+
+## 11. 확인 안 된 것 모음(가정)
+1. `CompositorLayer` 혼합 몰입의 합성은 알파 사전곱, 색은 선형 `rgba16Float`.
+2. 손 가림(`.automatic`)·재투영이 우리가 쓴 깊이를 쓴다.
+3. 알파 0 영역의 방 메시 깊이가 부작용이 없다.
+4. ARKit 월드 원점 y = 0 ≈ 바닥.
+5. 시뮬레이터에서 WorldTracking이 되고 PlaneDetection·SceneReconstruction·HandTracking은 안 된다(실행 중 `isSupported` 로그로 확인).
+6. RealityKit `GaussianSplatResource`는 매 프레임 버퍼 갱신을 전제로 하지 않는다(공개 인터페이스에 시간 입력이 없다는 것만 확인).
+7. 한 번의 정렬을 두 눈이 공유해도 눈에 띄는 오류가 없다.
+8. 27.x 런타임·기기에서 `queryDrawables`가 드로어블 1개(layered, 뷰 2개)를 준다. 여러 개를 주면 드로어블마다 다시 정렬한다(코드는 대응, 실행 안 해 봄).
+9. 시뮬레이터에서 정렬 시간이 실행 초반 0.31 ms(하네스와 같음 → 패키지의 `-O`는 적용된 것으로 판단)에서 1.1~1.9 ms로 올라간다. 시뮬레이터와 CPU를 나눠 쓰기 때문으로 본다(가정). 기기에서 `cpu sort` 값을 보고 1 ms를 넘으면 원인을 다시 본다.
+
+## 12. 검증 수단 요약
+| 무엇을 | 어떻게 | 결과 |
+| --- | --- | --- |
+| 4D 평가·투영·블렌드 | `zsh tools/g1_check.sh`(기준 렌더러 vs Metal) | 62~69 dB |
+| 읽기·정렬 순서·접지·축·재생 | `cd Renderer && swift test` | 8개 통과 |
+| 스테레오(2층 타깃 + 정점 증폭) | `SplatHarness --stereo` | 시차 25.8 px(기대 23~25 px, 방향 맞음), `out/g3/world_stereo_LR.png` |
+| 가림막·그림자·격자 | `SplatHarness --world --extras`, 시뮬레이터 `LS4D_TEST_BOX=1` | `out/g3/world_extras_t025_over_white.png`, `out/g2s/sim25_box_zoom.png` |
+| 앱 프레임 루프 | 2.5 시뮬레이터 시험 실행 | `out/g2s/sim25_final.png`, 콘솔 로그 |
+| 26+ 분기(`queryDrawables`, layered 1층) | 27.2 시뮬레이터 실행 | `out/g2s27/shot1.png`, `console_sim27.log` |
+| 기기에서만 | HANDOFF '기기 확인 순서' | 대기 |
