@@ -167,6 +167,7 @@ final class FrameRenderer: @unchecked Sendable {
         while true {
             if layerRenderer.state == .invalidated {
                 appLog("layer invalidated, render loop ends")
+                state.placementTracking = PlacementTrackingStatus()   // the window must not show a stale state
                 world.stop()
                 return
             } else if layerRenderer.state == .paused {

@@ -56,8 +56,14 @@ struct PlacementTrackingMonitor {
         var placeReason: PlacementHold.PlaceReason?
     }
 
+    /// A tracking change is logged at most this often, so a flickering state does not flood the console.
+    private static let trackingLogIntervalS: TimeInterval = 0.5
+
     private var hold = PlacementHold()
     private var testHook = TrackingTestHook.fromEnvironment()
+    private var loggedTracking: PlacementTracking?
+    private var lastTrackingLogTime = -TimeInterval.infinity
+    private var unloggedTrackingChangeCount = 0
 
     /// `requested`: "Place in front of me" was pressed since the last frame. `time`: presentation time (s).
     mutating func step(deviceAnchor: DeviceAnchor?, isWorldTrackingSupported: Bool, requested: Bool,
@@ -66,19 +72,24 @@ struct PlacementTrackingMonitor {
         var isRequested = requested
         if let forced = testHook?.step(time: time) {
             tracking = forced.tracking ?? tracking
-            isRequested = isRequested || forced.requestsPlacement
+            isRequested = isRequested || forced.shouldRequestPlacement
         }
         let step = hold.step(tracking: tracking, requested: isRequested)
-        if step.trackingChanged {
-            appLog("tracking: \(tracking.rawValue)" + (tracking.canAnchorPlacement ? "" : " — placement on hold"))
+        if step.hasTrackingChanged { unloggedTrackingChangeCount += 1 }
+        if tracking != loggedTracking, time - lastTrackingLogTime >= Self.trackingLogIntervalS {
+            let flicker = unloggedTrackingChangeCount > 1 ? " (after \(unloggedTrackingChangeCount) changes)" : ""
+            appLog("tracking: \(tracking.rawValue)" + (tracking.canAnchorPlacement ? "" : " — placement on hold") + flicker)
+            loggedTracking = tracking
+            lastTrackingLogTime = time
+            unloggedTrackingChangeCount = 0
         }
-        if step.requestHeld {
+        if step.isRequestHeld {
             appLog("placement: request held (tracking \(tracking.rawValue)), keeping the last placement")
         }
         if step.placeReason == .heldRequest {
             appLog("placement: tracking recovered, placing the held request")
         }
-        if step.trackingChanged || step.requestHeld || step.placeReason != nil {
+        if step.hasTrackingChanged || step.isRequestHeld || step.placeReason != nil {
             state.placementTracking = PlacementTrackingStatus(tracking: tracking, isWaiting: hold.isWaiting)
         }
         return Step(tracking: tracking, placeReason: step.placeReason)
@@ -96,7 +107,7 @@ struct TrackingTestHook {
     struct Forced {
         /// nil = use the real tracking.
         var tracking: PlacementTracking?
-        var requestsPlacement: Bool
+        var shouldRequestPlacement: Bool
     }
 
     let periodS: TimeInterval
@@ -117,7 +128,7 @@ struct TrackingTestHook {
         let isLimited = periodIndex % 2 == 1
         let isNewPeriod = periodIndex != lastPeriodIndex
         lastPeriodIndex = periodIndex
-        return Forced(tracking: isLimited ? .limited : nil, requestsPlacement: isLimited && isNewPeriod)
+        return Forced(tracking: isLimited ? .limited : nil, shouldRequestPlacement: isLimited && isNewPeriod)
     }
 }
 

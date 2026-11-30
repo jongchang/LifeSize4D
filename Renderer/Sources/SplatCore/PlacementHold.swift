@@ -39,9 +39,9 @@ public struct PlacementHold: Sendable {
         /// nil = keep the current placement (or the fallback before the first one).
         public var placeReason: PlaceReason?
         /// Tracking differs from the previous frame (also true on the first frame).
-        public var trackingChanged: Bool
+        public var hasTrackingChanged: Bool
         /// A request arrived this frame and was held.
-        public var requestHeld: Bool
+        public var isRequestHeld: Bool
     }
 
     /// Tracking seen on the previous frame; nil before the first.
@@ -57,16 +57,16 @@ public struct PlacementHold: Sendable {
     public var isWaiting: Bool { hasHeldRequest || !hasPlaced }
 
     public mutating func step(tracking: PlacementTracking, requested: Bool) -> Step {
-        let trackingChanged = tracking != self.tracking
+        let hasTrackingChanged = tracking != self.tracking
         self.tracking = tracking
         guard requested || isWaiting else {
-            return Step(placeReason: nil, trackingChanged: trackingChanged, requestHeld: false)
+            return Step(placeReason: nil, hasTrackingChanged: hasTrackingChanged, isRequestHeld: false)
         }
         guard tracking.canAnchorPlacement else {
             // A repeated press while a request is already held is not a new event.
-            let requestHeld = requested && !hasHeldRequest
+            let isRequestHeld = requested && !hasHeldRequest
             if requested { hasHeldRequest = true }
-            return Step(placeReason: nil, trackingChanged: trackingChanged, requestHeld: requestHeld)
+            return Step(placeReason: nil, hasTrackingChanged: hasTrackingChanged, isRequestHeld: isRequestHeld)
         }
         let reason: PlaceReason
         if !hasPlaced {
@@ -78,6 +78,6 @@ public struct PlacementHold: Sendable {
         }
         hasPlaced = true
         hasHeldRequest = false
-        return Step(placeReason: reason, trackingChanged: trackingChanged, requestHeld: false)
+        return Step(placeReason: reason, hasTrackingChanged: hasTrackingChanged, isRequestHeld: false)
     }
 }

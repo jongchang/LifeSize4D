@@ -14,9 +14,9 @@ final class PlacementHoldTests: XCTestCase {
     func testFirstTrackedFramePlacesThenKeeps() {
         var hold = PlacementHold()
         XCTAssertEqual(hold.step(tracking: .tracked, requested: false),
-                       Step(placeReason: .first, trackingChanged: true, requestHeld: false))
+                       Step(placeReason: .first, hasTrackingChanged: true, isRequestHeld: false))
         XCTAssertEqual(hold.step(tracking: .tracked, requested: false),
-                       Step(placeReason: nil, trackingChanged: false, requestHeld: false))
+                       Step(placeReason: nil, hasTrackingChanged: false, isRequestHeld: false))
         XCTAssertFalse(hold.isWaiting)
     }
 
@@ -38,13 +38,13 @@ final class PlacementHoldTests: XCTestCase {
         var hold = PlacementHold()
         _ = hold.step(tracking: .tracked, requested: false)
         XCTAssertEqual(hold.step(tracking: .limited, requested: true),
-                       Step(placeReason: nil, trackingChanged: true, requestHeld: true))
+                       Step(placeReason: nil, hasTrackingChanged: true, isRequestHeld: true))
         // The last valid placement stays while tracking is limited.
         XCTAssertEqual(hold.step(tracking: .limited, requested: false),
-                       Step(placeReason: nil, trackingChanged: false, requestHeld: false))
+                       Step(placeReason: nil, hasTrackingChanged: false, isRequestHeld: false))
         XCTAssertTrue(hold.hasHeldRequest)
         XCTAssertEqual(hold.step(tracking: .tracked, requested: false),
-                       Step(placeReason: .heldRequest, trackingChanged: true, requestHeld: false))
+                       Step(placeReason: .heldRequest, hasTrackingChanged: true, isRequestHeld: false))
         XCTAssertFalse(hold.hasHeldRequest)
         XCTAssertNil(hold.step(tracking: .tracked, requested: false).placeReason)
     }
@@ -52,14 +52,14 @@ final class PlacementHoldTests: XCTestCase {
     func testRepeatedPressesWhileHeldAreOneRequest() {
         var hold = PlacementHold()
         _ = hold.step(tracking: .tracked, requested: false)
-        XCTAssertTrue(hold.step(tracking: .noAnchor, requested: true).requestHeld)
-        XCTAssertFalse(hold.step(tracking: .noAnchor, requested: true).requestHeld)
+        XCTAssertTrue(hold.step(tracking: .noAnchor, requested: true).isRequestHeld)
+        XCTAssertFalse(hold.step(tracking: .noAnchor, requested: true).isRequestHeld)
         XCTAssertEqual(hold.step(tracking: .tracked, requested: false).placeReason, .heldRequest)
     }
 
     func testRequestBeforeFirstPlacementRecoversAsFirst() {
         var hold = PlacementHold()
-        XCTAssertTrue(hold.step(tracking: .limited, requested: true).requestHeld)
+        XCTAssertTrue(hold.step(tracking: .limited, requested: true).isRequestHeld)
         XCTAssertEqual(hold.step(tracking: .tracked, requested: false).placeReason, .first)
         XCTAssertFalse(hold.isWaiting)
     }
@@ -75,8 +75,8 @@ final class PlacementHoldTests: XCTestCase {
         var hold = PlacementHold()
         _ = hold.step(tracking: .tracked, requested: false)
         XCTAssertEqual(hold.step(tracking: .limited, requested: false),
-                       Step(placeReason: nil, trackingChanged: true, requestHeld: false))
+                       Step(placeReason: nil, hasTrackingChanged: true, isRequestHeld: false))
         XCTAssertEqual(hold.step(tracking: .tracked, requested: false),
-                       Step(placeReason: nil, trackingChanged: true, requestHeld: false))
+                       Step(placeReason: nil, hasTrackingChanged: true, isRequestHeld: false))
     }
 }
