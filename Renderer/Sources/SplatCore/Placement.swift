@@ -51,8 +51,12 @@ public struct PlacementPose: Equatable, Sendable {
     public static let offsetLimitM: Float = 1.5
     /// The yaw slider runs from −limit to +limit (degrees).
     public static let yawLimitDegrees: Float = 180
-    /// Distances below this are clamped so the object never sits on the viewer.
-    public static let minimumDistanceM: Float = 0.1
+    /// The object never stands closer than this in front of the anchor, after the Z offset (m). Equal to the
+    /// Distance slider's minimum, so Z cannot bring it closer than Distance alone can, and never onto or behind the
+    /// viewer (issue #22, user decision 2026-12-01).
+    public static let minimumDistanceM: Float = distanceRangeM.lowerBound
+    /// Shortfalls below this are float noise at the boundary, not a clamp worth showing (m).
+    static let clampToleranceM: Float = 1e-3
     public static let defaultDistanceM: Float = 1.5
 
     /// Distance from the anchor origin along the anchor's forward direction (m).
@@ -75,10 +79,21 @@ public struct PlacementPose: Equatable, Sendable {
     /// The same pose without the X/Z offsets and yaw edit: where "Place in front of me" puts the object.
     public var base: PlacementPose { PlacementPose(distanceM: distanceM) }
 
-    /// Returns the world floor position and yaw of the object for this pose in `anchor`.
+    /// How far in front of the anchor the window values ask for: Distance minus the Z offset (m). Can be negative.
+    public var requestedForwardDistanceM: Float { distanceM - offsetZM }
+
+    /// How far in front of the anchor the object stands: the requested distance, at least `minimumDistanceM` (m).
+    public var forwardDistanceM: Float { max(requestedForwardDistanceM, Self.minimumDistanceM) }
+
+    /// True when the minimum distance overrides Distance and Z (the window says "Z limited").
+    public var isForwardDistanceClamped: Bool {
+        requestedForwardDistanceM < Self.minimumDistanceM - Self.clampToleranceM
+    }
+
+    /// Returns the world floor position and yaw of the object for this pose in `anchor`. The X offset and yaw are
+    /// never limited; only the distance in front is (`forwardDistanceM`).
     public func resolved(in anchor: PlacementAnchor) -> FloorPlacement {
-        let distance = max(distanceM, Self.minimumDistanceM)
-        let position = anchor.origin + anchor.forward * distance + anchor.right * offsetXM - anchor.forward * offsetZM
+        let position = anchor.origin + anchor.forward * forwardDistanceM + anchor.right * offsetXM
         return FloorPlacement(x: position.x, z: position.z, yaw: anchor.facingYaw + yawDegrees * .pi / 180)
     }
 }

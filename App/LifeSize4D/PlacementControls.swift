@@ -27,6 +27,11 @@ struct PlacementControlsView: View {
                           step: Self.offsetStepM, valueText: String(format: "%+.2f m", model.placementPose.offsetXM))
             LabeledSlider(title: "Z (toward you +)", value: $model.placementPose.offsetZM, range: offsetRange,
                           step: Self.offsetStepM, valueText: String(format: "%+.2f m", model.placementPose.offsetZM))
+            // Issue #22: Distance − Z is kept at least minimumDistanceM, so pulling Z further has no effect.
+            if model.placementPose.isForwardDistanceClamped {
+                Text(String(format: "Z limited: stays %.2f m in front", PlacementPose.minimumDistanceM))
+                    .font(.caption)
+            }
             LabeledSlider(title: "Yaw", value: $model.placementPose.yawDegrees,
                           range: -PlacementPose.yawLimitDegrees...PlacementPose.yawLimitDegrees, step: Self.yawStepDegrees,
                           valueText: String(format: "%+.0f°", model.placementPose.yawDegrees))
