@@ -46,6 +46,8 @@ final class AppModel {
     }
     /// Saved original / revision placements (PlacementModel.swift).
     var comparison = PlacementComparison()
+    /// Draws the translucent ghost of the saved original while another placement is shown (issue #9).
+    var isOriginalGhostEnabled = AppModel.isOriginalGhostEnabledFromEnvironment() { didSet { publishPlacement() } }
     /// Set when the LS4D_COMPARE_TEST hook has started (PlacementModel.swift), so it runs once per launch.
     @ObservationIgnored var hasStartedCompareTest = false
     let renderState = SharedRenderState()
