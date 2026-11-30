@@ -65,17 +65,23 @@ final class FrameRenderer: @unchecked Sendable {
     private var testBoxPlacement: FloorPlacement?
 
     // Statistics for the log line.
+    /// The log line is written every this many frames: 1 s at 90 Hz, 1.5 s at the simulator's 60 Hz.
+    private static let statWindowFrames = 90
     private var frameCount = 0
     private var statFrames = 0
     private var statSortMs = 0.0
     private var statEncodeMs = 0.0
     private var lastPresentation: TimeInterval?
-    private var statIntervalMs = 0.0
-    private var statIntervalMaxMs = 0.0
+    private var statIntervals = FrameIntervalStats()
     private let gpuLock = NSLock()
     private var statGpuMs = 0.0
     private var statGpuFrames = 0
     private var lastDrawCount = 0
+
+    /// Per-frame CSV (LS4D_CSV=1), nil when off.
+    private let recorder: FrameRecorder?
+    /// Numbers the command buffers for the CSV and their labels.
+    private var nextCommandBufferID = 0
 
     init(layerRenderer: LayerRenderer, state: SharedRenderState) throws {
         self.layerRenderer = layerRenderer
@@ -114,6 +120,33 @@ final class FrameRenderer: @unchecked Sendable {
                + "color \(layerRenderer.configuration.colorFormat.rawValue) depth \(layerRenderer.configuration.depthFormat.rawValue) "
                + "foveation \(layerRenderer.configuration.isFoveationEnabled)")
         appLog("ARKit support: \(world.support)")
+
+        let runInfo = FrameRunInfo(buildTime: FrameRecorder.buildTime(),
+                                   isFoveationEnabled: layerRenderer.configuration.isFoveationEnabled,
+                                   layout: Self.layoutName(layerRenderer.configuration.layout),
+                                   viewCount: layerRenderer.properties.viewCount, assetName: asset.name,
+                                   assetSplatCount: asset.count, osVersion: FrameRecorder.osVersion(),
+                                   deviceModel: FrameRecorder.deviceModel())
+        recorder = FrameRecorder.fromEnvironment(info: runInfo)
+    }
+
+    private static func layoutName(_ layout: LayerRenderer.Layout) -> String {
+        switch layout {
+        case .dedicated: return "dedicated"
+        case .shared: return "shared"
+        case .layered: return "layered"
+        @unknown default: return "rawValue \(layout.rawValue)"
+        }
+    }
+
+    /// `builtIn` (what the wearer sees) or `capture` (recording, AirPlay). Before visionOS 26 there is one drawable.
+    private static func targetName(_ drawable: LayerRenderer.Drawable) -> String {
+        guard #available(visionOS 26.0, *) else { return "builtIn" }
+        switch drawable.target {
+        case .builtIn: return "builtIn"
+        case .capture: return "capture"
+        @unknown default: return "rawValue \(drawable.target.rawValue)"
+        }
     }
 
     /// Starts ARKit and the render loop on a dedicated thread.
@@ -136,6 +169,8 @@ final class FrameRenderer: @unchecked Sendable {
                 return
             } else if layerRenderer.state == .paused {
                 layerRenderer.waitUntilRunning()
+                // The pause is not a frame interval: the first frame after it has none, like the first of a run.
+                lastPresentation = nil
             } else {
                 autoreleasepool { renderFrame() }
             }
@@ -169,11 +204,14 @@ final class FrameRenderer: @unchecked Sendable {
         let settings = state.settings
 
         frame.startUpdate()
+        var appliedRenderQuality: Float?
         if #available(visionOS 26.0, *), layerRenderer.configuration.isFoveationEnabled {
             // The per-frame quality cannot exceed the configured maximum. Render quality is only valid with
             // foveation (see LayerConfiguration in LifeSize4DApp.swift).
             let maxQuality = layerRenderer.configuration.maxRenderQuality.rawValue
-            let quality = LayerRenderer.RenderQuality(min(max(settings.renderQuality, 0), maxQuality))
+            let qualityValue = min(max(settings.renderQuality, 0), maxQuality)
+            appliedRenderQuality = qualityValue
+            let quality = LayerRenderer.RenderQuality(qualityValue)
             if layerRenderer.renderQuality != quality { layerRenderer.renderQuality = quality }
         }
         frame.endUpdate()
@@ -185,10 +223,16 @@ final class FrameRenderer: @unchecked Sendable {
         guard !drawables.isEmpty else { return }
 
         frame.startSubmission()
+        let frameID = frameCount
         let presentation = drawables[0].frameTiming.presentationTime.seconds
+        let intervalMs = lastPresentation.map { (presentation - $0) * 1000 }
+        lastPresentation = presentation
+        if let intervalMs { statIntervals.add(intervalMs) }
         let deviceAnchor = world.queryDeviceAnchor(atTimestamp: presentation)
         let headTransform = deviceAnchor?.originFromAnchorTransform ?? matrix_identity_float4x4
         let head = SIMD3(headTransform.columns.3.x, headTransform.columns.3.y, headTransform.columns.3.z)
+        let csvSegment = recorder?.beginFrame(FrameRunConditions(isDepthPassEnabled: settings.splatDepthPass,
+                                                                 renderQuality: appliedRenderQuality))
 
         // Time: based on the presentation time, not the wall clock (DESIGN.md section 8).
         playback.isPaused = state.isPaused
@@ -243,17 +287,27 @@ final class FrameRenderer: @unchecked Sendable {
             extras.occluderBiasM = world.support.sceneReconstruction ? 0.03 : 0
         }
         let layered = layerRenderer.configuration.layout == .layered
+        // Per-frame CSV values, read only while recording.
+        let trackingState = csvSegment != nil ? FrameRecorder.trackingStateName(deviceAnchor) : ""
+        let thermalState = csvSegment != nil ? FrameRecorder.thermalStateName(ProcessInfo.processInfo.thermalState) : ""
 
-        for drawable in drawables {
+        for (drawableIndex, drawable) in drawables.enumerated() {
             drawable.deviceAnchor = deviceAnchor
             // Layered (device): one pass, both eyes with vertex amplification.
             // Dedicated (one texture per view): one pass per view.
             let passes: [[Int]] = layered ? [Array(drawable.views.indices)] : drawable.views.indices.map { [$0] }
             guard let commandBuffer = commandQueue.makeCommandBuffer() else { continue }
+            let commandBufferID = nextCommandBufferID
+            nextCommandBufferID += 1
+            commandBuffer.label = "LifeSize4D frame \(frameID) drawable \(drawableIndex)"
+            var drawableSortMs = 0.0
+            var drawableEncodeMs = 0.0
+            var drawableSplatCount = 0
             for (passIndex, viewIndices) in passes.enumerated() {
                 let encodeStart = DispatchTime.now().uptimeNanoseconds
                 guard let splatFrame = splatRenderer.prepareFrame(commandBuffer: commandBuffer, eyeWorld: head) else { continue }
                 lastDrawCount = splatFrame.drawCount
+                drawableSplatCount = splatFrame.drawCount
 
                 let views: [ViewUniforms] = viewIndices.map { i in
                     let view = drawable.views[i]
@@ -312,8 +366,17 @@ final class FrameRenderer: @unchecked Sendable {
                 splatRenderer.encodeDraw(encoder: encoder, frame: splatFrame, writeDepth: settings.splatDepthPass)
                 encoder.endEncoding()
 
-                statSortMs += splatFrame.sortMilliseconds
-                statEncodeMs += Double(DispatchTime.now().uptimeNanoseconds - encodeStart) / 1e6 - splatFrame.sortMilliseconds
+                drawableSortMs += splatFrame.sortMilliseconds
+                drawableEncodeMs += Double(DispatchTime.now().uptimeNanoseconds - encodeStart) / 1e6 - splatFrame.sortMilliseconds
+            }
+            statSortMs += drawableSortMs
+            statEncodeMs += drawableEncodeMs
+            // GPU times are only known in the completion handler; the row carries its frameID there.
+            let pendingSample = csvSegment.map { _ in
+                FrameSample(frameID: frameID, drawableIndex: drawableIndex, target: Self.targetName(drawable),
+                            commandBufferID: commandBufferID, intervalMs: intervalMs, sortMs: drawableSortMs,
+                            encodeMs: drawableEncodeMs, splats: drawableSplatCount, trackingState: trackingState,
+                            t: t, thermalState: thermalState)
             }
             commandBuffer.addCompletedHandler { [weak self] buffer in
                 guard let self else { return }
@@ -321,22 +384,24 @@ final class FrameRenderer: @unchecked Sendable {
                     self.statGpuMs += (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
                     self.statGpuFrames += 1
                 }
+                if var sample = pendingSample, let csvSegment, let recorder = self.recorder {
+                    if buffer.status == .completed, buffer.gpuEndTime > buffer.gpuStartTime {
+                        sample.gpuStartS = buffer.gpuStartTime
+                        sample.gpuEndS = buffer.gpuEndTime
+                    }
+                    recorder.append(sample, segment: csvSegment)
+                }
             }
             drawable.encodePresent(commandBuffer: commandBuffer)
             commandBuffer.commit()
         }
         frame.endSubmission()
 
-        // Log about once per second.
+        // Log every statWindowFrames frames. The interval mean divides by the intervals actually measured
+        // (one fewer than the frames only in the first window).
         frameCount += 1
         statFrames += 1
-        if let last = lastPresentation {
-            let interval = (presentation - last) * 1000
-            statIntervalMs += interval
-            statIntervalMaxMs = max(statIntervalMaxMs, interval)
-        }
-        lastPresentation = presentation
-        if statFrames >= 90 {
+        if statFrames >= Self.statWindowFrames {
             let n = Double(statFrames)
             let gpu: Double = gpuLock.withLock {
                 defer { statGpuMs = 0; statGpuFrames = 0 }
@@ -344,14 +409,14 @@ final class FrameRenderer: @unchecked Sendable {
             }
             let line = String(format: "frame %d | interval avg %.2f ms max %.2f ms | cpu sort %.2f ms encode %.2f ms | gpu %.2f ms | "
                               + "splats %d/%d | t %.2f | floor %.3f (%@) planes %d meshes %d | head (%.2f, %.2f, %.2f) %@ | depthPass %@",
-                              frameCount, statIntervalMs / max(n - 1, 1), statIntervalMaxMs, statSortMs / n, statEncodeMs / n, gpu,
+                              frameCount, statIntervals.meanMs, statIntervals.maxMs, statSortMs / n, statEncodeMs / n, gpu,
                               lastDrawCount, asset.count, t, floor.y, floor.source.rawValue, world.floorPlaneCount,
                               world.meshAnchorCount, head.x, head.y, head.z,
                               deviceAnchor.map { $0.isTracked ? "tracked" : "untracked" } ?? "no-anchor",
                               settings.splatDepthPass ? "on" : "off")
             appLog(line)
             state.status = line
-            statFrames = 0; statSortMs = 0; statEncodeMs = 0; statIntervalMs = 0; statIntervalMaxMs = 0
+            statFrames = 0; statSortMs = 0; statEncodeMs = 0; statIntervals.reset()
         }
     }
 }
