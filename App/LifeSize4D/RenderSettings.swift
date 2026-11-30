@@ -1,4 +1,5 @@
 import Foundation
+import SplatCore
 
 /// Switches that trade quality for frame time (DESIGN.md section 9). The device is an M2 Vision Pro,
 /// so the defaults are conservative; turn things on one at a time while watching the frame log.
@@ -26,6 +27,33 @@ struct RenderSettings: Sendable {
     var solidTemporalOpacity = true
     /// Depth pass keeps fragments at least this opaque.
     var depthAlphaThreshold: Float = 0.35
+
+    // MARK: - Color adjustment (match the object to the room lighting; color only, alpha and depth unchanged)
+
+    static let defaultExposureEV: Float = 0
+    static let defaultColorTemperature: Float = ColorAdjustment.neutral.temperature
+    static let defaultSaturation: Float = ColorAdjustment.neutral.saturation
+    static let exposureEVRange: ClosedRange<Float> = -2...1
+    static let colorTemperatureRange: ClosedRange<Float> = -1...1
+    static let saturationRange: ClosedRange<Float> = 0...2
+
+    /// Exposure in stops: the color is multiplied by 2^EV (0 = unchanged).
+    var exposureEV = RenderSettings.defaultExposureEV
+    /// White balance in [-1, 1]: + = warmer (more red, less blue), 0 = unchanged.
+    var colorTemperature = RenderSettings.defaultColorTemperature
+    /// 0 = gray, 1 = unchanged.
+    var saturation = RenderSettings.defaultSaturation
+
+    /// What the renderer gets. Exactly `.neutral` at the defaults, so the image is unchanged.
+    var colorAdjustment: ColorAdjustment {
+        ColorAdjustment(exposure: exp2(exposureEV), temperature: colorTemperature, saturation: saturation)
+    }
+
+    mutating func resetColorAdjustment() {
+        exposureEV = RenderSettings.defaultExposureEV
+        colorTemperature = RenderSettings.defaultColorTemperature
+        saturation = RenderSettings.defaultSaturation
+    }
 
     /// Launch-time overrides for testing without touching the UI, e.g. in the simulator:
     /// `SIMCTL_CHILD_LS4D_DEPTH_PASS=1 xcrun simctl launch booted com.example.LifeSize4D`

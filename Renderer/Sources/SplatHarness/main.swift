@@ -21,6 +21,9 @@
 //   --no-depth            skip the depth pass
 //   --solid               ignore the temporal opacity (what the app does for assets with uniform trbf)
 //   --extras              with --world: fake floor grid, contact shadow and a test box occluder (G3s/G4 paths)
+//   --exposure <x>        color adjustment: brightness multiplier (default 1)
+//   --temperature <t>     color adjustment: white balance in [-1, 1], + = warmer (default 0)
+//   --saturation <s>      color adjustment: 0 = gray, 1 = unchanged (default 1)
 // Outputs: <out>.png (premultiplied RGB over black; linear mode is sRGB-encoded),
 //          <out>.f32 (float32 RGBA, premultiplied, blend space), <out>_depth.png
 
@@ -50,6 +53,7 @@ struct Options {
     var depth = true
     var extras = false
     var solid = false
+    var colorAdjustment = ColorAdjustment.neutral
     var meta: String?
     var worldDist: Float = 1.5
     var out = "out"
@@ -82,6 +86,9 @@ func parseOptions() -> Options {
         case "--no-depth": o.depth = false
         case "--extras": o.extras = true
         case "--solid": o.solid = true
+        case "--exposure": o.colorAdjustment.exposure = Float(value(a))!
+        case "--temperature": o.colorAdjustment.temperature = Float(value(a))!
+        case "--saturation": o.colorAdjustment.saturation = Float(value(a))!
         case "--meta": o.meta = value(a)
         case "--world-dist": o.worldDist = Float(value(a))!
         case "--out": o.out = value(a)
@@ -236,7 +243,12 @@ if options.stereo {
     views.append(ViewUniforms(viewMatrix: centerView, projectionMatrix: projection, viewportSize: size))
 }
 
-try renderer.setObjects([SplatObject(asset: asset, model: model, time: options.t, solidOpacity: options.solid)])
+try renderer.setObjects([SplatObject(asset: asset, model: model, time: options.t, solidOpacity: options.solid,
+                                     colorAdjustment: options.colorAdjustment)])
+if !options.colorAdjustment.isNeutral {
+    let c = options.colorAdjustment
+    print(String(format: "color adjustment: exposure %.3f, temperature %+.3f, saturation %.3f", c.exposure, c.temperature, c.saturation))
+}
 
 // Scene extras (same code paths the visionOS app uses for the room mesh, contact shadow and fake floor).
 let extras = try SceneExtrasRenderer(splatRenderer: renderer)

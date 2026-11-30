@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-11-18 18:10 KST경
+- 마지막 갱신: 2026-11-30 (이슈 #1 색감 조절, 브랜치 `feat/color-adjust`)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -23,6 +23,7 @@
   - **새 사실**: 웹은 경로 편집기에 자연 3차 스플라인을 그리지만 오브젝트는 균등 Catmull–Rom으로 움직인다(같은 경로에서 최대 57.6 mm 차이). 가져온 웹 경로는 이동 곡선을 쓴다.
 - **G2 진행 중 — 첫 기기 실행(2026-11-18 저녁, 사용자 확인)**: Xcode에서 기기에 빌드·실행, 책상 앞에서 거리를 줄여 **펭귄이 보이는 것까지 확인**. 서명 오류 보고 없음. 남은 것: 두 눈 상 일치, 머리 움직일 때 떨림, 콘솔 `layer:`·`ARKit support:`·`placement:`·`frame` 줄, 버튼·슬라이더 동작(`(re-placed)` 줄).
 - **배치 거리 조절 추가(2026-11-18, 사용자 요청)**: 책상 앞(앞이 벽)에서는 기본 1.5 m 자리가 벽 너머라 방 메시 가림에 가려 안 보였다. 창에 **Distance 슬라이더**(0.5~3.0 m, 끌면 처음 정한 방향을 따라 앞뒤로 이동)와 **Place in front of me** 버튼(지금 보는 방향으로 다시 놓기)을 추가. `LS4D_DISTANCE`는 이제 이 슬라이더의 시작값. 27.2 시뮬레이터에서 `LS4D_DISTANCE=3`·`0.7`로 `placement: … distance 3.00 m / 0.70 m` 로그와 슬라이더 표시값 확인(`out/placement/`). **버튼·슬라이더를 눌러 보는 확인은 못 함**(시뮬레이터 제어 도구가 visionOS 시뮬레이터에 탭을 못 보냄: `hid digitizer not vended`) → 기기에서 확인.
+- **색감 조절 추가(2026-11-30, 이슈 #1)**: 펭귄이 방 조명과 따로 놀아 형광처럼 보이는 문제(사용자 관찰 11-19). 창에 **Exposure**(−2~+1 EV) · **Temperature**(−1~+1, + = 따뜻하게) · **Saturation**(×0~2) 슬라이더와 **Reset color** 버튼. splat 색에만 적용(알파·깊이·그림자·격자는 그대로). 기본값이면 바꾸기 전과 바이트까지 같은 영상(하네스 4조건 PSNR inf). 결정·실측: DESIGN.md 4절 '색감 조절'. **기기에서 방 조명에 맞춘 전후 사진은 아직** → 아래 '기기 확인 순서' 4.
 - 코드 준비 끝, 기기 확인 대기: **G4**(방 메시 깊이 가림, 접촉 그림자, 손 가림). 가림·그림자 경로는 맥 하네스와 시뮬레이터에서 상자 대역으로 동작 확인.
 - 막힌 것: 없음.
 - **실행해 보지 못한 것**: 포비에이션 켬 상태의 `renderQuality`(기기 전용) / `surfaceClassification`(시뮬레이터는 평면 미지원) / 뷰 2개 layered 스테레오(맥 하네스 `--stereo`로만 확인) / 실제 ARKit 평면·방 메시·손 가림 / 90 Hz.
@@ -30,11 +31,12 @@
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `cd Renderer && swift test` → 8개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과
+- 단위 테스트: `tools/verify.sh`(둘 다) 또는 `cd Renderer && swift test` → 11개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
   - 접지 숫자: `--ground`, 스테레오: `--stereo`, 성능: `--bench 300 --stereo --size 1920 --world --color linear --focal 1700`
+  - 색감 조절: `--exposure 0.5 --temperature 0.5 --saturation 0.5`(배수 · −1~1 · 배수, 기본 1 · 0 · 1)
 - 앱 빌드(27.0 대상, 서명 없음): `cd App && xcodebuild -project LifeSize4D.xcodeproj -scheme LifeSize4D -configuration Debug -destination 'generic/platform=visionOS Simulator' -derivedDataPath ../build/DerivedData CODE_SIGNING_ALLOWED=NO build`
 - **27.2 시뮬레이터 실행**(기본): 시뮬레이터 기기 `Apple Vision Pro`(27.2, `5D3DDA04-E68B-4950-8467-59A644F3F467`).
   1. 빌드: 위 앱 빌드 명령에서 `-destination 'platform=visionOS Simulator,id=5D3DDA04-E68B-4950-8467-59A644F3F467'`
@@ -65,6 +67,7 @@
 | ARKit isSupported(시뮬레이터 27.2) | world = true, plane = false, mesh = false, hand = false | 로그(2.5와 같음) |
 | 파일 속 이동(한 주기, 1.0 m 기준) | penguin_walk 앞 +259 / 옆 −53 mm, flamingo +187, cat_rotate +214, seal +140, fluffy_fur +134, bear2 −105, bear +5, penguin_slide −15 | `--stride`, 61단계, 불투명도 ≥ 0.1 |
 | 웹 곡선 차이 | 편집기(자연 3차) vs 이동(균등 CR) 최대 57.6 mm / 4.5단위 경로(1단위 = 1 m로 볼 때). 우리 경로 → 웹 내보내기 → 웹 재생 최대 6.1 mm / 4.35 m | ScenePath 테스트 |
+| 색감 조절 | 기본값: 바꾸기 전과 PSNR inf(바이트 동일, t 0/0.25, gamma·linear·world). 조절값(0.5/+0.5/0.5): 알파·깊이 바이트 동일, 합성 결과 vs 선형 예측 87 dB. GPU 4.59 → 4.44 ms(기본) / 4.44 ms(조절) | 맥 하네스, 800² / 1920² × 2뷰 300프레임 |
 | 기기(M2) | 미측정 | — |
 
 ## 다음에 할 일 (순서대로)
@@ -89,6 +92,7 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
    - [ ] 가상 콘텐츠가 없는 곳에서 손·패스스루가 이상하지 않은가(방 메시 깊이만 남는 영역)
    - [ ] 'Solid' 끄고 켜며 t 양 끝에서 비침 차이 확인
    - [ ] 프레임: interval 평균이 11.1 ms 근처인가. 넘으면 Render quality를 낮추고 다시 기록
+4. **색감 조절(이슈 #1)**: 같은 자리·같은 방 조명에서 (a) 기본값, (b) Exposure·Temperature·Saturation을 방에 맞춘 상태로 사진 2장. 맞춘 세 값과 방 조명(전구색/주광색 등)을 적어 붙인다. Temperature를 끝까지(+1) 올려도 모자라면 알려 준다(`temperatureStops` 0.5를 키울지 결정, DESIGN.md 4절 가정). 'Reset color'를 누르면 처음 모습으로 돌아오는가.
 
 ## 함정·주의
 - json 카메라 그대로 보면 오브젝트가 거꾸로다. **축은 자산마다 다르다**(DESIGN.md 7절 표): 위는 cat_rotate만 −y, 정면은 +x / −x / +z / 비스듬함. 사이드카 없이 새 자산을 쓰지 말 것.
@@ -101,6 +105,12 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 - 27.2 시뮬레이터에서 `--console-pty`로 띄운 앱이 오류 없이 끝나면 앱 로그가 아니라 시스템 로그(`simctl spawn … log show`)에 원인이 있다.
 - penguin_walk는 t가 커질수록 최저점이 약 30 mm 올라간다(자산 특성, 다른 자산은 2~63 mm). 접지는 모든 t의 최저점 기준이라 t = 1 근처에서 살짝 떠 보일 수 있다.
 - `out/`·`build/`는 산출물이다(지워도 다시 만들 수 있음).
+
+## 2026-11-30 (Opus 5.5) 바꾼 파일 — 이슈 #1 색감 조절
+- `Renderer/Sources/SplatCore/Shaders/SplatShaders.metal`(`ObjectUniforms` 패딩 → `exposure`·`temperature`·`saturation`, `applyColorAdjustment`), `ShaderTypes.swift`(같은 필드 + 공개 `ColorAdjustment`와 CPU 기준식), `SplatRenderer.swift`(`SplatObject.colorAdjustment`, `updateObject(colorAdjustment:)`)
+- `Renderer/Sources/SplatHarness/main.swift`(`--exposure`·`--temperature`·`--saturation`), `Renderer/Tests/SplatCoreTests/SplatCoreTests.swift`(테스트 3개 추가: 유니폼 배치, 기준식, 1-splat GPU 렌더)
+- `App/LifeSize4D/RenderSettings.swift`(`exposureEV`·`colorTemperature`·`saturation`, `resetColorAdjustment`), `FrameRenderer.swift`(매 프레임 전달), `ControlView.swift`(`ColorAdjustmentSection`·`LabeledSlider`)
+- 문서 `docs/DESIGN.md`(4절, 12절), `CHANGELOG.md`, 증거 `docs/evidence/color-adjust/penguin_t025_color_adjust.png`(기본 | 노출 ×0.5·색온도 +0.5 | 채도 ×0.4, 회색 배경 위)
 
 ## 2026-11-18 (Opus 5.5) 바꾼 파일
 - `App/LifeSize4D/LifeSize4DApp.swift`(포비에이션 켬일 때만 `maxRenderQuality`), `App/LifeSize4D/FrameRenderer.swift`(같은 조건으로 프레임별 `renderQuality`)

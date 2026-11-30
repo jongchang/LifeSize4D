@@ -34,9 +34,48 @@ struct ObjectUniforms {
     var count: UInt32
     var objectIndex: UInt32
     var flags: UInt32
-    var pad0: UInt32 = 0
-    var pad1: UInt32 = 0
-    var pad2: UInt32 = 0
+    // ColorAdjustment, in the 12 bytes that used to be padding (the struct stays 96 B).
+    var exposure: Float = ColorAdjustment.neutral.exposure
+    var temperature: Float = ColorAdjustment.neutral.temperature
+    var saturation: Float = ColorAdjustment.neutral.saturation
+}
+
+/// Per-object color grading so that an object can be matched to the room lighting (issue #1).
+/// Applied to the splat color only, in the blend space (linear in the app); alpha and depth are untouched.
+public struct ColorAdjustment: Equatable, Sendable {
+    /// R and B gains at `temperature` = +1 / -1, in stops. Same value as kTemperatureStops in SplatShaders.metal.
+    public static let temperatureStops: Float = 0.5
+    /// Rec. 709 luma weights (linear sRGB primaries). Same as kLumaWeights in SplatShaders.metal.
+    public static let lumaWeights = SIMD3<Float>(0.2126, 0.7152, 0.0722)
+    public static let neutral = ColorAdjustment()
+
+    /// Brightness multiplier. 1 = unchanged.
+    public var exposure: Float
+    /// White balance in [-1, 1]. Positive = warmer (R gain 2^(+0.5 t), B gain 2^(-0.5 t)), 0 = unchanged.
+    public var temperature: Float
+    /// 0 = gray, 1 = unchanged, above 1 = more saturated.
+    public var saturation: Float
+
+    public init(exposure: Float = 1, temperature: Float = 0, saturation: Float = 1) {
+        self.exposure = exposure
+        self.temperature = temperature
+        self.saturation = saturation
+    }
+
+    /// True when the shader skips the adjustment (output bit-identical to no adjustment).
+    public var isNeutral: Bool { self == .neutral }
+
+    /// CPU mirror of applyColorAdjustment in SplatShaders.metal (used by tests): gains, then saturation around
+    /// luma, clamped to [0, 1]. Returns `rgb` unchanged when neutral, like the shader.
+    public func apply(to rgb: SIMD3<Float>) -> SIMD3<Float> {
+        guard !isNeutral else { return rgb }
+        let stops = ColorAdjustment.temperatureStops * temperature
+        let gain = exposure * SIMD3<Float>(exp2(stops), 1, exp2(-stops))
+        let c = rgb * gain
+        let luma = simd_dot(c, ColorAdjustment.lumaWeights)
+        let saturated = SIMD3(repeating: luma) + saturation * (c - SIMD3(repeating: luma))
+        return simd_clamp(saturated, SIMD3(repeating: 0), SIMD3(repeating: 1))
+    }
 }
 
 public enum SplatColorMode: UInt32 {

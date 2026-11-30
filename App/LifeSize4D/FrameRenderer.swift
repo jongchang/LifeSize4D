@@ -205,7 +205,8 @@ final class FrameRenderer: @unchecked Sendable {
         let model = SplatMath.translation(SIMD3(place.x, floor.y, place.z)) * SplatMath.rotationY(place.yaw)
             * grounding.groundedTransform(realHeightM: realHeightM)
         splatRenderer.updateObject(0, model: model, time: t,
-                                   solidOpacity: asset.hasUniformTrbf && settings.solidTemporalOpacity)
+                                   solidOpacity: asset.hasUniformTrbf && settings.solidTemporalOpacity,
+                                   colorAdjustment: settings.colorAdjustment)
         splatRenderer.lowPassPx2 = settings.lowPassPx2
         splatRenderer.depthAlphaThreshold = settings.depthAlphaThreshold
         extras.showOccluderWireframe = settings.showRoomMeshWireframe
