@@ -6,6 +6,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ## [Unreleased]
 
 ### Added
+- 프레임별 CSV(이슈 #4): `LS4D_CSV=1`이면 앱 Documents에 drawable마다 한 행(frameID · 간격 · 정렬 · 인코딩 · GPU 시작/끝 · splat 수 · 추적 상태 · t · 열 상태)과 실행 조건 헤더(빌드 시각 · 깊이 단계 · quality · 포비에이션 · layout · views). 깊이 단계나 quality가 바뀌면 새 파일, `LS4D_CSV_FRAMES=N`이면 파일마다 N프레임. 서식은 `SplatCore/FrameTelemetry.swift`(테스트 13개)
 - 색감 조절(이슈 #1): 오브젝트별 노출 · 색온도 · 채도(`ColorAdjustment`, `ObjectUniforms`의 패딩 자리 — 96 B 그대로). 창에 슬라이더 3개와 'Reset color', 하네스 `--exposure`·`--temperature`·`--saturation`. 색에만 적용하고 알파·깊이는 그대로, 기본값이면 바꾸기 전과 같은 영상
 - 저장소 규칙: PR·이슈 템플릿(`.github/`), `CLAUDE.md`의 'Git·GitHub 작업 규칙', AI 활용 기록 `docs/ai-log.md`, 검증 스크립트 `tools/verify.sh`(`swift test`, `--sim`이면 시뮬레이터 빌드), 프로젝트 권한 설정 `.claude/settings.json`
 - 배치 편집과 원안 ↔ 수정안 전환: 창에 X·Z 오프셋(±1.5 m, 배치할 때 보던 방향 기준)·Yaw(±180°) 슬라이더, 'Save original'·'Save revision'·'Original ↔ Revision' 버튼(배치값만 바꿔 재생 t·일시정지 유지, 27.2 시뮬레이터에서 16~71 ms에 반영). `placement:`·`compare:` 로그에 위치·회전·어느 안인지. 계산은 `SplatCore/Placement.swift`(테스트 14개). 시험용 환경 변수 `LS4D_OFFSET_X`·`LS4D_OFFSET_Z`·`LS4D_YAW`·`LS4D_COMPARE_TEST`
@@ -16,6 +17,10 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - `CLAUDE.md` 기기 상태: '개발 준비 안 됨'(2026-11-17) → 준비됨, 반납 2026-12-02 오전
 - 배치 거리를 `RenderSettings.placementDistance`에서 `PlacementPose.distanceM`으로 옮김(`LS4D_DISTANCE`는 그대로)
 - 테스트 상자(`LS4D_TEST_BOX=1`)가 오브젝트를 따라가지 않고 배치할 때의 기준 자리에 고정됨
+
+### Fixed
+- 1.5초 프레임 로그의 간격 평균이 첫 구간 뒤에도 프레임 − 1(89)로 나눠 1.1% 크게 나오던 문제(60 Hz에서 16.85 ms → 16.67 ms): 실제로 잰 간격 수로 나눔
+- 레이어가 일시정지됐다 돌아온 첫 프레임의 간격이 정지 시간 전체로 잡혀 로그의 max를 부풀리던 문제: 정지 뒤 첫 프레임은 간격 없음으로
 
 ## [0.1.0] - 2026-11-30
 

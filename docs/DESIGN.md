@@ -173,6 +173,14 @@
   - 기본값은 **보수적으로**: 기기 첫 실행은 `splatDepthPass = false`로 시작해 프레임 시간을 본 뒤 켠다.
 - CPU 쪽은 여유가 크다: 정렬 0.3 ms/6만 개(M3 Pro) → M2에서 2배로 봐도 5개(30만) 약 3 ms. 3 ms를 넘으면 오브젝트별로 프레임을 번갈아 정렬(2주 차).
 - 기기에서 첫 실행 때 로그의 `sort/encode ms`와 Metal HUD GPU 시간을 HANDOFF 측정값 표에 기록한다.
+### 프레임별 CSV (2026-12-01, 이슈 #4)
+- **결정**: `LS4D_CSV=1`이면 drawable(= command buffer)마다 한 행을 앱 Documents의 `frames-<시작시각>-<번호>.csv`에 쓴다. 열 13개: frameID · drawableIndex · target(`builtIn`/`capture`) · commandBufferID(앱이 매기는 번호, Metal 라벨에도) · intervalMs(presentationTime 차, 첫 프레임 빈 칸) · sortMs · encodeMs(그 drawable의 pass 합) · gpuStartS · gpuEndS(`MTLCommandBuffer` 완료 콜백, 완료 안 되면 빈 칸) · splats(그린 수) · trackingState(`DeviceAnchor.trackingState`, 없으면 `noAnchor`) · t · thermalState. 첫 줄은 `# build=…,depthPass=…,quality=…,foveation=…,layout=…,views=…,segment=…,started=…,asset=…,splatsTotal=…,os=…,device=…`. 서식·판단은 `SplatCore/FrameTelemetry.swift`(테스트 13개), 파일은 `App/LifeSize4D/FrameRecorder.swift`.
+- **파일 나누기**: 실행 중 바뀌는 헤더 조건은 깊이 단계와 적용된 render quality(포비에이션 켬일 때만, 0.01 단위)다. 바뀌면 그 프레임부터 기록을 멈추고, 같은 값이 45프레임(90 Hz에서 0.5초) 유지되면 새 파일을 연다. `LS4D_CSV_FRAMES=N`이면 파일마다 N프레임을 쓰고 멈춘다 → 한 번 실행으로 깊이 단계 끔/켬 × 300 × 3 = 파일 6개.
+- **이유**: 평균 로그로는 p95·놓친 프레임을 볼 수 없다. 파일 하나 = 조건 하나여야 분석 스크립트(`tools/analyze_frames.py`, 이슈 #12)가 헤더만 보고 A/B를 나눌 수 있다. 슬라이더를 끄는 동안 바로 새 파일을 열면 작은 파일이 쏟아지고, 기록을 멈추지 않으면 헤더와 다른 조건의 행이 섞인다. GPU 시각은 완료 콜백에서만 알 수 있으므로 행을 그때 쓰고, 행이 frameID를 들고 간다.
+- **스레드·비용**: 렌더 스레드는 조건 판단과 값 수집만 한다. 문자열 만들기·파일 열기·쓰기·닫기는 직렬 큐 하나(`qos: .utility`)에서. 파일을 바꾼 뒤 늦게 온 이전 파일의 행은 버린다(닫힌 핸들에 쓰지 않음). 행마다 `write` 한 번(90 Hz × drawable 1~2개 ≈ 초당 90~180회, 행 약 95 B) — 버퍼링하지 않는 것은 Xcode에서 앱을 멈춰도 마지막 행까지 남기려고. 기록이 꺼져 있으면 추가 비용은 `Optional` 검사와 command buffer 라벨 문자열(drawable당 1개)뿐.
+- **함께 고친 것**: 1.5초 로그의 간격 평균이 `합 / (프레임 − 1)`이라 첫 구간 뒤에도 89로 나눴다(90 표본). 60 Hz에서 16.667 → 16.854 ms로 1.1% 크게 나왔고, 10절의 '27.2 간격 16.85 ms'가 이 값이었다. 이제 실제로 더한 간격 수로 나눈다(`FrameIntervalStats`). 27.2 시뮬레이터에서 로그 평균과 CSV 평균이 구간별로 같음(17.04 = 17.04, 16.667 = 16.667 ms).
+- **검토한 대안**: (a) 한 파일에 조건 열(depthPass·quality)을 행마다 넣기 — 열이 이슈 정의와 달라지고 분석 스크립트가 파일 단위로 조건을 읽으므로 기각. (b) 행을 모아 몇 KB씩 쓰기 — 쓰기 횟수는 줄지만 강제 종료 때 끝부분을 잃는다. 백그라운드 큐에서 초당 200회 미만은 부담이 작다고 보고 기각(기기에서 CPU 값이 변하면 다시 봄). (c) 빌드 시각을 Run Script로 Info.plist에 넣기 — pbxproj와 스크립트 샌드박스를 건드려 위험 대비 이득이 작아 기각.
+- **가정(확인 안 됨)**: ① `build`는 앱 실행 파일의 수정 시각이다. 시뮬레이터 설치에서는 빌드 시각과 같음(2026-11-30T14:12:11Z = 산출물 `stat`). 기기 설치에서도 유지되는지는 미확인. ② `ProcessInfo.thermalState`를 프레임마다 읽는 비용은 무시할 만하다(측정 안 함). ③ `drawable.target`이 `capture`인 drawable은 화면 녹화·AirPlay 중에만 생긴다(SDK `drawable.h` 주석 기준, 실행해 보지 않음). ④ 시뮬레이터의 GPU 시각은 의미가 없다(0.15 ms) — 기기 값으로만 판단.
 
 ## 10. 시뮬레이터/기기 분기
 | 기능 | 기기 | 시뮬레이터 | 분기 방법 |
@@ -187,7 +195,7 @@
 - 배포 대상 visionOS 27.0. **이 맥에는 visionOS 시뮬레이터 런타임이 2.5만 있다**(27.x 없음) → 27.0 대상 앱은 빌드만 되고 실행은 런타임 설치 뒤.
 - **2.5 런타임 시험 실행(결정)**: SDK 27.2는 배포 대상 2.5를 허용한다(`SDKSettings.json`의 `ValidDeploymentTargets`). 프로젝트 설정은 27.0으로 두고, 명령줄에서만 `XROS_DEPLOYMENT_TARGET=2.5`로 낮춘 빌드를 2.5 시뮬레이터에서 돌려 프레임 루프·셰이더·접지·가림 경로를 실제로 실행해 본다. 이를 위해 visionOS 26+ API(`queryDrawables`, `renderQuality`, `surfaceClassification`)는 `#available(visionOS 26.0, *)`로 감싸고 이전 API로 대체한다. 27.x에서만 타는 분기(`queryDrawables` 등)는 **아직 실행해 보지 못했다**.
 - **2.5 시뮬레이터 실측(2026-11-17, 로그 `out/g2s/console_sim25_final.log`)**: `isSupported` — world = true, plane = false, mesh = false, hand = false(포럼 내용과 일치). layout = dedicated(rawValue 0), 뷰 1개, 포비에이션 꺼짐, 60 Hz(간격 16.67 ms). 장치 앵커는 `isTracked = true`이지만 **위치가 (0, 0, 0)** — 월드 원점이 바닥이 아니라 머리다 → 가짜 바닥은 '머리 아래 1.6 m'(`fakeBelowHead`) 경로를 탄다. 기기에서는 원점이 바닥일 것(11절 가정 4)이라 `fakeOrigin` 또는 평면 검출 경로가 된다.
-- **27.2 시뮬레이터 실측(2026-11-18, Opus 5.5, 로그 `out/g2s27/console_sim27.log`)**: 27.0 대상 빌드가 실행됨. `isSupported`는 2.5와 같음(world만 true). layout = **layered**(rawValue 2, 2.5는 dedicated), 뷰 1개, 포비에이션 꺼짐(`supportsFoveation` false), 60 Hz(간격 16.85 ms), 머리 위치 (0,0,0) → `fakeBelowHead`. 정렬 0.3~1.7 ms(2.5와 같은 경향, 11절 가정 9). `queryDrawables()` 분기와 layered(1층) 렌더 타깃 경로가 이걸로 처음 실행됐다. 처음 실행에서 render quality 설정 때문에 중단 → 9절 스위치 2의 조건 추가.
+- **27.2 시뮬레이터 실측(2026-11-18, Opus 5.5, 로그 `out/g2s27/console_sim27.log`)**: 27.0 대상 빌드가 실행됨. `isSupported`는 2.5와 같음(world만 true). layout = **layered**(rawValue 2, 2.5는 dedicated), 뷰 1개, 포비에이션 꺼짐(`supportsFoveation` false), 60 Hz(간격 16.67 ms — 처음 기록한 16.85 ms는 로그 평균의 분모 오류였다, 9절 '프레임별 CSV'), 머리 위치 (0,0,0) → `fakeBelowHead`. 정렬 0.3~1.7 ms(2.5와 같은 경향, 11절 가정 9). `queryDrawables()` 분기와 layered(1층) 렌더 타깃 경로가 이걸로 처음 실행됐다. 처음 실행에서 render quality 설정 때문에 중단 → 9절 스위치 2의 조건 추가.
 - 시뮬레이터에서 가림 경로 확인: 환경 변수 `LS4D_TEST_BOX=1`로 가구 대역 상자를 넣으면 상자 뒤의 펭귄 아래쪽·격자가 잘리고 방이 그대로 보인다(`out/g2s/sim25_box_zoom.png`). 깊이 단계(`LS4D_DEPTH_PASS=1`)도 같이 켠 상태.
 
 ## 11. 확인 안 된 것 모음(가정)
@@ -213,4 +221,6 @@
 | 가림막·그림자·격자 | `SplatHarness --world --extras`, 시뮬레이터 `LS4D_TEST_BOX=1` | `out/g3/world_extras_t025_over_white.png`, `out/g2s/sim25_box_zoom.png` |
 | 앱 프레임 루프 | 2.5 시뮬레이터 시험 실행 | `out/g2s/sim25_final.png`, 콘솔 로그 |
 | 26+ 분기(`queryDrawables`, layered 1층) | 27.2 시뮬레이터 실행 | `out/g2s27/shot1.png`, `console_sim27.log` |
+| 프레임별 CSV: 서식·간격 평균 분모·파일 나누기 | `cd Renderer && swift test`(`FrameTelemetryTests`) | 13개 통과 |
+| 프레임별 CSV: 앱에서 생성, 분석 스크립트로 읽기 | 27.2 시뮬레이터 `LS4D_CSV=1 LS4D_CSV_FRAMES=300` + PR #19 `tools/analyze_frames.py` | 300행 × 13열, GPU 300/300, p50/p95 16.67 ms, `docs/evidence/issue-4/` |
 | 기기에서만 | HANDOFF '기기 확인 순서' | 대기 |
