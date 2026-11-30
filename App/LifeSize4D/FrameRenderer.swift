@@ -169,6 +169,8 @@ final class FrameRenderer: @unchecked Sendable {
                 return
             } else if layerRenderer.state == .paused {
                 layerRenderer.waitUntilRunning()
+                // The pause is not a frame interval: the first frame after it has none, like the first of a run.
+                lastPresentation = nil
             } else {
                 autoreleasepool { renderFrame() }
             }

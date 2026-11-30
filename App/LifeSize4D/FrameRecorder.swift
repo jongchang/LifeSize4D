@@ -46,7 +46,8 @@ final class FrameRecorder: @unchecked Sendable {
         gate = FrameCSVGate(framesPerFile: framesPerFile)
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        // Milliseconds: reopening the immersive space starts a new recorder at segment 1, possibly in the same second.
+        formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
         launchStamp = formatter.string(from: Date())
         appLog("frame CSV: on, \(directory.path)/\(Self.filePrefix)-\(launchStamp)-<n>.csv, "
                + "frames per file \(gate.framesPerFile.map(String.init) ?? "unlimited")")
