@@ -85,7 +85,7 @@ public struct PlacementPose: Equatable, Sendable {
     /// How far in front of the anchor the object stands: the requested distance, at least `minimumDistanceM` (m).
     public var forwardDistanceM: Float { max(requestedForwardDistanceM, Self.minimumDistanceM) }
 
-    /// True when the minimum distance overrides Distance and Z (the window says "Z limited").
+    /// True when the minimum distance overrides Distance and Z (the window says "Too close").
     public var isForwardDistanceClamped: Bool {
         requestedForwardDistanceM < Self.minimumDistanceM - Self.clampToleranceM
     }
