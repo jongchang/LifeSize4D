@@ -31,6 +31,7 @@ struct PlacementControlsView: View {
                           range: -PlacementPose.yawLimitDegrees...PlacementPose.yawLimitDegrees, step: Self.yawStepDegrees,
                           valueText: String(format: "%+.0f°", model.placementPose.yawDegrees))
             Button("Place in front of me") { appModel.renderState.requestPlacement() }
+            TrackingStatusRow()
             PlacementCompareButtonsRow()
             Text("Showing: \(appModel.comparison.shown?.rawValue ?? "edit (not saved)")")
                 .font(.caption)
