@@ -62,17 +62,25 @@ extension AppModel {
     /// Simulator test hook (the visionOS simulator does not take taps from the automation tools):
     /// with LS4D_COMPARE_TEST=<seconds>, saves the starting values without offsets and yaw as the original,
     /// the starting values as the revision, then presses "Original ↔ Revision" every <seconds>.
+    /// Main actor: it changes observed window state. Runs once per launch even if the window reappears.
+    @MainActor
     func runCompareTestIfRequested() async {
-        guard let text = ProcessInfo.processInfo.environment[Self.compareTestEnvironmentKey],
+        guard !hasStartedCompareTest,
+              let text = ProcessInfo.processInfo.environment[Self.compareTestEnvironmentKey],
               let intervalS = Double(text), intervalS > 0 else { return }
+        hasStartedCompareTest = true
         appLog("compare test: toggling every \(text) s (\(Self.compareTestEnvironmentKey))")
         let start = placementPose
         placementPose = start.base
         savePlacement(as: .original)
         placementPose = start
         savePlacement(as: .revision)
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(intervalS))
+        while true {
+            do {
+                try await Task.sleep(for: .seconds(intervalS))
+            } catch {
+                return   // window task cancelled
+            }
             toggleVariant()
         }
     }
