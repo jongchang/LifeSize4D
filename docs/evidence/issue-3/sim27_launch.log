@@ -1,0 +1,27 @@
+== before
+[LifeSize4D] immersive space opened
+[LifeSize4D] asset penguin_walk: 60091 splats (file has 60416), uniform trbf true
+[LifeSize4D] grounding: fileHeight 1.4931 -> 1.000 m (scale 0.6697 m/unit), grounding offset 0.7518 units = 503.5 mm, floater margin 29.9 mm, max foot lift 29.1 mm
+[LifeSize4D] layer: layout cp_layer_renderer_layout(rawValue: 2) views 1 color 115 depth 252 foveation false
+[LifeSize4D] ARKit support: world=true plane=false mesh=false hand=false
+[LifeSize4D] placement: variant edit | object (0.00, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 0 t 0.000 paused false
+[LifeSize4D] frame 90 | interval avg 16.67 ms max 16.67 ms | cpu sort 0.43 ms encode 0.10 ms | gpu 0.74 ms | splats 60091/60091 | t 0.49 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+com.example.LifeSize4D: 89330
+== after_collapsed
+[LifeSize4D] immersive space opened
+[LifeSize4D] asset penguin_walk: 60091 splats (file has 60416), uniform trbf true
+[LifeSize4D] grounding: fileHeight 1.4931 -> 1.000 m (scale 0.6697 m/unit), grounding offset 0.7518 units = 503.5 mm, floater margin 29.9 mm, max foot lift 29.1 mm
+[LifeSize4D] layer: layout cp_layer_renderer_layout(rawValue: 2) views 1 color 115 depth 252 foveation false
+[LifeSize4D] ARKit support: world=true plane=false mesh=false hand=false
+[LifeSize4D] placement: variant edit | object (0.00, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 0 t 0.000 paused false
+[LifeSize4D] frame 90 | interval avg 16.67 ms max 16.67 ms | cpu sort 0.31 ms encode 0.08 ms | gpu 0.42 ms | splats 60091/60091 | t 0.49 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+com.example.LifeSize4D: 89370
+== after_debug
+[LifeSize4D] immersive space opened
+[LifeSize4D] asset penguin_walk: 60091 splats (file has 60416), uniform trbf true
+[LifeSize4D] grounding: fileHeight 1.4931 -> 1.000 m (scale 0.6697 m/unit), grounding offset 0.7518 units = 503.5 mm, floater margin 29.9 mm, max foot lift 29.1 mm
+[LifeSize4D] layer: layout cp_layer_renderer_layout(rawValue: 2) views 1 color 115 depth 252 foveation false
+[LifeSize4D] ARKit support: world=true plane=false mesh=false hand=false
+[LifeSize4D] placement: variant edit | object (0.00, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 0 t 0.000 paused false
+[LifeSize4D] frame 90 | interval avg 16.67 ms max 16.67 ms | cpu sort 0.33 ms encode 0.06 ms | gpu 0.49 ms | splats 60091/60091 | t 0.49 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+com.example.LifeSize4D: 89408
