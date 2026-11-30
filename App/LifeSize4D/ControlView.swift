@@ -63,10 +63,11 @@ struct ColorAdjustmentSection: View {
     private static let exposureStepEV: Float = 0.1
     private static let colorTemperatureStep: Float = 0.05
     private static let saturationStep: Float = 0.05
+    private static let rowSpacing: CGFloat = 12
 
     var body: some View {
         @Bindable var model = appModel
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Self.rowSpacing) {
             LabeledSlider(title: "Exposure", value: $model.settings.exposureEV, range: RenderSettings.exposureEVRange,
                           step: Self.exposureStepEV, valueText: String(format: "%+.1f EV", model.settings.exposureEV))
             // Positive = warmer (more red, less blue).
@@ -80,9 +81,15 @@ struct ColorAdjustmentSection: View {
     }
 }
 
-/// One row: title, slider, current value.
+/// One row: title, slider, current value. Values are snapped to the step grid, so that dragging back to a
+/// default (0 or 1, both on the grid) gives exactly that value: the shader then skips the adjustment.
 struct LabeledSlider: View {
     private static let valueWidth: CGFloat = 70
+
+    /// Nearest multiple of `step`. `+ 0` turns -0 into +0 so the label never reads "-0.00".
+    static func snapped(_ value: Float, step: Float) -> Float {
+        (value / step).rounded() * step + 0
+    }
 
     let title: String
     @Binding var value: Float
@@ -93,7 +100,7 @@ struct LabeledSlider: View {
     var body: some View {
         HStack {
             Text(title)
-            Slider(value: $value, in: range, step: step)
+            Slider(value: Binding(get: { value }, set: { value = Self.snapped($0, step: step) }), in: range, step: step)
             Text(valueText)
                 .font(.body.monospacedDigit())
                 .frame(width: Self.valueWidth, alignment: .trailing)
