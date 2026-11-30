@@ -22,16 +22,7 @@ struct ControlView: View {
                 }
                 .onChange(of: scrub) { _, value in appModel.renderState.scrubT = Float(value) }
             }
-            // Placement distance: dragging moves the object along the direction captured at placement;
-            // the button captures the current gaze direction (useful at a desk, where 1.5 m is behind the wall).
-            HStack {
-                Text("Distance")
-                Slider(value: $model.settings.placementDistance, in: 0.5...3.0, step: 0.05)
-                Text(String(format: "%.2f m", model.settings.placementDistance))
-                    .font(.body.monospacedDigit())
-                    .frame(width: 70, alignment: .trailing)
-            }
-            Button("Place in front of me") { appModel.renderState.requestPlacement() }
+            PlacementControlsView()
             Divider()
             ColorAdjustmentSection()
             Divider()

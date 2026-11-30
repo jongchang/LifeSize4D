@@ -10,9 +10,6 @@ struct RenderSettings: Sendable {
     /// Compositor render quality in [0, 1] (visionOS 26+). Lower = fewer pixels per eye.
     var renderQuality: Float = 0.5
     var foveation = true
-    /// Horizontal distance from the head at which the object is placed (m). Changing it moves the object
-    /// along the direction captured when it was placed; "Place in front of me" captures a new direction.
-    var placementDistance: Float = 1.5
     /// Real furniture hides virtual objects (needs SceneReconstruction; device only).
     var roomMeshOcclusion = true
     var contactShadow = true
@@ -69,7 +66,6 @@ struct RenderSettings: Sendable {
         if let v = flag("LS4D_WIREFRAME") { s.showRoomMeshWireframe = v }
         if let v = flag("LS4D_SOLID") { s.solidTemporalOpacity = v }
         if let v = env["LS4D_QUALITY"].flatMap(Float.init) { s.renderQuality = v }
-        if let v = env["LS4D_DISTANCE"].flatMap(Float.init) { s.placementDistance = v }
         return s
     }
 }
@@ -82,6 +78,7 @@ final class SharedRenderState: @unchecked Sendable {
     private var _scrubT: Float?
     private var _status = "starting"
     private var _placementRequested = false
+    private var _placement = PlacementState(pose: PlacementPose(), variant: nil)
 
     var settings: RenderSettings {
         get { lock.withLock { _settings } }
@@ -104,6 +101,12 @@ final class SharedRenderState: @unchecked Sendable {
             defer { _scrubT = nil }
             return _scrubT
         }
+    }
+
+    /// Placement window values (distance, X/Z offsets, yaw) and which saved placement they are (PlacementModel.swift).
+    var placement: PlacementState {
+        get { lock.withLock { _placement } }
+        set { lock.withLock { _placement = newValue } }
     }
 
     /// Asks the render thread to place the object again in front of the current head pose.

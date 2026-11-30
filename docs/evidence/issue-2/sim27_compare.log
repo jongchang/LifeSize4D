@@ -1,0 +1,39 @@
+# visionOS 27.2 simulator, 2026-11-30. Launch:
+# SIMCTL_CHILD_LS4D_DISTANCE=3 SIMCTL_CHILD_LS4D_TEST_BOX=1 SIMCTL_CHILD_LS4D_OFFSET_X=0.6 SIMCTL_CHILD_LS4D_COMPARE_TEST=4 xcrun simctl launch --console-pty ... com.example.LifeSize4D
+# --- console (compare / placement / frame lines)
+[LifeSize4D] compare test: toggling every 4 s (LS4D_COMPARE_TEST)
+[LifeSize4D] compare: saved original = distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0°
+[LifeSize4D] compare: saved revision = distance 3.00 m, offset x +0.60 z +0.00 m, yaw +0°
+[LifeSize4D] layer: layout cp_layer_renderer_layout(rawValue: 2) views 1 color 115 depth 252 foveation false
+[LifeSize4D] ARKit support: world=true plane=false mesh=false hand=false
+[LifeSize4D] test box occluder enabled (LS4D_TEST_BOX=1)
+[LifeSize4D] placement: variant revision | object (0.60, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.60 z +0.00 m, yaw +0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 0 t 0.000 paused false
+[LifeSize4D] compare: switch to original = distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0°
+[LifeSize4D] placement: variant original | object (0.00, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 153 t 0.933 paused false
+[LifeSize4D] compare: switch to revision = distance 3.00 m, offset x +0.60 z +0.00 m, yaw +0°
+[LifeSize4D] placement: variant revision | object (0.60, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.60 z +0.00 m, yaw +0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 406 t 0.339 paused false
+[LifeSize4D] compare: switch to original = distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0°
+[LifeSize4D] placement: variant original | object (0.00, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 664 t 0.228 paused false
+[LifeSize4D] compare: switch to revision = distance 3.00 m, offset x +0.60 z +0.00 m, yaw +0°
+[LifeSize4D] placement: variant revision | object (0.60, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.60 z +0.00 m, yaw +0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 915 t 0.833 paused false
+[LifeSize4D] compare: switch to original = distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0°
+[LifeSize4D] placement: variant original | object (0.00, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 1154 t 0.572 paused false
+[LifeSize4D] frame 990 | interval avg 17.23 ms max 50.00 ms | cpu sort 0.44 ms encode 0.15 ms | gpu 0.16 ms | splats 60091/60091 | t 0.41 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] frame 1080 | interval avg 19.10 ms max 216.67 ms | cpu sort 0.40 ms encode 0.27 ms | gpu 0.19 ms | splats 60091/60091 | t 0.16 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] frame 1170 | interval avg 16.85 ms max 16.67 ms | cpu sort 0.37 ms encode 0.08 ms | gpu 0.19 ms | splats 60091/60091 | t 0.66 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+# --- unified log timestamps (simctl spawn log show --info)
+Timestamp               Ty Process[PID:TID]
+2026-11-30 21:03:07.904 I  LifeSize4D[85676:2d16d8] [LifeSize4D:render] compare test: toggling every 4 s (LS4D_COMPARE_TEST)
+2026-11-30 21:03:07.959 I  LifeSize4D[85676:2d16d8] [LifeSize4D:render] compare: saved original = distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0°
+2026-11-30 21:03:07.967 I  LifeSize4D[85676:2d16d8] [LifeSize4D:render] compare: saved revision = distance 3.00 m, offset x +0.60 z +0.00 m, yaw +0°
+2026-11-30 21:03:09.005 I  LifeSize4D[85676:2d17b3] [LifeSize4D:render] placement: variant revision | object (0.60, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0
+2026-11-30 21:03:12.130 I  LifeSize4D[85676:2d1757] [LifeSize4D:render] compare: switch to original = distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0°
+2026-11-30 21:03:12.151 I  LifeSize4D[85676:2d17b3] [LifeSize4D:render] placement: variant original | object (0.00, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0
+2026-11-30 21:03:16.341 I  LifeSize4D[85676:2d16df] [LifeSize4D:render] compare: switch to revision = distance 3.00 m, offset x +0.60 z +0.00 m, yaw +0°
+2026-11-30 21:03:16.368 I  LifeSize4D[85676:2d17b3] [LifeSize4D:render] placement: variant revision | object (0.60, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0
+2026-11-30 21:03:20.597 I  LifeSize4D[85676:2d16d9] [LifeSize4D:render] compare: switch to original = distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0°
+2026-11-30 21:03:20.668 I  LifeSize4D[85676:2d17b3] [LifeSize4D:render] placement: variant original | object (0.00, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0
+2026-11-30 21:03:24.836 I  LifeSize4D[85676:2d1759] [LifeSize4D:render] compare: switch to revision = distance 3.00 m, offset x +0.60 z +0.00 m, yaw +0°
+2026-11-30 21:03:24.852 I  LifeSize4D[85676:2d17b3] [LifeSize4D:render] placement: variant revision | object (0.60, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0
+2026-11-30 21:03:29.005 I  LifeSize4D[85676:2d1e74] [LifeSize4D:render] compare: switch to original = distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0°
+2026-11-30 21:03:29.068 I  LifeSize4D[85676:2d17b3] [LifeSize4D:render] placement: variant original | object (0.00, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0
