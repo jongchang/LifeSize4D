@@ -297,8 +297,11 @@ final class FrameRenderer: @unchecked Sendable {
                     encoder.setVertexAmplificationCount(viewIndices.count, viewMappings: &mappings)
                 }
 
-                // DESIGN.md section 5: occluders -> decals -> splat color -> splat depth.
+                // DESIGN.md section 5: occluders -> translucent layer (ghost, issue #9) -> wireframe -> decals ->
+                // splat color -> splat depth. The layer must come before anything else writes color.
                 extras.encodeOccluders(occluders, encoder: encoder, frame: splatFrame)
+                splatRenderer.encodeTranslucentLayer(encoder: encoder, frame: splatFrame)
+                extras.encodeOccluderWireframe(occluders, encoder: encoder, frame: splatFrame)
                 var decals: [FloorDecal] = []
                 let showGrid = settings.showFloorGrid || floor.source != .planeDetection
                 if showGrid {
@@ -308,7 +311,8 @@ final class FrameRenderer: @unchecked Sendable {
                     let radius = max(grounding.footprintRMS * grounding.scale(realHeightM: realHeightM) * 2, 0.05)
                     decals.append(.contactShadow(center: SIMD3(centroid.x, floor.y, centroid.z), radius: radius))
                 }
-                extras.encodeDecals(decals, encoder: encoder, frame: splatFrame)
+                extras.encodeDecals(decals, encoder: encoder, frame: splatFrame,
+                                    underExistingColor: splatFrame.translucentLayerOpacity != nil)
                 splatRenderer.encodeDraw(encoder: encoder, frame: splatFrame, writeDepth: settings.splatDepthPass)
                 encoder.endEncoding()
 

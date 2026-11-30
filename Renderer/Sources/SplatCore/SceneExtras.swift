@@ -69,12 +69,15 @@ private struct DecalUniforms {
 }
 
 /// Draws occluders and floor decals into the same render pass as the splats.
-/// Order inside the pass (DESIGN.md section 5): occluders -> decals -> splat color -> splat depth.
+/// Order inside the pass (DESIGN.md section 5): occluders (depth only) -> translucent splat layer, if any (issue #9) ->
+/// occluder wireframe (debug) -> decals -> splat color -> splat depth.
 public final class SceneExtrasRenderer {
     private let splatRenderer: SplatRenderer
     private let device: MTLDevice
     private var occluderPipelines: [Int: (depthOnly: MTLRenderPipelineState, debug: MTLRenderPipelineState)] = [:]
     private let decalPipeline: MTLRenderPipelineState
+    /// Same decals blended "under" what the target already holds (the translucent layer).
+    private let decalUnderPipeline: MTLRenderPipelineState
     private let occluderDepthState: MTLDepthStencilState
     private let testOnlyDepthState: MTLDepthStencilState
 
@@ -106,6 +109,13 @@ public final class SceneExtrasRenderer {
         c.destinationRGBBlendFactor = .oneMinusSourceAlpha
         c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
         decalPipeline = try device.makeRenderPipelineState(descriptor: d)
+        // Premultiplied "under": dst + (1 - dstA) * src, so what is already in the target stays in front.
+        d.label = "floor decal under"
+        c.sourceRGBBlendFactor = .oneMinusDestinationAlpha
+        c.sourceAlphaBlendFactor = .oneMinusDestinationAlpha
+        c.destinationRGBBlendFactor = .one
+        c.destinationAlphaBlendFactor = .one
+        decalUnderPipeline = try device.makeRenderPipelineState(descriptor: d)
 
         let write = MTLDepthStencilDescriptor()
         write.depthCompareFunction = .greater   // reverse-Z
@@ -156,42 +166,57 @@ public final class SceneExtrasRenderer {
         return p
     }
 
-    /// Step 1: depth-only occluders. Call before decals and splats.
+    /// Step 1: depth-only occluders. Call before the translucent layer, decals and splats.
     public func encodeOccluders(_ meshes: [OccluderMesh], encoder: MTLRenderCommandEncoder, frame: SplatRenderer.Frame) {
+        encodeOccluderMeshes(meshes, isWireframe: false, encoder: encoder, frame: frame)
+    }
+
+    /// Step 2 (debug): the occluders as a tinted wireframe when `showOccluderWireframe` is on. It writes color, so call
+    /// it after `SplatRenderer.encodeTranslucentLayer`, which would otherwise scale it.
+    public func encodeOccluderWireframe(_ meshes: [OccluderMesh], encoder: MTLRenderCommandEncoder, frame: SplatRenderer.Frame) {
+        guard showOccluderWireframe else { return }
+        encodeOccluderMeshes(meshes, isWireframe: true, encoder: encoder, frame: frame)
+    }
+
+    private func encodeOccluderMeshes(_ meshes: [OccluderMesh], isWireframe: Bool, encoder: MTLRenderCommandEncoder,
+                                      frame: SplatRenderer.Frame) {
         guard !meshes.isEmpty else { return }
-        encoder.pushDebugGroup("Occluders")
+        encoder.pushDebugGroup(isWireframe ? "Occluder wireframe" : "Occluders")
         encoder.setCullMode(.none)
         encoder.setVertexBuffer(splatRenderer.frameUniformBuffer(for: frame), offset: 0, index: 0)
-        for pass in 0..<(showOccluderWireframe ? 2 : 1) {
-            let debug = pass == 1
-            encoder.setDepthStencilState(debug ? testOnlyDepthState : occluderDepthState)
-            encoder.setTriangleFillMode(debug ? .lines : .fill)
-            for mesh in meshes where mesh.indexCount > 0 {
-                guard let pipelines = try? occluderPipeline(stride: mesh.vertexStride) else { continue }
-                encoder.setRenderPipelineState(debug ? pipelines.debug : pipelines.depthOnly)
-                // The debug wireframe is drawn without bias so it shows where the mesh really is.
-                var u = OccluderUniforms(model: mesh.transform, params: SIMD4(debug ? -0.002 : occluderBiasM, 0, 0, 0),
-                                         debugColor: debug ? SIMD4(0.0, 0.25, 0.1, 0.25) : SIMD4(0, 0, 0, 0))
-                encoder.setVertexBytes(&u, length: MemoryLayout<OccluderUniforms>.stride, index: 1)
-                encoder.setFragmentBytes(&u, length: MemoryLayout<OccluderUniforms>.stride, index: 1)
-                encoder.setVertexBuffer(mesh.vertexBuffer, offset: mesh.vertexOffset, index: 4)
-                encoder.drawIndexedPrimitives(type: .triangle, indexCount: mesh.indexCount, indexType: mesh.indexType,
-                                              indexBuffer: mesh.indexBuffer, indexBufferOffset: mesh.indexOffset)
-            }
+        encoder.setDepthStencilState(isWireframe ? testOnlyDepthState : occluderDepthState)
+        encoder.setTriangleFillMode(isWireframe ? .lines : .fill)
+        for mesh in meshes where mesh.indexCount > 0 {
+            guard let pipelines = try? occluderPipeline(stride: mesh.vertexStride) else { continue }
+            encoder.setRenderPipelineState(isWireframe ? pipelines.debug : pipelines.depthOnly)
+            // The debug wireframe is drawn without bias so it shows where the mesh really is.
+            var u = OccluderUniforms(model: mesh.transform, params: SIMD4(isWireframe ? -0.002 : occluderBiasM, 0, 0, 0),
+                                     debugColor: isWireframe ? SIMD4(0.0, 0.25, 0.1, 0.25) : SIMD4(0, 0, 0, 0))
+            encoder.setVertexBytes(&u, length: MemoryLayout<OccluderUniforms>.stride, index: 1)
+            encoder.setFragmentBytes(&u, length: MemoryLayout<OccluderUniforms>.stride, index: 1)
+            encoder.setVertexBuffer(mesh.vertexBuffer, offset: mesh.vertexOffset, index: 4)
+            encoder.drawIndexedPrimitives(type: .triangle, indexCount: mesh.indexCount, indexType: mesh.indexType,
+                                          indexBuffer: mesh.indexBuffer, indexBufferOffset: mesh.indexOffset)
         }
         encoder.setTriangleFillMode(.fill)
         encoder.popDebugGroup()
     }
 
-    /// Step 2: contact shadows and debug grid. Depth-tested against the occluders, no depth write.
-    public func encodeDecals(_ decals: [FloorDecal], encoder: MTLRenderCommandEncoder, frame: SplatRenderer.Frame) {
+    /// Step 3: contact shadows and debug grid, later ones over earlier ones. Depth-tested against the occluders, no
+    /// depth write.
+    /// - Parameter underExistingColor: blend them under what the target already holds — the translucent layer, after
+    ///   `SplatRenderer.encodeTranslucentLayer` (issue #9). Floor seen through a ghost standing on it lies behind
+    ///   the ghost, so the ghost stays in front of the grid and the shadow. Same stacking among the decals.
+    public func encodeDecals(_ decals: [FloorDecal], encoder: MTLRenderCommandEncoder, frame: SplatRenderer.Frame,
+                             underExistingColor: Bool = false) {
         guard !decals.isEmpty else { return }
         encoder.pushDebugGroup("Floor decals")
         encoder.setCullMode(.none)
-        encoder.setRenderPipelineState(decalPipeline)
+        encoder.setRenderPipelineState(underExistingColor ? decalUnderPipeline : decalPipeline)
         encoder.setDepthStencilState(testOnlyDepthState)
         encoder.setVertexBuffer(splatRenderer.frameUniformBuffer(for: frame), offset: 0, index: 0)
-        for decal in decals {
+        // "Under" puts each new decal behind the previous ones, so draw them in reverse to keep the same stacking.
+        for decal in underExistingColor ? decals.reversed() : decals {
             var u = DecalUniforms(center: SIMD4(decal.center, 1),
                                   params: SIMD4(decal.halfExtent.x, decal.halfExtent.y, decal.mode.rawValue, decal.gridSpacing),
                                   color: decal.color)

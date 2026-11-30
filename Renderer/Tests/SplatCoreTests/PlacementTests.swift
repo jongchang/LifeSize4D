@@ -131,4 +131,33 @@ final class PlacementTests: XCTestCase {
         XCTAssertEqual(comparison.original, PlacementPose(offsetZM: -0.5))
         XCTAssertNil(comparison.revision)
     }
+
+    // MARK: - Ghost of the original (issue #9)
+
+    func testGhostNeedsASavedOriginal() {
+        var comparison = PlacementComparison()
+        XCTAssertNil(comparison.ghostPose(current: PlacementPose(offsetXM: 0.6)))
+        comparison.save(PlacementPose(offsetXM: 0.6), as: .revision)
+        XCTAssertNil(comparison.ghostPose(current: PlacementPose()), "a revision alone has no ghost")
+    }
+
+    func testGhostStaysAtTheOriginalWhileAnotherPoseIsShown() {
+        let original = PlacementPose()
+        let revision = PlacementPose(offsetXM: 0.6)
+        var comparison = PlacementComparison()
+        comparison.save(original, as: .original)
+        comparison.save(revision, as: .revision)
+        XCTAssertEqual(comparison.ghostPose(current: revision), original)
+        XCTAssertEqual(comparison.ghostPose(current: PlacementPose(offsetXM: 0.7)), original, "unsaved edit")
+    }
+
+    func testGhostHidesWhileTheOriginalIsShown() {
+        let original = PlacementPose(offsetZM: -0.3)
+        var comparison = PlacementComparison()
+        comparison.save(original, as: .original)
+        comparison.save(PlacementPose(), as: .revision)
+        _ = comparison.toggle()                          // back to the original
+        XCTAssertEqual(comparison.shown, .original)
+        XCTAssertNil(comparison.ghostPose(current: original))
+    }
 }

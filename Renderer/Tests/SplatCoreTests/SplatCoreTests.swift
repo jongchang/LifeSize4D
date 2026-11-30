@@ -204,6 +204,80 @@ final class SplatCoreTests: XCTestCase {
         XCTAssertEqual(neutral.alpha, base.alpha)
     }
 
+    // MARK: - Translucent layer (issue #9)
+
+    func testPartitionMovesTheLayerToTheEndKeepingTheOrder() {
+        var indices: [UInt32] = [7, 0, 5, 1, 6, 2]     // back to front; 5..<8 is the translucent object
+        var scratch = [UInt32](repeating: 0, count: indices.count)
+        let frontCount = indices.withUnsafeMutableBufferPointer { list in
+            scratch.withUnsafeMutableBufferPointer { buffer in
+                SplatRenderer.partition(list.baseAddress!, count: list.count, layerRanges: [5..<8],
+                                        scratch: buffer.baseAddress!)
+            }
+        }
+        XCTAssertEqual(frontCount, 3)
+        XCTAssertEqual(indices, [0, 1, 2, 7, 5, 6])
+    }
+
+    /// Opacity 0 hides an object: it is not sorted or drawn, and the pixel is bit-identical to rendering without it.
+    func testHiddenObjectChangesNothing() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal is not available") }
+        let asset = try oneSplatAsset(rgb: SIMD3(200, 120, 60))
+        let renderer = try makeTestRenderer(device: device)
+        try renderer.setObjects([SplatObject(asset: asset)])
+        let single = try renderCenterPixel(renderer, device: device)
+        try renderer.setObjects([SplatObject(asset: asset),
+                                 SplatObject(asset: asset, model: SplatMath.translation(SIMD3(0, 0, 0.3)), opacity: 0)])
+        let withHidden = try renderCenterPixel(renderer, device: device)
+        XCTAssertEqual(withHidden.drawCount, single.drawCount)
+        XCTAssertEqual(withHidden.rgb, single.rgb)
+        XCTAssertEqual(withHidden.alpha, single.alpha)
+        XCTAssertEqual(withHidden.depth, single.depth)
+    }
+
+    /// A translucent object is the object composited at its opacity: premultiplied rgb and alpha scaled, no depth.
+    func testTranslucentObjectIsCompositedAtItsOpacity() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal is not available") }
+        let renderer = try makeTestRenderer(device: device)
+        try renderer.setObjects([SplatObject(asset: try oneSplatAsset(rgb: SIMD3(200, 120, 60)))])
+        let solid = try renderCenterPixel(renderer, device: device)
+        renderer.updateObject(0, opacity: PlacementComparison.ghostOpacity)
+        let ghost = try renderCenterPixel(renderer, device: device)
+        let opacity = PlacementComparison.ghostOpacity
+        XCTAssertGreaterThan(solid.alpha, 0.5)
+        XCTAssertEqual(ghost.alpha, opacity * solid.alpha, accuracy: 2e-3)
+        XCTAssertEqual(simd_distance(ghost.rgb, opacity * solid.rgb), 0, accuracy: 2e-3)
+        XCTAssertGreaterThan(solid.depth, 0)
+        XCTAssertEqual(ghost.depth, 0, "the translucent layer never writes depth")
+    }
+
+    /// Two objects on one line of sight. The translucent layer lies under the other object: right when the ghost is
+    /// behind it, and also what happens when the ghost is in front (the known limit: the layer is drawn first).
+    func testTranslucentLayerLiesUnderTheOtherObjects() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal is not available") }
+        let renderer = try makeTestRenderer(device: device)
+        let opaqueAsset = try oneSplatAsset(rgb: SIMD3(220, 40, 40))
+        let ghostAsset = try oneSplatAsset(rgb: SIMD3(40, 60, 220))
+        let opacity = PlacementComparison.ghostOpacity
+        try renderer.setObjects([SplatObject(asset: opaqueAsset)])
+        let opaque = try renderCenterPixel(renderer, device: device)
+        for ghostZ: Float in [-0.3, 0.3] {                // behind, in front (the eye is at z = 1)
+            let ghostModel = SplatMath.translation(SIMD3(0, 0, ghostZ))
+            try renderer.setObjects([SplatObject(asset: ghostAsset, model: ghostModel)])
+            let ghostAlone = try renderCenterPixel(renderer, device: device)
+            try renderer.setObjects([SplatObject(asset: opaqueAsset),
+                                     SplatObject(asset: ghostAsset, model: ghostModel, opacity: opacity)])
+            let both = try renderCenterPixel(renderer, device: device)
+            // opaque over (opacity x ghost), premultiplied.
+            let expectedRGB = opaque.rgb + (1 - opaque.alpha) * opacity * ghostAlone.rgb
+            let expectedAlpha = opaque.alpha + (1 - opaque.alpha) * opacity * ghostAlone.alpha
+            XCTAssertEqual(simd_distance(both.rgb, expectedRGB), 0, accuracy: 3e-3, "ghost z \(ghostZ)")
+            XCTAssertEqual(both.alpha, expectedAlpha, accuracy: 3e-3, "ghost z \(ghostZ)")
+            XCTAssertEqual(both.depth, opaque.depth, "only the opaque object writes depth")
+            XCTAssertEqual(both.drawCount, 2)
+        }
+    }
+
     func testProjectionAndViewHelpers() {
         let proj = SplatMath.reverseZProjection(focalPx: SIMD2(800, 800), sizePx: SIMD2(800, 800), near: 0.1)
         let clip = proj * SIMD4<Float>(0, 0, -2, 1)    // 2 m in front
@@ -222,10 +296,24 @@ final class SplatCoreTests: XCTestCase {
 
 private let testImageSize = 32
 
+/// Renderer for the 32x32 single-view tests, blending the file's sRGB values as they are (gamma mode).
+private func makeTestRenderer(device: MTLDevice) throws -> SplatRenderer {
+    let renderer = try SplatRenderer(device: device, configuration: .init(colorFormat: .rgba16Float,
+                                                                          depthFormat: .depth32Float, viewCount: 1))
+    renderer.colorMode = .gamma
+    return renderer
+}
+
+/// One splat at the origin, alpha 200 / 255, 0.1 units wide.
+private func oneSplatAsset(rgb: SIMD3<UInt8>) throws -> SplatvAsset {
+    try SplatvAsset(data: makeSplatv([TestSplat(p: .zero, alpha: 200, scale: 0.1, rgb: rgb)]), name: "one")
+}
+
 /// Renders the renderer's objects into a 32x32 view looking at the origin from 1 m along +z and returns the
-/// center pixel (premultiplied rgb in the blend space, alpha) and its depth (depth pass on).
+/// center pixel (premultiplied rgb in the blend space, alpha), its depth (depth pass on) and the splats drawn.
+/// Same order as the app: translucent layer, then the other splats.
 private func renderCenterPixel(_ renderer: SplatRenderer, device: MTLDevice) throws
-    -> (rgb: SIMD3<Float>, alpha: Float, depth: Float) {
+    -> (rgb: SIMD3<Float>, alpha: Float, depth: Float, drawCount: Int) {
     let size = testImageSize
     func target(_ format: MTLPixelFormat) throws -> MTLTexture {
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size, height: size, mipmapped: false)
@@ -260,6 +348,7 @@ private func renderCenterPixel(_ renderer: SplatRenderer, device: MTLDevice) thr
     renderer.updateViews([ViewUniforms(viewMatrix: SplatMath.lookAt(eye: eye, target: .zero),
                                        projectionMatrix: SplatMath.reverseZProjection(focalPx: sizePx, sizePx: sizePx),
                                        viewportSize: sizePx)], frame: frame)
+    renderer.encodeTranslucentLayer(encoder: encoder, frame: frame)
     renderer.encodeDraw(encoder: encoder, frame: frame, writeDepth: true)
     encoder.endEncoding()
     commandBuffer.commit()
@@ -272,5 +361,5 @@ private func renderCenterPixel(_ renderer: SplatRenderer, device: MTLDevice) thr
     var depthValue: Float = 0
     withUnsafeMutableBytes(of: &depthValue) { depth.getBytes($0.baseAddress!, bytesPerRow: 4, from: center, mipmapLevel: 0) }
     let rgba = half.map { Float(Float16(bitPattern: $0)) }
-    return (SIMD3(rgba[0], rgba[1], rgba[2]), rgba[3], depthValue)
+    return (SIMD3(rgba[0], rgba[1], rgba[2]), rgba[3], depthValue, frame.drawCount)
 }
