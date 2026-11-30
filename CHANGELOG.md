@@ -6,6 +6,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ## [Unreleased]
 
 ### Added
+- 색감 조절(이슈 #1): 오브젝트별 노출 · 색온도 · 채도(`ColorAdjustment`, `ObjectUniforms`의 패딩 자리 — 96 B 그대로). 창에 슬라이더 3개와 'Reset color', 하네스 `--exposure`·`--temperature`·`--saturation`. 색에만 적용하고 알파·깊이는 그대로, 기본값이면 바꾸기 전과 같은 영상
 - 저장소 규칙: PR·이슈 템플릿(`.github/`), `CLAUDE.md`의 'Git·GitHub 작업 규칙', AI 활용 기록 `docs/ai-log.md`, 검증 스크립트 `tools/verify.sh`(`swift test`, `--sim`이면 시뮬레이터 빌드), 프로젝트 권한 설정 `.claude/settings.json`
 
 ### Changed
