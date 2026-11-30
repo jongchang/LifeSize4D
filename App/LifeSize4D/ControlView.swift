@@ -33,6 +33,8 @@ struct ControlView: View {
             }
             Button("Place in front of me") { appModel.renderState.requestPlacement() }
             Divider()
+            ColorAdjustmentSection()
+            Divider()
             Toggle("Splat depth pass (reprojection, hand occlusion)", isOn: $model.settings.splatDepthPass)
             Toggle("Room mesh occlusion", isOn: $model.settings.roomMeshOcclusion)
             Toggle("Contact shadow", isOn: $model.settings.contactShadow)
@@ -48,5 +50,53 @@ struct ControlView: View {
         .padding(24)
         .frame(width: 520)
         .onReceive(timer) { _ in status = appModel.renderState.status }
+    }
+}
+
+// MARK: - Color adjustment
+
+/// Exposure, white balance and saturation of the object, to match it to the room lighting (issue #1).
+/// Changes the splat color only; alpha, depth, shadow and grid are untouched.
+struct ColorAdjustmentSection: View {
+    @Environment(AppModel.self) private var appModel
+
+    private static let exposureStepEV: Float = 0.1
+    private static let colorTemperatureStep: Float = 0.05
+    private static let saturationStep: Float = 0.05
+
+    var body: some View {
+        @Bindable var model = appModel
+        VStack(alignment: .leading, spacing: 12) {
+            LabeledSlider(title: "Exposure", value: $model.settings.exposureEV, range: RenderSettings.exposureEVRange,
+                          step: Self.exposureStepEV, valueText: String(format: "%+.1f EV", model.settings.exposureEV))
+            // Positive = warmer (more red, less blue).
+            LabeledSlider(title: "Temperature", value: $model.settings.colorTemperature,
+                          range: RenderSettings.colorTemperatureRange, step: Self.colorTemperatureStep,
+                          valueText: String(format: "%+.2f", model.settings.colorTemperature))
+            LabeledSlider(title: "Saturation", value: $model.settings.saturation, range: RenderSettings.saturationRange,
+                          step: Self.saturationStep, valueText: String(format: "×%.2f", model.settings.saturation))
+            Button("Reset color") { appModel.settings.resetColorAdjustment() }
+        }
+    }
+}
+
+/// One row: title, slider, current value.
+struct LabeledSlider: View {
+    private static let valueWidth: CGFloat = 70
+
+    let title: String
+    @Binding var value: Float
+    let range: ClosedRange<Float>
+    let step: Float
+    let valueText: String
+
+    var body: some View {
+        HStack {
+            Text(title)
+            Slider(value: $value, in: range, step: step)
+            Text(valueText)
+                .font(.body.monospacedDigit())
+                .frame(width: Self.valueWidth, alignment: .trailing)
+        }
     }
 }
