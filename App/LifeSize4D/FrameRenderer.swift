@@ -423,10 +423,12 @@ final class FrameRenderer: @unchecked Sendable {
                 defer { statGpuMs = 0; statGpuFrames = 0 }
                 return statGpuFrames > 0 ? statGpuMs / Double(statGpuFrames) : 0
             }
+            // Drawn / splats of the objects on screen (the placed object, plus the ghost while it is shown).
+            let shownSplatCount = splatRenderer.objects.reduce(0) { $0 + ($1.isDrawn ? $1.asset.count : 0) }
             let line = String(format: "frame %d | interval avg %.2f ms max %.2f ms | cpu sort %.2f ms encode %.2f ms | gpu %.2f ms | "
                               + "splats %d/%d | t %.2f | floor %.3f (%@) planes %d meshes %d | head (%.2f, %.2f, %.2f) %@ | depthPass %@",
                               frameCount, statIntervals.meanMs, statIntervals.maxMs, statSortMs / n, statEncodeMs / n, gpu,
-                              lastDrawCount, asset.count, t, floor.y, floor.source.rawValue, world.floorPlaneCount,
+                              lastDrawCount, shownSplatCount, t, floor.y, floor.source.rawValue, world.floorPlaneCount,
                               world.meshAnchorCount, head.x, head.y, head.z,
                               deviceAnchor.map { $0.isTracked ? "tracked" : "untracked" } ?? "no-anchor",
                               settings.splatDepthPass ? "on" : "off")
