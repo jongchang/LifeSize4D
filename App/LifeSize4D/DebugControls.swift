@@ -1,4 +1,3 @@
-import Combine
 import Foundation
 import SwiftUI
 
@@ -54,25 +53,30 @@ struct RenderQualityRow: View {
         @Bindable var model = appModel
         HStack {
             Text("Render quality")
-            Slider(value: $model.settings.renderQuality, in: 0...1)
+            Slider(value: $model.settings.renderQuality, in: RenderSettings.renderQualityRange)
         }
     }
 }
 
 /// Last frame log line from the render thread, refreshed once a second while the group is open.
+/// The refresh loop lives in `.task`, so it is tied to the view's lifetime and not restarted when the parent
+/// re-renders (e.g. while a debug slider is dragged).
 struct StatusLine: View {
-    private static let refreshIntervalS: TimeInterval = 1
+    private static let refreshInterval: Duration = .seconds(1)
     private static let maxLines = 4
 
     @Environment(AppModel.self) private var appModel
     @State private var status = ""
-    private let timer = Timer.publish(every: StatusLine.refreshIntervalS, on: .main, in: .common).autoconnect()
 
     var body: some View {
         Text(status)
             .font(.caption.monospaced())
             .lineLimit(Self.maxLines)
-            .onAppear { status = appModel.renderState.status }
-            .onReceive(timer) { _ in status = appModel.renderState.status }
+            .task {
+                while !Task.isCancelled {
+                    status = appModel.renderState.status
+                    try? await Task.sleep(for: Self.refreshInterval)
+                }
+            }
     }
 }

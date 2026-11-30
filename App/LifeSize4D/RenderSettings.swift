@@ -9,6 +9,7 @@ struct RenderSettings: Sendable {
     var splatDepthPass = false
     /// Compositor render quality in [0, 1] (visionOS 26+). Lower = fewer pixels per eye.
     var renderQuality: Float = 0.5
+    static let renderQualityRange: ClosedRange<Float> = 0...1
     var foveation = true
     /// Real furniture hides virtual objects (needs SceneReconstruction; device only).
     var roomMeshOcclusion = true

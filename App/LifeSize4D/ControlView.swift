@@ -12,6 +12,7 @@ struct ControlView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Self.sectionSpacing) {
             Text("Life-size 4D").font(.title2)
+            ReopenImmersiveSpaceButton()
             PlaybackControls()
             Divider()
             PlacementControlsView()
@@ -22,6 +23,20 @@ struct ControlView: View {
         }
         .padding(Self.windowPadding)
         .frame(width: Self.windowWidth)
+    }
+}
+
+// MARK: - Immersive space
+
+/// Shown only while the immersive space is closed (closed from Debug, or it failed to open), so that a shoot
+/// can recover without opening "Debug". The toggle itself stays in Debug.
+struct ReopenImmersiveSpaceButton: View {
+    @Environment(AppModel.self) private var appModel
+
+    var body: some View {
+        if !appModel.showImmersiveSpace {
+            Button("Open immersive space") { appModel.showImmersiveSpace = true }
+        }
     }
 }
 
@@ -44,13 +59,15 @@ struct PlaybackControls: View {
 
 /// t in [0, 1]. Dragging pauses playback; the render thread takes the value on its next frame.
 struct TimeScrubberRow: View {
+    private static let timeRange: ClosedRange<Double> = 0...1
+
     @Environment(AppModel.self) private var appModel
     @State private var scrub: Double = 0
 
     var body: some View {
         HStack {
             Text("t")
-            Slider(value: $scrub, in: 0...1) { isEditing in
+            Slider(value: $scrub, in: Self.timeRange) { isEditing in
                 if isEditing { appModel.isPaused = true }
             }
             .onChange(of: scrub) { _, value in appModel.renderState.scrubT = Float(value) }
