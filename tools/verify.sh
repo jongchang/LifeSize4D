@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the checks a PR must pass before review.
 # Usage (Mac terminal, any folder inside the repo or worktree):
-#   tools/verify.sh          # swift test for Renderer and Packages/ScenePath
+#   tools/verify.sh          # swift test for Renderer, Packages/ScenePath and Packages/SpaceModel
 #   tools/verify.sh --sim    # the above, plus a visionOS Simulator build of the app (no code signing)
 # Exits non-zero if any step fails. The --sim build log is written to build/verify-sim.log.
 set -euo pipefail
@@ -25,6 +25,9 @@ step "Renderer: swift test"
 
 step "Packages/ScenePath: swift test"
 (cd "$ROOT/Packages/ScenePath" && swift test)
+
+step "Packages/SpaceModel: swift test"
+(cd "$ROOT/Packages/SpaceModel" && swift test)
 
 if [[ $RUN_SIM_BUILD -eq 1 ]]; then
     step "App: visionOS Simulator build (CODE_SIGNING_ALLOWED=NO)"
