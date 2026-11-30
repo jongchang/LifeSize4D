@@ -11,24 +11,25 @@ struct PlacementControlsView: View {
     static let distanceStepM: Float = 0.05
     static let offsetStepM: Float = 0.01
     static let yawStepDegrees: Float = 1
+    private static let rowSpacing: CGFloat = 8
 
     @Environment(AppModel.self) private var appModel
 
     var body: some View {
         @Bindable var model = appModel
         let offsetRange = -PlacementPose.offsetLimitM...PlacementPose.offsetLimitM
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Self.rowSpacing) {
             // Distance moves the object along the direction captured at placement; the button captures
             // the current gaze direction (useful at a desk, where 1.5 m is behind the wall).
-            PlacementSliderRow(title: "Distance", value: $model.placementPose.distanceM,
-                               range: PlacementPose.distanceRangeM, step: Self.distanceStepM, format: "%.2f m")
-            PlacementSliderRow(title: "X (right +)", value: $model.placementPose.offsetXM,
-                               range: offsetRange, step: Self.offsetStepM, format: "%+.2f m")
-            PlacementSliderRow(title: "Z (toward you +)", value: $model.placementPose.offsetZM,
-                               range: offsetRange, step: Self.offsetStepM, format: "%+.2f m")
-            PlacementSliderRow(title: "Yaw", value: $model.placementPose.yawDegrees,
-                               range: -PlacementPose.yawLimitDegrees...PlacementPose.yawLimitDegrees,
-                               step: Self.yawStepDegrees, format: "%+.0f°")
+            LabeledSlider(title: "Distance", value: $model.placementPose.distanceM, range: PlacementPose.distanceRangeM,
+                          step: Self.distanceStepM, valueText: String(format: "%.2f m", model.placementPose.distanceM))
+            LabeledSlider(title: "X (right +)", value: $model.placementPose.offsetXM, range: offsetRange,
+                          step: Self.offsetStepM, valueText: String(format: "%+.2f m", model.placementPose.offsetXM))
+            LabeledSlider(title: "Z (toward you +)", value: $model.placementPose.offsetZM, range: offsetRange,
+                          step: Self.offsetStepM, valueText: String(format: "%+.2f m", model.placementPose.offsetZM))
+            LabeledSlider(title: "Yaw", value: $model.placementPose.yawDegrees,
+                          range: -PlacementPose.yawLimitDegrees...PlacementPose.yawLimitDegrees, step: Self.yawStepDegrees,
+                          valueText: String(format: "%+.0f°", model.placementPose.yawDegrees))
             Button("Place in front of me") { appModel.renderState.requestPlacement() }
             PlacementCompareButtonsRow()
             Text("Showing: \(appModel.comparison.shown?.rawValue ?? "edit (not saved)")")
@@ -38,31 +39,7 @@ struct PlacementControlsView: View {
     }
 }
 
-// MARK: - Rows
-
-/// Title, slider and current value on one line.
-struct PlacementSliderRow: View {
-    static let titleWidth: CGFloat = 150
-    static let valueWidth: CGFloat = 80
-
-    let title: String
-    @Binding var value: Float
-    let range: ClosedRange<Float>
-    let step: Float
-    /// printf-style format for the value, e.g. "%.2f m".
-    let format: String
-
-    var body: some View {
-        HStack {
-            Text(title)
-                .frame(width: Self.titleWidth, alignment: .leading)
-            Slider(value: $value, in: range, step: step)
-            Text(String(format: format, value))
-                .font(.body.monospacedDigit())
-                .frame(width: Self.valueWidth, alignment: .trailing)
-        }
-    }
-}
+// MARK: - Buttons
 
 /// "Save original", "Save revision" and the switch between them (instant; playback is not touched).
 struct PlacementCompareButtonsRow: View {
