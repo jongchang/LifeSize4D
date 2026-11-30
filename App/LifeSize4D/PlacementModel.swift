@@ -1,0 +1,84 @@
+import Foundation
+import SplatCore
+
+// MARK: - State handed to the render thread
+
+/// Placement read by the render thread each frame: the window values and which saved placement they are.
+/// Published as one value so a switch never shows the new pose under the old variant name (or the reverse).
+struct PlacementState: Equatable, Sendable {
+    var pose: PlacementPose
+    /// nil = unsaved edit (or nothing saved yet).
+    var variant: PlacementVariant?
+
+    /// Name used in logs and the window.
+    var variantName: String { variant?.rawValue ?? "edit" }
+}
+
+// MARK: - Launch-time overrides
+
+extension PlacementPose {
+    /// Starting window values from the environment, for testing without the UI, e.g. in the simulator:
+    /// `SIMCTL_CHILD_LS4D_OFFSET_X=0.6 xcrun simctl launch booted com.example.LifeSize4D`.
+    /// LS4D_DISTANCE (m), LS4D_OFFSET_X (m, + = right), LS4D_OFFSET_Z (m, + = toward you), LS4D_YAW (degrees).
+    static func fromEnvironment() -> PlacementPose {
+        let environment = ProcessInfo.processInfo.environment
+        func value(_ name: String) -> Float? { environment[name].flatMap(Float.init) }
+        var pose = PlacementPose()
+        if let distance = value("LS4D_DISTANCE") { pose.distanceM = distance }
+        if let offsetX = value("LS4D_OFFSET_X") { pose.offsetXM = offsetX }
+        if let offsetZ = value("LS4D_OFFSET_Z") { pose.offsetZM = offsetZ }
+        if let yaw = value("LS4D_YAW") { pose.yawDegrees = yaw }
+        return pose
+    }
+
+    /// One-line description for logs.
+    var logDescription: String {
+        String(format: "distance %.2f m, offset x %+.2f z %+.2f m, yaw %+.0f°", distanceM, offsetXM, offsetZM, yawDegrees)
+    }
+}
+
+// MARK: - Original / revision actions
+
+extension AppModel {
+    /// Environment variable of the simulator test hook (see `runCompareTestIfRequested`).
+    static let compareTestEnvironmentKey = "LS4D_COMPARE_TEST"
+
+    /// Saves the current window values as `variant` ("Save original" / "Save revision").
+    func savePlacement(as variant: PlacementVariant) {
+        comparison.save(placementPose, as: variant)
+        publishPlacement()
+        appLog("compare: saved \(variant.rawValue) = \(placementPose.logDescription)")
+    }
+
+    /// Shows the other saved placement ("Original ↔ Revision"). Playback time and pause are not touched.
+    func toggleVariant() {
+        var next = comparison
+        guard let pose = next.toggle() else { return }
+        comparison = next
+        appLog("compare: switch to \(next.shown?.rawValue ?? "edit") = \(pose.logDescription)")
+        placementPose = pose   // didSet publishes pose and variant together
+    }
+
+    /// Simulator test hook (the visionOS simulator does not take taps from the automation tools):
+    /// with LS4D_COMPARE_TEST=<seconds>, saves the starting values without offsets and yaw as the original,
+    /// the starting values as the revision, then presses "Original ↔ Revision" every <seconds>.
+    func runCompareTestIfRequested() async {
+        guard let text = ProcessInfo.processInfo.environment[Self.compareTestEnvironmentKey],
+              let intervalS = Double(text), intervalS > 0 else { return }
+        appLog("compare test: toggling every \(text) s (\(Self.compareTestEnvironmentKey))")
+        let start = placementPose
+        placementPose = start.base
+        savePlacement(as: .original)
+        placementPose = start
+        savePlacement(as: .revision)
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(intervalS))
+            toggleVariant()
+        }
+    }
+
+    /// Hands the current values to the render thread.
+    func publishPlacement() {
+        renderState.placement = PlacementState(pose: placementPose, variant: comparison.shown)
+    }
+}

@@ -44,15 +44,25 @@ final class FrameRenderer: @unchecked Sendable {
     private let realHeightM: Float
     private var playback: Playback
 
-    /// Where the object stands: `settings.placementDistance` along `direction` (horizontal, unit) from the
-    /// head position `origin`, facing back toward `origin`. Captured from the first head pose and again on
-    /// "Place in front of me" (SharedRenderState.requestPlacement).
+    /// Head pose the window's placement values (`SharedRenderState.placement`: distance, X/Z offsets, yaw) are
+    /// relative to. Captured from the first head pose and again on "Place in front of me"
+    /// (SharedRenderState.requestPlacement).
     /// TODO(opus): move/rotate with hands (G5, Packages/ScenePath FloorDrag / TwoHandTransform).
-    private var placementAnchor: (origin: SIMD3<Float>, direction: SIMD3<Float>)?
-    private var loggedPlacementDistance: Float?
+    private var placementAnchor: PlacementAnchor?
+    /// Used until the first head pose arrives: 1.5 m ahead of the world origin, facing it.
+    private static let fallbackPlacement = FloorPlacement(x: 0, z: -PlacementPose.defaultDistanceM, yaw: 0)
+    /// A placement change is logged once the values have stayed the same for this many frames (end of a slider
+    /// drag); a switch between original and revision is logged on the frame it is shown.
+    private static let placementLogSettleFrames = 30
+    private var loggedPlacement: PlacementState?
+    private var lastSeenPlacement: PlacementState?
+    private var placementStableFrames = 0
     /// Stand-in for furniture so the occlusion path can be checked where there is no room mesh
     /// (simulator). Enabled with the environment variable LS4D_TEST_BOX=1.
     private var testBox: OccluderMesh?
+    /// Where the test box stands: the placement without offsets and yaw edit, fixed when the object is
+    /// (re)placed, so moving the object with the window can get it out from behind the box.
+    private var testBoxPlacement: FloorPlacement?
 
     // Statistics for the log line.
     private var frameCount = 0
@@ -140,6 +150,20 @@ final class FrameRenderer: @unchecked Sendable {
         }
     }
 
+    /// Returns true when the placement line should be logged this frame: on (re)placement, when the shown variant
+    /// changes (save or switch, logged on the frame it takes effect), or when edited values have settled.
+    private func shouldLogPlacement(_ placement: PlacementState, reanchored: Bool) -> Bool {
+        if placement == lastSeenPlacement {
+            placementStableFrames += 1
+        } else {
+            lastSeenPlacement = placement
+            placementStableFrames = 0
+        }
+        guard let logged = loggedPlacement else { return true }
+        if reanchored || placement.variant != logged.variant { return true }
+        return placement != logged && placementStableFrames >= Self.placementLogSettleFrames
+    }
+
     private func renderFrame() {
         guard let frame = layerRenderer.queryNextFrame() else { return }
         let settings = state.settings
@@ -171,39 +195,41 @@ final class FrameRenderer: @unchecked Sendable {
         if let scrub = state.takeScrub() { playback.scrub(to: scrub) }
         let t = playback.advance(to: presentation)
 
-        // Placement: `placementDistance` (default 1.5 m) in front of the head pose captured at the first valid
-        // pose or on request, on the floor, facing the viewer.
+        // Placement: the window values (distance, X/Z offsets, yaw) relative to the head pose captured at the
+        // first valid pose or on request, on the floor. Only the placement changes here; playback is untouched.
         let floor = world.floorY(headPosition: deviceAnchor != nil ? head : nil)
         let canPlace = deviceAnchor != nil || !world.support.worldTracking
         let placeRequested = state.takePlacementRequest()
+        let placement = state.placement
         var reanchored = false
         if canPlace, placementAnchor == nil || placeRequested {
-            let forward = -SIMD3(headTransform.columns.2.x, 0, headTransform.columns.2.z)
-            let dir = simd_length(forward) > 1e-3 ? simd_normalize(forward) : SIMD3<Float>(0, 0, -1)
-            placementAnchor = (head, dir)
+            let anchor = PlacementAnchor(headTransform: headTransform)
+            placementAnchor = anchor
             reanchored = true
             if testBox == nil, ProcessInfo.processInfo.environment["LS4D_TEST_BOX"] == "1" {
                 testBox = SceneExtrasRenderer.makeBox(device: device, min: SIMD3(0.05, 0, 0.25), max: SIMD3(0.6, 0.45, 0.45))
                 appLog("test box occluder enabled (LS4D_TEST_BOX=1)")
             }
+            testBoxPlacement = placement.pose.base.resolved(in: anchor)
         }
-        var place: (x: Float, z: Float, yaw: Float) = (0, -1.5, 0)
+        var place = Self.fallbackPlacement
         if let anchor = placementAnchor {
-            let distance = max(settings.placementDistance, 0.1)
-            let p = anchor.origin + anchor.direction * distance
-            place = (p.x, p.z, atan2(-anchor.direction.x, -anchor.direction.z))
-            // Box in the object's frame: 0.25-0.45 m toward the viewer, covering the object's left half as seen by the viewer.
-            testBox?.transform = SplatMath.translation(SIMD3(p.x, floor.y, p.z)) * SplatMath.rotationY(place.yaw)
-            if reanchored || abs(distance - (loggedPlacementDistance ?? -1)) >= 0.1 {
-                loggedPlacementDistance = distance
-                appLog(String(format: "placement: object at (%.2f, %.2f, %.2f), distance %.2f m, head (%.2f, %.2f, %.2f), "
-                              + "floor y %.3f (%@), deviceAnchor %@%@", p.x, floor.y, p.z, distance, head.x, head.y, head.z,
-                              floor.y, floor.source.rawValue, deviceAnchor.map { "tracked=\($0.isTracked)" } ?? "nil",
-                              placeRequested ? " (re-placed)" : ""))
+            place = placement.pose.resolved(in: anchor)
+            // Box in its own frame: x 0.05-0.6 m (the viewer's right), 0.25-0.45 m toward the viewer, 0.45 m tall:
+            // it hides the lower right half of an object standing at the box's placement (simulator capture
+            // docs/evidence/issue-2/sim27_original_crop.png).
+            if let testBoxPlacement { testBox?.transform = testBoxPlacement.transform(floorY: floor.y) }
+            if shouldLogPlacement(placement, reanchored: reanchored) {
+                loggedPlacement = placement
+                appLog(String(format: "placement: variant %@ | object (%.2f, %.2f, %.2f) yaw %.1f° | %@ | head (%.2f, %.2f, %.2f) "
+                              + "| floor y %.3f (%@) | deviceAnchor %@ | frame %d t %.3f paused %@%@",
+                              placement.variantName, place.x, floor.y, place.z, place.yawDegreesWrapped,
+                              placement.pose.logDescription, head.x, head.y, head.z, floor.y, floor.source.rawValue,
+                              deviceAnchor.map { "tracked=\($0.isTracked)" } ?? "nil", frameCount, t,
+                              playback.isPaused ? "true" : "false", placeRequested ? " (re-placed)" : ""))
             }
         }
-        let model = SplatMath.translation(SIMD3(place.x, floor.y, place.z)) * SplatMath.rotationY(place.yaw)
-            * grounding.groundedTransform(realHeightM: realHeightM)
+        let model = place.transform(floorY: floor.y) * grounding.groundedTransform(realHeightM: realHeightM)
         splatRenderer.updateObject(0, model: model, time: t,
                                    solidOpacity: asset.hasUniformTrbf && settings.solidTemporalOpacity,
                                    colorAdjustment: settings.colorAdjustment)

@@ -1,4 +1,5 @@
 import CompositorServices
+import SplatCore
 import SwiftUI
 
 // App structure follows Apple's sample "Interacting with virtual content blended with passthrough"
@@ -36,10 +37,20 @@ final class AppModel {
     var isFirstLaunch = true
     var settings = RenderSettings.fromEnvironment() { didSet { renderState.settings = settings } }
     var isPaused = false { didSet { renderState.isPaused = isPaused } }
+    /// Placement window values (PlacementControls.swift). Editing them after a save or switch makes an unsaved edit.
+    var placementPose = PlacementPose.fromEnvironment() {
+        didSet {
+            comparison.noteEdited(placementPose)
+            publishPlacement()
+        }
+    }
+    /// Saved original / revision placements (PlacementModel.swift).
+    var comparison = PlacementComparison()
     let renderState = SharedRenderState()
 
     init() {
         renderState.settings = settings
+        publishPlacement()
     }
 }
 
