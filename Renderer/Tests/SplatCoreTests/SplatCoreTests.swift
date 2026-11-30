@@ -1,3 +1,4 @@
+import Metal
 import XCTest
 import simd
 @testable import SplatCore
@@ -9,6 +10,8 @@ struct TestSplat {
     var alpha: UInt8 = 255
     var trbfCenter: Float = 0
     var trbfScale: Float = 0.5
+    var scale: Float = 0.01
+    var rgb: SIMD3<UInt8> = SIMD3(255, 255, 255)
 }
 
 func half(_ v: Float) -> UInt32 { UInt32(Float16(v).bitPattern) }
@@ -20,8 +23,8 @@ func makeSplatv(_ splats: [TestSplat], padding: Int = 0) -> Data {
         var w = [UInt32](repeating: 0, count: 16)
         w[0] = s.p.x.bitPattern; w[1] = s.p.y.bitPattern; w[2] = s.p.z.bitPattern
         w[3] = pack(1, 0); w[4] = pack(0, 0)                    // identity quaternion (w, x, y, z)
-        w[5] = pack(0.01, 0.01); w[6] = pack(0.01, 0)
-        w[7] = 0x00ffffff | (UInt32(s.alpha) << 24)
+        w[5] = pack(s.scale, s.scale); w[6] = pack(s.scale, 0)
+        w[7] = UInt32(s.rgb.x) | (UInt32(s.rgb.y) << 8) | (UInt32(s.rgb.z) << 16) | (UInt32(s.alpha) << 24)
         w[8] = pack(s.velocity.x, s.velocity.y); w[9] = pack(s.velocity.z, 0)
         w[15] = pack(s.trbfCenter, s.trbfScale)
         words += w
@@ -142,6 +145,65 @@ final class SplatCoreTests: XCTestCase {
         XCTAssertEqual(p.t, 0.25)
     }
 
+    func testObjectUniformsLayoutIsUnchanged() {
+        // Must match struct ObjectUniforms in SplatShaders.metal: the color fields reuse the old padding.
+        XCTAssertEqual(MemoryLayout<ObjectUniforms>.stride, 96)
+        XCTAssertEqual(MemoryLayout<ObjectUniforms>.offset(of: \ObjectUniforms.flags), 80)
+        XCTAssertEqual(MemoryLayout<ObjectUniforms>.offset(of: \ObjectUniforms.exposure), 84)
+        XCTAssertEqual(MemoryLayout<ObjectUniforms>.offset(of: \ObjectUniforms.temperature), 88)
+        XCTAssertEqual(MemoryLayout<ObjectUniforms>.offset(of: \ObjectUniforms.saturation), 92)
+    }
+
+    func testColorAdjustmentReference() {
+        let c = SIMD3<Float>(0.6, 0.4, 0.2)
+        XCTAssertTrue(ColorAdjustment.neutral.isNeutral)
+        XCTAssertEqual(ColorAdjustment.neutral.apply(to: c), c)
+        XCTAssertFalse(ColorAdjustment(exposure: 0.5).isNeutral)
+        XCTAssertEqual(ColorAdjustment(exposure: 0.5).apply(to: c), c * 0.5)
+        let warm = ColorAdjustment(temperature: 1).apply(to: c)       // R x 2^0.5, B x 2^-0.5, G unchanged
+        XCTAssertEqual(warm.x, 0.6 * sqrt(2), accuracy: 1e-6)
+        XCTAssertEqual(warm.y, 0.4, accuracy: 1e-6)
+        XCTAssertEqual(warm.z, 0.2 / sqrt(2), accuracy: 1e-6)
+        let gray = ColorAdjustment(saturation: 0).apply(to: c)
+        let luma = simd_dot(c, ColorAdjustment.lumaWeights)
+        XCTAssertEqual(simd_distance(gray, SIMD3(repeating: luma)), 0, accuracy: 1e-6)
+        let clamped = ColorAdjustment(exposure: 4, saturation: 2).apply(to: c)
+        XCTAssertEqual(clamped, simd_clamp(clamped, SIMD3(repeating: 0), SIMD3(repeating: 1)))
+        XCTAssertEqual(clamped.x, 1)
+    }
+
+    /// One splat rendered by the real shader: the adjustment changes rgb / a exactly as the CPU reference and
+    /// leaves alpha and depth bit-identical.
+    func testColorAdjustmentChangesColorButNotAlphaOrDepth() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal is not available") }
+        let rgb8 = SIMD3<UInt8>(200, 120, 60)
+        let asset = try SplatvAsset(data: makeSplatv([TestSplat(p: .zero, alpha: 200, scale: 0.1, rgb: rgb8)]),
+                                    name: "one")
+        let renderer = try SplatRenderer(device: device, configuration: .init(colorFormat: .rgba16Float,
+                                                                              depthFormat: .depth32Float, viewCount: 1))
+        renderer.colorMode = .gamma                    // file values as they are, so rgb / a == file color / 255
+        try renderer.setObjects([SplatObject(asset: asset)])
+        let base = try renderCenterPixel(renderer, device: device)
+        let fileColor = SIMD3<Float>(rgb8) / 255
+        XCTAssertGreaterThan(base.alpha, 0.5)
+        XCTAssertEqual(simd_distance(base.rgb / base.alpha, fileColor), 0, accuracy: 2e-3)
+
+        for adjustment in [ColorAdjustment(exposure: 0.8, temperature: 0.6, saturation: 0.5),   // no clamping
+                           ColorAdjustment(exposure: 4, temperature: -1, saturation: 1.5)] {    // clamps to [0, 1]
+            renderer.updateObject(0, colorAdjustment: adjustment)
+            let adjusted = try renderCenterPixel(renderer, device: device)
+            XCTAssertEqual(adjusted.alpha, base.alpha, "alpha must not change")
+            XCTAssertEqual(adjusted.depth, base.depth, "depth must not change")
+            let expected = adjustment.apply(to: fileColor)
+            XCTAssertEqual(simd_distance(adjusted.rgb / adjusted.alpha, expected), 0, accuracy: 2e-3,
+                           "\(adjustment)")
+        }
+        renderer.updateObject(0, colorAdjustment: .neutral)
+        let neutral = try renderCenterPixel(renderer, device: device)
+        XCTAssertEqual(neutral.rgb, base.rgb, "neutral must be bit-identical")
+        XCTAssertEqual(neutral.alpha, base.alpha)
+    }
+
     func testProjectionAndViewHelpers() {
         let proj = SplatMath.reverseZProjection(focalPx: SIMD2(800, 800), sizePx: SIMD2(800, 800), near: 0.1)
         let clip = proj * SIMD4<Float>(0, 0, -2, 1)    // 2 m in front
@@ -154,4 +216,61 @@ final class SplatCoreTests: XCTestCase {
         let up = view * SIMD4<Float>(0, 1, 0, 0)       // OpenCV camera: file +y is down on screen
         XCTAssertEqual(up.y, -1, accuracy: 1e-6)
     }
+}
+
+// MARK: - GPU helpers
+
+private let testImageSize = 32
+
+/// Renders the renderer's objects into a 32x32 view looking at the origin from 1 m along +z and returns the
+/// center pixel (premultiplied rgb in the blend space, alpha) and its depth (depth pass on).
+private func renderCenterPixel(_ renderer: SplatRenderer, device: MTLDevice) throws
+    -> (rgb: SIMD3<Float>, alpha: Float, depth: Float) {
+    let size = testImageSize
+    func target(_ format: MTLPixelFormat) throws -> MTLTexture {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: size, height: size, mipmapped: false)
+        d.usage = [.renderTarget, .shaderRead]
+        d.storageMode = .shared
+        guard let texture = device.makeTexture(descriptor: d) else { throw SplatRenderer.RendererError.allocationFailed }
+        return texture
+    }
+    let color = try target(.rgba16Float)
+    let depth = try target(.depth32Float)
+    guard let queue = device.makeCommandQueue(), let commandBuffer = queue.makeCommandBuffer() else {
+        throw SplatRenderer.RendererError.allocationFailed
+    }
+    let eye = SIMD3<Float>(0, 0, 1)
+    guard let frame = renderer.prepareFrame(commandBuffer: commandBuffer, eyeWorld: eye) else {
+        throw SplatRenderer.RendererError.allocationFailed
+    }
+    let pass = MTLRenderPassDescriptor()
+    pass.colorAttachments[0].texture = color
+    pass.colorAttachments[0].loadAction = .clear
+    pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+    pass.colorAttachments[0].storeAction = .store
+    pass.depthAttachment.texture = depth
+    pass.depthAttachment.loadAction = .clear
+    pass.depthAttachment.clearDepth = 0
+    pass.depthAttachment.storeAction = .store
+    guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else {
+        throw SplatRenderer.RendererError.allocationFailed
+    }
+    let sizePx = SIMD2<Float>(Float(size), Float(size))
+    encoder.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(size), height: Double(size), znear: 0, zfar: 1))
+    renderer.updateViews([ViewUniforms(viewMatrix: SplatMath.lookAt(eye: eye, target: .zero),
+                                       projectionMatrix: SplatMath.reverseZProjection(focalPx: sizePx, sizePx: sizePx),
+                                       viewportSize: sizePx)], frame: frame)
+    renderer.encodeDraw(encoder: encoder, frame: frame, writeDepth: true)
+    encoder.endEncoding()
+    commandBuffer.commit()
+    commandBuffer.waitUntilCompleted()
+    if let error = commandBuffer.error { throw error }
+
+    let center = MTLRegionMake2D(size / 2, size / 2, 1, 1)
+    var half = [UInt16](repeating: 0, count: 4)
+    half.withUnsafeMutableBytes { color.getBytes($0.baseAddress!, bytesPerRow: 8, from: center, mipmapLevel: 0) }
+    var depthValue: Float = 0
+    withUnsafeMutableBytes(of: &depthValue) { depth.getBytes($0.baseAddress!, bytesPerRow: 4, from: center, mipmapLevel: 0) }
+    let rgba = half.map { Float(Float16(bitPattern: $0)) }
+    return (SIMD3(rgba[0], rgba[1], rgba[2]), rgba[3], depthValue)
 }

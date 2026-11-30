@@ -12,13 +12,16 @@ public struct SplatObject {
     /// Ignore the temporal opacity exp(-((t - c) / s)^2) (DESIGN.md section 8). Use when
     /// `asset.hasUniformTrbf`: otherwise the whole object fades to 37% at both ends of the clip.
     public var solidOpacity: Bool
+    /// Exposure, white balance and saturation of this object's color (alpha and depth unchanged).
+    public var colorAdjustment: ColorAdjustment
 
     public init(asset: SplatvAsset, model: simd_float4x4 = matrix_identity_float4x4, time: Float = 0,
-                solidOpacity: Bool = false) {
+                solidOpacity: Bool = false, colorAdjustment: ColorAdjustment = .neutral) {
         self.asset = asset
         self.model = model
         self.time = time
         self.solidOpacity = solidOpacity
+        self.colorAdjustment = colorAdjustment
     }
 }
 
@@ -208,10 +211,12 @@ public final class SplatRenderer {
         sorter = SplatSorter(capacity: total)
     }
 
-    /// Updates placement and time of object `index` (cheap, call every frame).
-    public func updateObject(_ index: Int, model: simd_float4x4? = nil, time: Float? = nil, solidOpacity: Bool? = nil) {
+    /// Updates placement, time and color of object `index` (cheap, call every frame).
+    public func updateObject(_ index: Int, model: simd_float4x4? = nil, time: Float? = nil, solidOpacity: Bool? = nil,
+                             colorAdjustment: ColorAdjustment? = nil) {
         guard objects.indices.contains(index) else { return }
         if let solidOpacity { objects[index].solidOpacity = solidOpacity }
+        if let colorAdjustment { objects[index].colorAdjustment = colorAdjustment }
         if let model { objects[index].model = model }
         if let time { objects[index].time = time }
     }
@@ -229,7 +234,10 @@ public final class SplatRenderer {
         for (i, o) in objects.enumerated() {
             objectUniforms[i] = ObjectUniforms(model: o.model, time: o.time, baseIndex: UInt32(baseIndices[i]),
                                                count: UInt32(o.asset.count), objectIndex: UInt32(i),
-                                               flags: o.solidOpacity ? 1 : 0)
+                                               flags: o.solidOpacity ? 1 : 0,
+                                               exposure: o.colorAdjustment.exposure,
+                                               temperature: o.colorAdjustment.temperature,
+                                               saturation: o.colorAdjustment.saturation)
             let inverse = o.model.inverse
             let eyeObject = inverse * SIMD4(eyeWorld, 1)
             let scale = simd_length(SIMD3(o.model.columns.0.x, o.model.columns.0.y, o.model.columns.0.z))

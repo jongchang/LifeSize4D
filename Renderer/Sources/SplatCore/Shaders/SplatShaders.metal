@@ -34,9 +34,10 @@ struct ObjectUniforms {
     uint  count;
     uint  objectIndex;
     uint  flags;                // bit 0: solid = ignore the temporal opacity (topacity = 1)
-    uint  pad0;
-    uint  pad1;
-    uint  pad2;
+    // Color adjustment (ColorAdjustment in ShaderTypes.swift). Color only: alpha and depth are untouched.
+    float exposure;             // multiplier, 1 = unchanged
+    float temperature;          // [-1, 1]: + = warmer (R gain up, B gain down), 0 = unchanged
+    float saturation;           // 0 = gray, 1 = unchanged
 };
 
 // Output of the compute pass: one per splat, in object (file) space.
@@ -129,6 +130,26 @@ static inline float3 srgbToLinear(float3 c) {
     return select(hi, lo, c <= float3(0.04045));
 }
 
+// R and B gains at temperature = +1 / -1, in stops (ColorAdjustment.temperatureStops in ShaderTypes.swift).
+constant float kTemperatureStops = 0.5;
+// Rec. 709 luma weights (linear sRGB primaries).
+constant float3 kLumaWeights = float3(0.2126, 0.7152, 0.0722);
+
+static inline bool isNeutralColorAdjustment(ObjectUniforms obj) {
+    return obj.exposure == 1.0 && obj.temperature == 0.0 && obj.saturation == 1.0;
+}
+
+// Exposure and white balance gains, then saturation around luma, clamped to [0, 1]. Linear in rgb (before the
+// clamp), so applying it per splat equals applying it to the blended image (blending is linear in rgb).
+// Keep in sync with ColorAdjustment.apply(to:) in ShaderTypes.swift.
+static inline float3 applyColorAdjustment(float3 rgb, ObjectUniforms obj) {
+    float stops = kTemperatureStops * obj.temperature;
+    float3 gain = obj.exposure * float3(exp2(stops), 1.0, exp2(-stops));
+    float3 c = rgb * gain;
+    float luma = dot(c, kLumaWeights);
+    return saturate(luma + obj.saturation * (c - luma));
+}
+
 vertex SplatVertexOut splatVertex(uint vertexID [[vertex_id]],
                                   ushort ampID [[amplification_id]],
                                   constant FrameUniforms &frame [[buffer(0)]],
@@ -147,7 +168,8 @@ vertex SplatVertexOut splatVertex(uint vertexID [[vertex_id]],
     if (e.alpha <= 0.0) { return out; }
 
     ViewUniforms view = frame.views[min(uint(ampID), 1u)];
-    float4x4 modelView = view.viewMatrix * objects[e.objectIndex].model;
+    ObjectUniforms obj = objects[e.objectIndex];
+    float4x4 modelView = view.viewMatrix * obj.model;
     float4 cam = modelView * float4(float3(e.center), 1.0);
     if (cam.z > -0.05) { return out; }             // behind or too close to the eye
     float4 pos = view.projectionMatrix * cam;
@@ -189,6 +211,8 @@ vertex SplatVertexOut splatVertex(uint vertexID [[vertex_id]],
 
     float3 rgb = float3(float(e.rgb & 0xffu), float((e.rgb >> 8) & 0xffu), float((e.rgb >> 16) & 0xffu)) / 255.0;
     if (frame.colorMode == 1u) { rgb = srgbToLinear(rgb); }
+    // In the blend space. Skipped at the defaults so that the output stays bit-identical.
+    if (!isNeutralColorAdjustment(obj)) { rgb = applyColorAdjustment(rgb, obj); }
 
     float2 ndcOffset = (corner.x * majorAxis + corner.y * minorAxis) / view.viewport.xy;
     out.position = float4(pos.xy + ndcOffset * pos.w, pos.z, pos.w);
