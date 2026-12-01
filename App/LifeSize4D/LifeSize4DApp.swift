@@ -49,6 +49,8 @@ final class AppModel {
     /// Set when the LS4D_COMPARE_TEST hook has started (PlacementModel.swift), so it runs once per launch.
     @ObservationIgnored var hasStartedCompareTest = false
     let renderState = SharedRenderState()
+    /// Hand joint log under Debug (issue #13, HandRecorder.swift).
+    let handRecorder = HandRecorder()
 
     init() {
         renderState.settings = settings
