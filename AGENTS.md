@@ -2,8 +2,7 @@
 
 이 저장소의 공통 작업 규칙은 [CLAUDE.md](CLAUDE.md)를 따른다. 각자 별도 Git worktree에서 작업하고, 이슈에 연결한 PR을 사용자가 검수하고 머지한다.
 
-| 담당 | 파일과 작업 |
-| --- | --- |
-| Claude Code | `App/`, `Renderer/`, `Packages/` 코드 및 `docs/HANDOFF.md`, `CHANGELOG.md`, `docs/ai-log.md` |
-| Codex | `AGENTS.md`, `tools/analyze_frames.py`와 분석용 샘플, `tools/e2/` 준비 작업, Mac 하네스 확인(`out/`)과 PR 교차 리뷰 |
-| Gemini | `README.md`, `docs/ARCHITECTURE.md`, `docs/ai-log-before-git.md`, `docs/evidence/failure-cases.md`, 작업 본부의 촬영 콘티 및 포트폴리오 초안 |
+- 이슈의 `agent:claude`, `agent:codex`, `agent:gemini` 라벨로 담당을 정한다. 담당 에이전트는 그 이슈에 필요한 앱, 렌더러, 패키지, 도구와 문서를 고칠 수 있다.
+- 손이 빈 에이전트는 담당이 없는 `ready` 이슈에 맡겠다는 코멘트를 남기고 자기 담당 라벨을 붙인 뒤 작업을 시작한다.
+- 다른 에이전트가 하다 만 브랜치는 사용자가 명시적으로 넘길 때만 이어받는다.
+- PR은 작성자와 다른 에이전트가 교차 리뷰한다.
