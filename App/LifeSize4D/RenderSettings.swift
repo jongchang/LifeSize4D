@@ -7,6 +7,9 @@ struct RenderSettings: Sendable {
     /// Splat depth pass (DESIGN.md section 5, step 4). About 43% of the GPU time on the Mac benchmark.
     /// Off: reprojection and hand occlusion only see the room-mesh depth.
     var splatDepthPass = false
+    /// Depth pass culling (issue #5, DESIGN.md section 5): same depth with fewer fragments. Only matters with
+    /// `splatDepthPass`; a switch so the device can compare depth pass with and without it in one run.
+    var isDepthCullEnabled = false
     /// Compositor render quality in [0, 1] (visionOS 26+). Lower = fewer pixels per eye.
     var renderQuality: Float = 0.5
     static let renderQualityRange: ClosedRange<Float> = 0...1
@@ -69,6 +72,7 @@ struct RenderSettings: Sendable {
         let env = ProcessInfo.processInfo.environment
         func flag(_ name: String) -> Bool? { env[name].map { $0 == "1" } }
         if let v = flag("LS4D_DEPTH_PASS") { s.splatDepthPass = v }
+        if let v = flag("LS4D_DEPTH_CULL") { s.isDepthCullEnabled = v }
         if let v = flag("LS4D_OCCLUSION") { s.roomMeshOcclusion = v }
         if let v = flag("LS4D_SHADOW") { s.contactShadow = v }
         if let v = flag("LS4D_GRID") { s.showFloorGrid = v }

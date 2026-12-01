@@ -25,7 +25,7 @@ final class FrameTelemetryTests: XCTestCase {
         XCTAssertEqual(lines.count, 3)   // metadata, columns, empty after the last newline
         XCTAssertEqual(lines[0], "# build=2026-11-30T14:02:11Z,depthPass=true,quality=0.50,foveation=false,layout=layered,"
                        + "views=1,segment=2,started=2026-11-30T14:03:00Z,asset=penguin_walk,splatsTotal=60091,"
-                       + "os=27.2.0,device=RealityDevice14;1")
+                       + "os=27.2.0,device=RealityDevice14;1,depthCull=false")
         // Same names and order as tools/fixtures/frames-synthetic-*.csv (issue #12).
         XCTAssertEqual(lines[1], "frameID,drawableIndex,target,commandBufferID,intervalMs,sortMs,encodeMs,gpuStartS,"
                        + "gpuEndS,splats,trackingState,t,thermalState")
@@ -36,6 +36,17 @@ final class FrameTelemetryTests: XCTestCase {
         let header = FrameCSV.header(info: makeInfo(), conditions: depthOff, segment: 1, startedAt: "x")
         XCTAssertTrue(header.contains(",quality=none,"))
         XCTAssertTrue(header.contains(",depthPass=false,"))
+    }
+
+    /// Depth pass culling is recorded only while the depth pass is on (issue #5), and a change starts a new file.
+    func testDepthCullIsRecordedOnlyWithTheDepthPass() {
+        let culled = FrameRunConditions(isDepthPassEnabled: true, renderQuality: nil, isDepthCullEnabled: true)
+        XCTAssertTrue(FrameCSV.header(info: makeInfo(), conditions: culled, segment: 1, startedAt: "x")
+            .contains(",depthCull=true\n"))
+        XCTAssertNotEqual(culled, FrameRunConditions(isDepthPassEnabled: true, renderQuality: nil))
+        let depthOffCulled = FrameRunConditions(isDepthPassEnabled: false, renderQuality: nil, isDepthCullEnabled: true)
+        XCTAssertFalse(depthOffCulled.isDepthCullEnabled)
+        XCTAssertEqual(depthOffCulled, FrameRunConditions(isDepthPassEnabled: false, renderQuality: nil))
     }
 
     func testRowFormatsEveryColumn() {

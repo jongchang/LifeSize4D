@@ -102,6 +102,7 @@ final class FrameRecorder: @unchecked Sendable {
             fileHandle = handle
             openSegment = segment
             appLog("frame CSV: file \(segment) \(url.lastPathComponent) depthPass \(conditions.isDepthPassEnabled) "
+                   + "depthCull \(conditions.isDepthCullEnabled) "
                    + "quality \(conditions.renderQuality.map { String(format: "%.2f", $0) } ?? "none")")
         }
     }

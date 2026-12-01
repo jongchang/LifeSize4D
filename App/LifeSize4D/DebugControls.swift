@@ -37,6 +37,8 @@ struct DebugSwitchesView: View {
         VStack(alignment: .leading, spacing: Self.rowSpacing) {
             Toggle("Immersive space", isOn: $model.showImmersiveSpace)
             Toggle("Splat depth pass (reprojection, hand occlusion)", isOn: $model.settings.splatDepthPass)
+            Toggle("Depth pass culling (same depth, fewer pixels)", isOn: $model.settings.isDepthCullEnabled)
+                .disabled(!model.settings.splatDepthPass)
             Toggle("Room mesh occlusion", isOn: $model.settings.roomMeshOcclusion)
             Toggle("Contact shadow", isOn: $model.settings.contactShadow)
             Toggle("Solid (no fade at clip ends)", isOn: $model.settings.solidTemporalOpacity)

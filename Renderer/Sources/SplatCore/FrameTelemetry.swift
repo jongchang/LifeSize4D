@@ -12,12 +12,17 @@ public struct FrameRunConditions: Equatable, Sendable {
     /// Header and comparison resolution of the render quality.
     public static let renderQualityStep: Float = 0.01
 
-    public var isDepthPassEnabled: Bool
+    /// Set at creation only, so `isDepthCullEnabled` (true only with the depth pass) stays consistent with it.
+    public private(set) var isDepthPassEnabled: Bool
     /// Render quality the compositor applies, rounded to `renderQualityStep`; nil when it has no effect (foveation off).
     public private(set) var renderQuality: Float?
+    /// Depth pass culling in effect (issue #5): only true while the depth pass is on, so toggling it with the depth
+    /// pass off does not start a new file.
+    public private(set) var isDepthCullEnabled: Bool
 
-    public init(isDepthPassEnabled: Bool, renderQuality: Float?) {
+    public init(isDepthPassEnabled: Bool, renderQuality: Float?, isDepthCullEnabled: Bool = false) {
         self.isDepthPassEnabled = isDepthPassEnabled
+        self.isDepthCullEnabled = isDepthPassEnabled && isDepthCullEnabled
         self.renderQuality = renderQuality.map { ($0 / Self.renderQualityStep).rounded() * Self.renderQualityStep }
     }
 }
@@ -122,6 +127,8 @@ public enum FrameCSV {
             ("splatsTotal", String(info.assetSplatCount)),
             ("os", info.osVersion),
             ("device", info.deviceModel),
+            // Added last (issue #5) so the earlier keys keep their order for tools/analyze_frames.py.
+            ("depthCull", String(conditions.isDepthCullEnabled)),
         ]
         let metadata = fields.map { "\($0.0)=\(csvSafe($0.1))" }.joined(separator: ",")
         return "# \(metadata)\n\(columns.joined(separator: ","))\n"
