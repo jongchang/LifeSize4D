@@ -93,16 +93,19 @@ public final class SplatRenderer {
     private var frameCounter = 0
 
     static let evalSplatStride = 48
-    /// Function constant index of kIsDepthCullEnabled in SplatShaders.metal.
+    /// Function constant indices of kIsDepthCullEnabled and kDepthCullMargin in SplatShaders.metal.
     static let depthCullConstantIndex = 0
-    /// Same as kDepthCullMargin in SplatShaders.metal (quad coordinate units).
+    static let depthCullMarginConstantIndex = 1
+    /// Extra radius around the kept disc, in quad coordinate units; passed to the shader as kDepthCullMargin.
     static let depthCullMargin: Float = 0.05
+    /// Half-size of the splat quad in quad coordinates (kQuadRadius in SplatShaders.metal).
+    static let plainQuadRadius: Float = 2
 
     /// CPU mirror of the depth-cull quad radius in `splatVertex` (quad coordinates, the plain quad is 2): nil when the
     /// depth pass keeps nothing of the splat (alpha below the threshold).
     static func depthCullQuadRadius(alpha: Float, threshold: Float) -> Float? {
         guard alpha >= threshold else { return nil }
-        return min(2, (log(alpha / threshold)).squareRoot() + depthCullMargin)
+        return min(plainQuadRadius, (log(alpha / threshold)).squareRoot() + depthCullMargin)
     }
 
     public init(device: MTLDevice, configuration: Configuration) throws {
@@ -125,6 +128,8 @@ public final class SplatRenderer {
             let constants = MTLFunctionConstantValues()
             var cull = isDepthCullEnabled
             constants.setConstantValue(&cull, type: .bool, index: SplatRenderer.depthCullConstantIndex)
+            var margin = SplatRenderer.depthCullMargin
+            constants.setConstantValue(&margin, type: .float, index: SplatRenderer.depthCullMarginConstantIndex)
             let d = MTLRenderPipelineDescriptor()
             d.label = fragment
             d.vertexFunction = try library.makeFunction(name: "splatVertex", constantValues: constants)

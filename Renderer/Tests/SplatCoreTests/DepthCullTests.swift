@@ -15,9 +15,10 @@ final class DepthCullTests: XCTestCase {
             // Without the margin the radius is where B = exp(-r^2) alpha falls to the threshold: kept pixels lie inside.
             let edge = radius - SplatRenderer.depthCullMargin
             XCTAssertEqual(exp(-edge * edge) * alpha, Self.threshold, accuracy: 1e-5, "alpha \(alpha)")
-            XCTAssertLessThan(radius, 2)
+            XCTAssertLessThan(radius, SplatRenderer.plainQuadRadius)
         }
-        XCTAssertEqual(SplatRenderer.depthCullQuadRadius(alpha: 1, threshold: 0.001), 2, "never larger than the plain quad")
+        XCTAssertEqual(SplatRenderer.depthCullQuadRadius(alpha: 1, threshold: 0.001), SplatRenderer.plainQuadRadius,
+                       "never larger than the plain quad")
     }
 
     /// One splat the depth pass keeps: same color bits, same depth value, the same pixels up to rounding at the threshold.

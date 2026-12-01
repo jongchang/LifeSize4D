@@ -12,7 +12,8 @@ public struct FrameRunConditions: Equatable, Sendable {
     /// Header and comparison resolution of the render quality.
     public static let renderQualityStep: Float = 0.01
 
-    public var isDepthPassEnabled: Bool
+    /// Set at creation only, so `isDepthCullEnabled` (true only with the depth pass) stays consistent with it.
+    public private(set) var isDepthPassEnabled: Bool
     /// Render quality the compositor applies, rounded to `renderQualityStep`; nil when it has no effect (foveation off).
     public private(set) var renderQuality: Float?
     /// Depth pass culling in effect (issue #5): only true while the depth pass is on, so toggling it with the depth
