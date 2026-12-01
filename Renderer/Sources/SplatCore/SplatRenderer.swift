@@ -67,6 +67,10 @@ public final class SplatRenderer {
     public var colorMode: SplatColorMode = .linear
     public var lowPassPx2: Float = 0
     public var depthAlphaThreshold: Float = 0.35
+    /// Depth pass culling (issue #5): drop splats with alpha below `depthAlphaThreshold` and shrink the others' quads
+    /// to the disc the depth fragment test keeps, r <= sqrt(ln(alpha / threshold)) + `depthCullMargin`. Only the depth
+    /// pass changes; it writes the same depth (up to rounding at the threshold). Color is untouched.
+    public var isDepthCullEnabled = false
     public private(set) var objects: [SplatObject] = []
     public private(set) var totalSplatCount = 0
 
@@ -74,6 +78,7 @@ public final class SplatRenderer {
     private let evaluatePipeline: MTLComputePipelineState
     private let colorPipeline: MTLRenderPipelineState
     private let depthPipeline: MTLRenderPipelineState
+    private let depthCullPipeline: MTLRenderPipelineState
     private let colorDepthState: MTLDepthStencilState
     private let depthWriteState: MTLDepthStencilState
 
@@ -88,6 +93,17 @@ public final class SplatRenderer {
     private var frameCounter = 0
 
     static let evalSplatStride = 48
+    /// Function constant index of kIsDepthCullEnabled in SplatShaders.metal.
+    static let depthCullConstantIndex = 0
+    /// Same as kDepthCullMargin in SplatShaders.metal (quad coordinate units).
+    static let depthCullMargin: Float = 0.05
+
+    /// CPU mirror of the depth-cull quad radius in `splatVertex` (quad coordinates, the plain quad is 2): nil when the
+    /// depth pass keeps nothing of the splat (alpha below the threshold).
+    static func depthCullQuadRadius(alpha: Float, threshold: Float) -> Float? {
+        guard alpha >= threshold else { return nil }
+        return min(2, (log(alpha / threshold)).squareRoot() + depthCullMargin)
+    }
 
     public init(device: MTLDevice, configuration: Configuration) throws {
         precondition(MemoryLayout<FrameUniforms>.stride == 304, "FrameUniforms layout changed")
@@ -105,10 +121,13 @@ public final class SplatRenderer {
 
         evaluatePipeline = try device.makeComputePipelineState(function: library.makeFunction(name: "evaluateSplats")!)
 
-        func pipeline(fragment: String, writeColor: Bool) throws -> MTLRenderPipelineState {
+        func pipeline(fragment: String, writeColor: Bool, isDepthCullEnabled: Bool = false) throws -> MTLRenderPipelineState {
+            let constants = MTLFunctionConstantValues()
+            var cull = isDepthCullEnabled
+            constants.setConstantValue(&cull, type: .bool, index: SplatRenderer.depthCullConstantIndex)
             let d = MTLRenderPipelineDescriptor()
             d.label = fragment
-            d.vertexFunction = library.makeFunction(name: "splatVertex")
+            d.vertexFunction = try library.makeFunction(name: "splatVertex", constantValues: constants)
             d.fragmentFunction = library.makeFunction(name: fragment)
             d.rasterSampleCount = configuration.sampleCount
             d.depthAttachmentPixelFormat = configuration.depthFormat
@@ -132,6 +151,7 @@ public final class SplatRenderer {
         }
         colorPipeline = try pipeline(fragment: "splatColorFragment", writeColor: true)
         depthPipeline = try pipeline(fragment: "splatDepthFragment", writeColor: false)
+        depthCullPipeline = try pipeline(fragment: "splatDepthFragment", writeColor: false, isDepthCullEnabled: true)
 
         // Reverse-Z: larger depth is nearer.
         let colorDepth = MTLDepthStencilDescriptor()
@@ -301,7 +321,7 @@ public final class SplatRenderer {
         encoder.drawIndexedPrimitives(type: .triangle, indexCount: frame.drawCount * 6, indexType: .uint32,
                                       indexBuffer: quadIndexBuffer, indexBufferOffset: 0)
         if writeDepth {
-            encoder.setRenderPipelineState(depthPipeline)
+            encoder.setRenderPipelineState(isDepthCullEnabled ? depthCullPipeline : depthPipeline)
             encoder.setDepthStencilState(depthWriteState)
             encoder.drawIndexedPrimitives(type: .triangle, indexCount: frame.drawCount * 6, indexType: .uint32,
                                           indexBuffer: quadIndexBuffer, indexBufferOffset: 0)
