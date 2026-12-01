@@ -271,6 +271,11 @@ final class FrameRenderer: @unchecked Sendable {
             }
             testBoxPlacement = placement.pose.base.resolved(in: anchor)
         }
+        // Floor marks (issue #11, FloorRegistrationModel.swift): a restored layout replaces the anchor.
+        if let restored = state.floorRegistration.takeAnchorRequest() {
+            placementAnchor = restored
+            reanchored = true
+        }
         var place = Self.fallbackPlacement
         if let anchor = placementAnchor {
             place = placement.pose.resolved(in: anchor)
@@ -288,6 +293,10 @@ final class FrameRenderer: @unchecked Sendable {
                               playback.isPaused ? "true" : "false", Self.placeLogSuffix(tracking.placeReason)))
             }
         }
+        let floorMarkDecals = state.floorRegistration.publish(
+            .init(headTransform: deviceAnchor?.originFromAnchorTransform, isTracked: tracking.tracking.canAnchorPlacement,
+                  floorY: floor.y, floorSource: floor.source.rawValue, anchor: placementAnchor, placement: place, t: t,
+                  assetName: asset.name, realHeightM: realHeightM))
         let model = place.transform(floorY: floor.y) * grounding.groundedTransform(realHeightM: realHeightM)
         splatRenderer.updateObject(0, model: model, time: t,
                                    solidOpacity: asset.hasUniformTrbf && settings.solidTemporalOpacity,
@@ -377,6 +386,7 @@ final class FrameRenderer: @unchecked Sendable {
                     let radius = max(grounding.footprintRMS * grounding.scale(realHeightM: realHeightM) * 2, 0.05)
                     decals.append(.contactShadow(center: SIMD3(centroid.x, floor.y, centroid.z), radius: radius))
                 }
+                decals.append(contentsOf: floorMarkDecals)
                 extras.encodeDecals(decals, encoder: encoder, frame: splatFrame)
                 splatRenderer.encodeDraw(encoder: encoder, frame: splatFrame, writeDepth: settings.splatDepthPass)
                 encoder.endEncoding()
