@@ -56,10 +56,15 @@ final class RoomLightTracker: @unchecked Sendable {
             return
         }
         let scale = anchor.cameraScaleReference
-        commandBuffer.addCompletedHandler { [self] _ in
+        commandBuffer.addCompletedHandler { [self] buffer in
             // The texture lives as long as its anchor: keep the anchor until the GPU has read it.
             withExtendedLifetime(anchor) {}
             defer { lock.withLock { isReducing = false } }
+            // A failed command buffer leaves the output undefined: no reading.
+            guard buffer.status == .completed else {
+                appLog("room light: reduction failed (\(buffer.error.map { "\($0)" } ?? "status \(buffer.status.rawValue)"))")
+                return
+            }
             guard let mean = EnvironmentCubeAverager.mean(from: output),
                   let reading = AmbientLightReading(meanDisplayP3: mean, cameraScaleReference: scale) else { return }
             let correction = state.addRoomLightReading(reading, time: now)

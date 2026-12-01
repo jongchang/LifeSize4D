@@ -250,8 +250,14 @@ constant uint kEnvironmentAverageThreads = 256;
 kernel void averageEnvironmentCube(texturecube<float, access::read> cube [[texture(0)]],
                                    device float4 *out [[buffer(0)]],
                                    constant uint &lod [[buffer(1)]],
-                                   uint tid [[thread_index_in_threadgroup]])
+                                   uint tid [[thread_index_in_threadgroup]],
+                                   uint threadCount [[threads_per_threadgroup]])
 {
+    // The reduction below needs exactly kEnvironmentAverageThreads threads: anything else gives weight 0 (no mean).
+    if (threadCount != kEnvironmentAverageThreads) {
+        if (tid == 0u) { out[0] = float4(0.0); }
+        return;
+    }
     threadgroup float4 partial[kEnvironmentAverageThreads];
     uint size = cube.get_width(lod);
     uint perFace = size * size;

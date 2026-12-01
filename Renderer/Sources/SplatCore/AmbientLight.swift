@@ -32,13 +32,16 @@ public struct AmbientLightReading: Equatable, Sendable {
     }
 
     /// Reading from the probe's mean color (linear Display P3, relative to the camera exposure) and its
-    /// `cameraScaleReference` (absolute brightness of [1, 1, 1]). nil when too dark or not finite.
+    /// `cameraScaleReference` (absolute brightness of [1, 1, 1]). nil when too dark or not finite. Light outside the
+    /// sRGB gamut (strong orange: blue below 0 after the conversion) keeps a tiny positive red / blue, so the ratio
+    /// is very large and the temperature correction goes to its limit instead of the reading being lost.
     public init?(meanDisplayP3: SIMD3<Float>, cameraScaleReference: Float) {
         let rgb = Self.linearSRGBFromDisplayP3 * meanDisplayP3 * cameraScaleReference
         let luminance = simd_dot(rgb, ColorAdjustment.lumaWeights)
-        guard luminance.isFinite, luminance > Self.minimumLuminance, rgb.x > 0, rgb.z > 0, rgb.x.isFinite,
-              rgb.z.isFinite else { return nil }
-        self.init(log2Luminance: log2(luminance), log2RedOverBlue: log2(rgb.x / rgb.z))
+        guard luminance.isFinite, luminance > Self.minimumLuminance, rgb.x.isFinite, rgb.z.isFinite else { return nil }
+        let red = max(rgb.x, Self.minimumLuminance)
+        let blue = max(rgb.z, Self.minimumLuminance)
+        self.init(log2Luminance: log2(luminance), log2RedOverBlue: log2(red / blue))
     }
 }
 

@@ -24,7 +24,15 @@ final class AmbientLightTests: XCTestCase {
     func testTooDarkOrInvalidReadingsAreDropped() {
         XCTAssertNil(AmbientLightReading(meanDisplayP3: .zero, cameraScaleReference: 1))
         XCTAssertNil(AmbientLightReading(meanDisplayP3: Self.white, cameraScaleReference: .nan))
-        XCTAssertNil(AmbientLightReading(meanDisplayP3: SIMD3(1, 1, 0), cameraScaleReference: 1), "no blue: no ratio")
+    }
+
+    /// Strong orange light leaves sRGB (blue < 0 after the conversion): still a reading, at the warm limit.
+    func testOutOfGamutWarmLightGivesTheWarmLimit() throws {
+        let reading = try XCTUnwrap(AmbientLightReading(meanDisplayP3: SIMD3(1, 0.6, 0.02), cameraScaleReference: 1))
+        var estimator = AmbientLightEstimator()
+        estimator.add(AmbientLightReading(log2Luminance: reading.log2Luminance, log2RedOverBlue: 0), time: 0)
+        estimator.add(reading, time: 100)
+        XCTAssertEqual(estimator.correction.temperature, AmbientLightEstimator.temperatureRange.upperBound)
     }
 
     // MARK: - Estimator
