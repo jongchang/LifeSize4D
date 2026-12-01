@@ -1,3 +1,4 @@
+import SplatCore
 import SwiftUI
 
 /// Capture-mode window (issue #3): only what a demo shot needs — pause and t, placement and the original /
@@ -98,7 +99,45 @@ struct ColorAdjustmentSection: View {
                           valueText: String(format: "%+.2f", model.settings.colorTemperature))
             LabeledSlider(title: "Saturation", value: $model.settings.saturation, range: RenderSettings.saturationRange,
                           step: Self.saturationStep, valueText: String(format: "×%.2f", model.settings.saturation))
+            AutoLightRow()
             Button("Reset color") { appModel.settings.resetColorAdjustment() }
+        }
+    }
+}
+
+/// 'Auto (room light)' (issue #15): adds exposure and white balance that follow the room light, relative to the room
+/// it was turned on in, on top of the sliders. Disabled where the device cannot estimate the light (simulator).
+struct AutoLightRow: View {
+    private static let refreshInterval: Duration = .seconds(1)
+    private static let rowSpacing: CGFloat = 4
+
+    @Environment(AppModel.self) private var appModel
+    @State private var detail = ""
+
+    /// The line under the toggle.
+    static func detailText(isSupported: Bool, isEnabled: Bool, hasReading: Bool, correction: AutoLightCorrection) -> String {
+        guard isSupported else { return "Room light estimation is not available here" }
+        guard hasReading else { return "Waiting for the room light" }
+        let values = String(format: "%+.1f EV, temperature %+.2f", correction.exposureEV, correction.temperature)
+        return isEnabled ? "Adding \(values)" : "Off (would add \(values))"
+    }
+
+    var body: some View {
+        @Bindable var model = appModel
+        VStack(alignment: .leading, spacing: Self.rowSpacing) {
+            Toggle("Auto (room light)", isOn: $model.settings.isAutoLightEnabled)
+                .disabled(!WorldSensing.isLightEstimationSupported && !model.settings.isAutoLightEnabled)
+            Text(detail)
+                .font(.caption)
+        }
+        .task {
+            while !Task.isCancelled {
+                let state = appModel.renderState
+                detail = Self.detailText(isSupported: WorldSensing.isLightEstimationSupported,
+                                         isEnabled: appModel.settings.isAutoLightEnabled,
+                                         hasReading: state.hasRoomLightReading, correction: state.roomLightCorrection)
+                try? await Task.sleep(for: Self.refreshInterval)
+            }
         }
     }
 }

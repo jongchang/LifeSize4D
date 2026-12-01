@@ -47,6 +47,14 @@ struct RenderSettings: Sendable {
         ColorAdjustment(exposure: exp2(exposureEV), temperature: colorTemperature, saturation: saturation)
     }
 
+    /// Adds the room-light correction (issue #15) to the manual values while 'Auto (room light)' is on.
+    var isAutoLightEnabled = false
+
+    /// The manual values plus `correction`. With `.zero` it equals `colorAdjustment`.
+    func colorAdjustment(adding correction: AutoLightCorrection) -> ColorAdjustment {
+        correction.applied(toExposureEV: exposureEV, temperature: colorTemperature, saturation: saturation)
+    }
+
     mutating func resetColorAdjustment() {
         exposureEV = RenderSettings.defaultExposureEV
         colorTemperature = RenderSettings.defaultColorTemperature
@@ -67,6 +75,7 @@ struct RenderSettings: Sendable {
         if let v = flag("LS4D_WIREFRAME") { s.showRoomMeshWireframe = v }
         if let v = flag("LS4D_SOLID") { s.solidTemporalOpacity = v }
         if let v = env["LS4D_QUALITY"].flatMap(Float.init) { s.renderQuality = v }
+        if let v = flag("LS4D_AUTO_LIGHT") { s.isAutoLightEnabled = v }
         return s
     }
 }
@@ -81,6 +90,7 @@ final class SharedRenderState: @unchecked Sendable {
     private var _placementRequested = false
     private var _placement = PlacementState(pose: PlacementPose(), variant: nil)
     private var _placementTracking = PlacementTrackingStatus()
+    private var _roomLight = AmbientLightEstimator()
 
     var settings: RenderSettings {
         get { lock.withLock { _settings } }
@@ -126,6 +136,26 @@ final class SharedRenderState: @unchecked Sendable {
         get { lock.withLock { _placementTracking } }
         set { lock.withLock { _placementTracking = newValue } }
     }
+
+    // MARK: - Room light (issue #15)
+
+    /// Adds a room-light reading (environment probe) and returns the new correction.
+    func addRoomLightReading(_ reading: AmbientLightReading, time: TimeInterval) -> AutoLightCorrection {
+        lock.withLock {
+            _roomLight.add(reading, time: time)
+            return _roomLight.correction
+        }
+    }
+
+    /// Makes the current room the reference (correction zero). Called when 'Auto (room light)' is turned on and by
+    /// 'Use this room as reference'.
+    func useCurrentRoomLightAsReference() { lock.withLock { _roomLight.useCurrentAsReference() } }
+
+    /// What the room light adds to the manual color values (zero until a reading arrives).
+    var roomLightCorrection: AutoLightCorrection { lock.withLock { _roomLight.correction } }
+
+    /// True once a room-light reading has arrived.
+    var hasRoomLightReading: Bool { lock.withLock { _roomLight.smoothed != nil } }
 
     /// Last log line from the render thread (frame time, splat count, providers).
     var status: String {

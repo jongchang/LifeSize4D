@@ -39,6 +39,11 @@ struct DebugSwitchesView: View {
             Toggle("Solid (no fade at clip ends)", isOn: $model.settings.solidTemporalOpacity)
             Toggle("Floor grid", isOn: $model.settings.showFloorGrid)
             Toggle("Room mesh wireframe", isOn: $model.settings.showRoomMeshWireframe)
+            // Room light (issue #15): the current room becomes the one 'Auto (room light)' adds nothing in.
+            Button("Use this room as reference") {
+                appModel.renderState.useCurrentRoomLightAsReference()
+                appLog("room light: reference set from the window")
+            }
             RenderQualityRow()
             StatusLine()
         }
