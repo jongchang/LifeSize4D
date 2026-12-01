@@ -83,6 +83,61 @@ final class PlacementTests: XCTestCase {
         assertPlacement(pose.resolved(in: defaultAnchor), x: 0, z: -PlacementPose.minimumDistanceM, yaw: 0)
     }
 
+    // MARK: - Minimum distance after offsets (issue #22)
+
+    func testMinimumDistanceIsTheDistanceSliderMinimum() {
+        XCTAssertEqual(PlacementPose.minimumDistanceM, PlacementPose.distanceRangeM.lowerBound)
+        XCTAssertEqual(PlacementPose.minimumDistanceM, 0.5)
+    }
+
+    func testIssueReproductionsStayInFront() {
+        // Before: (0, 0) under the viewer and (0, +1.0) behind the viewer.
+        assertPlacement(PlacementPose(distanceM: 1.5, offsetZM: 1.5).resolved(in: defaultAnchor), x: 0, z: -0.5, yaw: 0)
+        assertPlacement(PlacementPose(distanceM: 0.5, offsetZM: 1.5).resolved(in: defaultAnchor), x: 0, z: -0.5, yaw: 0)
+    }
+
+    func testDistanceAndZBoundaryCombinations() {
+        // Every Distance / Z slider end and the middle, at the origin and on a turned, raised anchor.
+        let turned = PlacementAnchor(origin: SIMD3(1, 1.6, -2), forward: SIMD3(1, 0, 1))
+        let offsetLimit = PlacementPose.offsetLimitM
+        for anchor in [defaultAnchor, turned] {
+            for distance in [PlacementPose.distanceRangeM.lowerBound, 1.5, PlacementPose.distanceRangeM.upperBound] {
+                for offsetZ in [-offsetLimit, 0, offsetLimit] {
+                    for offsetX in [-offsetLimit, 0, offsetLimit] {
+                        let pose = PlacementPose(distanceM: distance, offsetXM: offsetX, offsetZM: offsetZ, yawDegrees: 30)
+                        let placement = pose.resolved(in: anchor)
+                        let fromViewer = SIMD3(placement.x, 0, placement.z) - SIMD3(anchor.origin.x, 0, anchor.origin.z)
+                        let ahead = simd_dot(fromViewer, anchor.forward)
+                        let side = simd_dot(fromViewer, anchor.right)
+                        let expectedAhead = max(distance - offsetZ, PlacementPose.minimumDistanceM)
+                        let label = "anchor \(anchor.origin) distance \(distance) z \(offsetZ) x \(offsetX)"
+                        XCTAssertGreaterThanOrEqual(ahead, PlacementPose.minimumDistanceM - accuracy, label)
+                        XCTAssertEqual(ahead, expectedAhead, accuracy: accuracy, label)
+                        XCTAssertEqual(side, offsetX, accuracy: accuracy, label)   // X is never limited
+                        XCTAssertEqual(pose.isForwardDistanceClamped, distance - offsetZ < PlacementPose.minimumDistanceM,
+                                       label)
+                        XCTAssertEqual(placement.yaw, anchor.facingYaw + .pi / 6, accuracy: accuracy, label)
+                    }
+                }
+            }
+        }
+    }
+
+    func testExactlyTheMinimumIsNotReportedAsClamped() {
+        let pose = PlacementPose(distanceM: 1.5, offsetZM: 1.0)
+        XCTAssertEqual(pose.forwardDistanceM, 0.5, accuracy: accuracy)
+        XCTAssertFalse(pose.isForwardDistanceClamped)
+        XCTAssertTrue(PlacementPose(distanceM: 1.5, offsetZM: 1.01).isForwardDistanceClamped)
+    }
+
+    func testReplacingInFrontOfMeKeepsTheMinimumInTheNewDirection() {
+        // "Place in front of me": the same window values resolved in a new anchor (viewer moved and turned to +x).
+        let pose = PlacementPose(distanceM: 1.0, offsetXM: 0.2, offsetZM: 1.5)
+        assertPlacement(pose.resolved(in: defaultAnchor), x: 0.2, z: -0.5, yaw: 0)
+        let moved = PlacementAnchor(origin: SIMD3(3, 1.6, 4), forward: SIMD3(1, 0, 0))
+        assertPlacement(pose.resolved(in: moved), x: 3.5, z: 4.2, yaw: -.pi / 2)
+    }
+
     func testBaseDropsOffsetsAndYawButKeepsDistance() {
         let pose = PlacementPose(distanceM: 2.5, offsetXM: 0.4, offsetZM: -0.3, yawDegrees: 45)
         XCTAssertEqual(pose.base, PlacementPose(distanceM: 2.5))
@@ -130,5 +185,34 @@ final class PlacementTests: XCTestCase {
         comparison.save(PlacementPose(offsetZM: -0.5), as: .original)
         XCTAssertEqual(comparison.original, PlacementPose(offsetZM: -0.5))
         XCTAssertNil(comparison.revision)
+    }
+
+    // MARK: - Ghost of the original (issue #9)
+
+    func testGhostNeedsASavedOriginal() {
+        var comparison = PlacementComparison()
+        XCTAssertNil(comparison.ghostPose(current: PlacementPose(offsetXM: 0.6)))
+        comparison.save(PlacementPose(offsetXM: 0.6), as: .revision)
+        XCTAssertNil(comparison.ghostPose(current: PlacementPose()), "a revision alone has no ghost")
+    }
+
+    func testGhostStaysAtTheOriginalWhileAnotherPoseIsShown() {
+        let original = PlacementPose()
+        let revision = PlacementPose(offsetXM: 0.6)
+        var comparison = PlacementComparison()
+        comparison.save(original, as: .original)
+        comparison.save(revision, as: .revision)
+        XCTAssertEqual(comparison.ghostPose(current: revision), original)
+        XCTAssertEqual(comparison.ghostPose(current: PlacementPose(offsetXM: 0.7)), original, "unsaved edit")
+    }
+
+    func testGhostHidesWhileTheOriginalIsShown() {
+        let original = PlacementPose(offsetZM: -0.3)
+        var comparison = PlacementComparison()
+        comparison.save(original, as: .original)
+        comparison.save(PlacementPose(), as: .revision)
+        _ = comparison.toggle()                          // back to the original
+        XCTAssertEqual(comparison.shown, .original)
+        XCTAssertNil(comparison.ghostPose(current: original))
     }
 }

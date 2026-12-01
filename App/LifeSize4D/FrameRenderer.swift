@@ -37,6 +37,8 @@ final class FrameRenderer: @unchecked Sendable {
     private let commandQueue: MTLCommandQueue
     private let splatRenderer: SplatRenderer
     private let extras: SceneExtrasRenderer
+    /// Room-light readings from the environment probes (issue #15); applied while 'Auto (room light)' is on.
+    private let roomLight: RoomLightTracker
     private let world: WorldSensing
 
     private let asset: SplatvAsset
@@ -49,8 +51,14 @@ final class FrameRenderer: @unchecked Sendable {
     /// (SharedRenderState.requestPlacement).
     /// TODO(opus): move/rotate with hands (G5, Packages/ScenePath FloorDrag / TwoHandTransform).
     private var placementAnchor: PlacementAnchor?
+    /// Holds placement while head tracking is limited (issue #10, TrackingHold.swift).
+    private var placementTracking = PlacementTrackingMonitor()
     /// Used until the first head pose arrives: 1.5 m ahead of the world origin, facing it.
     private static let fallbackPlacement = FloorPlacement(x: 0, z: -PlacementPose.defaultDistanceM, yaw: 0)
+    /// Renderer objects: the placed object (the window values) and the translucent ghost of the saved original
+    /// (issue #9). The ghost always exists and has opacity 0 while it is off, so the switch never reallocates.
+    private static let placedObjectIndex = 0
+    private static let ghostObjectIndex = 1
     /// A placement change is logged once the values have stayed the same for this many frames (end of a slider
     /// drag); a switch between original and revision is logged on the frame it is shown.
     private static let placementLogSettleFrames = 30
@@ -65,17 +73,23 @@ final class FrameRenderer: @unchecked Sendable {
     private var testBoxPlacement: FloorPlacement?
 
     // Statistics for the log line.
+    /// The log line is written every this many frames: 1 s at 90 Hz, 1.5 s at the simulator's 60 Hz.
+    private static let statWindowFrames = 90
     private var frameCount = 0
     private var statFrames = 0
     private var statSortMs = 0.0
     private var statEncodeMs = 0.0
     private var lastPresentation: TimeInterval?
-    private var statIntervalMs = 0.0
-    private var statIntervalMaxMs = 0.0
+    private var statIntervals = FrameIntervalStats()
     private let gpuLock = NSLock()
     private var statGpuMs = 0.0
     private var statGpuFrames = 0
     private var lastDrawCount = 0
+
+    /// Per-frame CSV (LS4D_CSV=1), nil when off.
+    private let recorder: FrameRecorder?
+    /// Numbers the command buffers for the CSV and their labels.
+    private var nextCommandBufferID = 0
 
     init(layerRenderer: LayerRenderer, state: SharedRenderState) throws {
         self.layerRenderer = layerRenderer
@@ -90,6 +104,8 @@ final class FrameRenderer: @unchecked Sendable {
         splatRenderer = try SplatRenderer(device: device, configuration: config)
         splatRenderer.colorMode = .linear   // DESIGN.md section 4
         extras = try SceneExtrasRenderer(splatRenderer: splatRenderer)
+        roomLight = try RoomLightTracker(splatRenderer: splatRenderer, state: state)
+        world.onEnvironmentProbe = { [roomLight] anchor in roomLight.handle(anchor) }
 
         // TODO(opus): asset picker and multiple objects (G5). One bundled asset for now.
         guard let url = Bundle.main.url(forResource: "penguin_walk", withExtension: "splatv") else {
@@ -102,7 +118,7 @@ final class FrameRenderer: @unchecked Sendable {
                                           solidOpacity: asset.hasUniformTrbf && state.settings.solidTemporalOpacity)
         realHeightM = Float(meta?.realHeightM ?? 1.0)   // TODO: 1.0 m placeholder when the sidecar has no value
         playback = Playback(meta: meta)
-        try splatRenderer.setObjects([SplatObject(asset: asset)])
+        try splatRenderer.setObjects([SplatObject(asset: asset), SplatObject(asset: asset, opacity: 0)])
 
         let s = grounding.scale(realHeightM: realHeightM)
         appLog("asset \(asset.name): \(asset.count) splats (file has \(asset.sourceCount)), uniform trbf \(asset.hasUniformTrbf)")
@@ -114,6 +130,33 @@ final class FrameRenderer: @unchecked Sendable {
                + "color \(layerRenderer.configuration.colorFormat.rawValue) depth \(layerRenderer.configuration.depthFormat.rawValue) "
                + "foveation \(layerRenderer.configuration.isFoveationEnabled)")
         appLog("ARKit support: \(world.support)")
+
+        let runInfo = FrameRunInfo(buildTime: FrameRecorder.buildTime(),
+                                   isFoveationEnabled: layerRenderer.configuration.isFoveationEnabled,
+                                   layout: Self.layoutName(layerRenderer.configuration.layout),
+                                   viewCount: layerRenderer.properties.viewCount, assetName: asset.name,
+                                   assetSplatCount: asset.count, osVersion: FrameRecorder.osVersion(),
+                                   deviceModel: FrameRecorder.deviceModel())
+        recorder = FrameRecorder.fromEnvironment(info: runInfo)
+    }
+
+    private static func layoutName(_ layout: LayerRenderer.Layout) -> String {
+        switch layout {
+        case .dedicated: return "dedicated"
+        case .shared: return "shared"
+        case .layered: return "layered"
+        @unknown default: return "rawValue \(layout.rawValue)"
+        }
+    }
+
+    /// `builtIn` (what the wearer sees) or `capture` (recording, AirPlay). Before visionOS 26 there is one drawable.
+    private static func targetName(_ drawable: LayerRenderer.Drawable) -> String {
+        guard #available(visionOS 26.0, *) else { return "builtIn" }
+        switch drawable.target {
+        case .builtIn: return "builtIn"
+        case .capture: return "capture"
+        @unknown default: return "rawValue \(drawable.target.rawValue)"
+        }
     }
 
     /// Starts ARKit and the render loop on a dedicated thread.
@@ -132,10 +175,13 @@ final class FrameRenderer: @unchecked Sendable {
         while true {
             if layerRenderer.state == .invalidated {
                 appLog("layer invalidated, render loop ends")
+                state.placementTracking = PlacementTrackingStatus()   // the window must not show a stale state
                 world.stop()
                 return
             } else if layerRenderer.state == .paused {
                 layerRenderer.waitUntilRunning()
+                // The pause is not a frame interval: the first frame after it has none, like the first of a run.
+                lastPresentation = nil
             } else {
                 autoreleasepool { renderFrame() }
             }
@@ -147,6 +193,15 @@ final class FrameRenderer: @unchecked Sendable {
             return frame.queryDrawables()
         } else {
             return frame.queryDrawable().map { [$0] } ?? []
+        }
+    }
+
+    /// " (re-placed)" after "Place in front of me" (also when it was held for tracking), as before issue #10.
+    private static func placeLogSuffix(_ reason: PlacementHold.PlaceReason?) -> String {
+        switch reason {
+        case .requested: return " (re-placed)"
+        case .heldRequest: return " (re-placed after tracking recovered)"
+        case .first, nil: return ""
         }
     }
 
@@ -169,11 +224,14 @@ final class FrameRenderer: @unchecked Sendable {
         let settings = state.settings
 
         frame.startUpdate()
+        var appliedRenderQuality: Float?
         if #available(visionOS 26.0, *), layerRenderer.configuration.isFoveationEnabled {
             // The per-frame quality cannot exceed the configured maximum. Render quality is only valid with
             // foveation (see LayerConfiguration in LifeSize4DApp.swift).
             let maxQuality = layerRenderer.configuration.maxRenderQuality.rawValue
-            let quality = LayerRenderer.RenderQuality(min(max(settings.renderQuality, 0), maxQuality))
+            let qualityValue = min(max(settings.renderQuality, 0), maxQuality)
+            appliedRenderQuality = qualityValue
+            let quality = LayerRenderer.RenderQuality(qualityValue)
             if layerRenderer.renderQuality != quality { layerRenderer.renderQuality = quality }
         }
         frame.endUpdate()
@@ -185,10 +243,17 @@ final class FrameRenderer: @unchecked Sendable {
         guard !drawables.isEmpty else { return }
 
         frame.startSubmission()
+        let frameID = frameCount
         let presentation = drawables[0].frameTiming.presentationTime.seconds
+        let intervalMs = lastPresentation.map { (presentation - $0) * 1000 }
+        lastPresentation = presentation
+        if let intervalMs { statIntervals.add(intervalMs) }
         let deviceAnchor = world.queryDeviceAnchor(atTimestamp: presentation)
         let headTransform = deviceAnchor?.originFromAnchorTransform ?? matrix_identity_float4x4
         let head = SIMD3(headTransform.columns.3.x, headTransform.columns.3.y, headTransform.columns.3.z)
+        let csvSegment = recorder?.beginFrame(FrameRunConditions(isDepthPassEnabled: settings.splatDepthPass,
+                                                                 renderQuality: appliedRenderQuality,
+                                                                 isDepthCullEnabled: settings.isDepthCullEnabled))
 
         // Time: based on the presentation time, not the wall clock (DESIGN.md section 8).
         playback.isPaused = state.isPaused
@@ -197,12 +262,15 @@ final class FrameRenderer: @unchecked Sendable {
 
         // Placement: the window values (distance, X/Z offsets, yaw) relative to the head pose captured at the
         // first valid pose or on request, on the floor. Only the placement changes here; playback is untouched.
-        let floor = world.floorY(headPosition: deviceAnchor != nil ? head : nil)
-        let canPlace = deviceAnchor != nil || !world.support.worldTracking
-        let placeRequested = state.takePlacementRequest()
-        let placement = state.placement
+        // Issue #10: only a fully tracked head pose places the object or sets the fake floor; a request made
+        // while tracking is limited is held until it recovers.
+        let tracking = placementTracking.step(deviceAnchor: deviceAnchor,
+                                              isWorldTrackingSupported: world.support.worldTracking,
+                                              requested: state.takePlacementRequest(), time: presentation, state: state)
+        let floor = world.floorY(headPosition: tracking.tracking == .tracked ? head : nil)
+        var placement = state.placement
         var reanchored = false
-        if canPlace, placementAnchor == nil || placeRequested {
+        if tracking.placeReason != nil {
             let anchor = PlacementAnchor(headTransform: headTransform)
             placementAnchor = anchor
             reanchored = true
@@ -212,29 +280,52 @@ final class FrameRenderer: @unchecked Sendable {
             }
             testBoxPlacement = placement.pose.base.resolved(in: anchor)
         }
+        // Floor marks (issue #11, FloorRegistrationModel.swift): a restored layout replaces the anchor.
+        if let restored = state.floorRegistration.takeAnchorRequest() {
+            placementAnchor = restored.anchor
+            placement = restored.placement
+            reanchored = true
+        }
         var place = Self.fallbackPlacement
+        var ghostPlace: FloorPlacement?
         if let anchor = placementAnchor {
             place = placement.pose.resolved(in: anchor)
+            ghostPlace = placement.ghostPose?.resolved(in: anchor)
             // Box in its own frame: x 0.05-0.6 m (the viewer's right), 0.25-0.45 m toward the viewer, 0.45 m tall:
             // it hides the lower right half of an object standing at the box's placement (simulator capture
             // docs/evidence/issue-2/sim27_original_crop.png).
             if let testBoxPlacement { testBox?.transform = testBoxPlacement.transform(floorY: floor.y) }
             if shouldLogPlacement(placement, reanchored: reanchored) {
                 loggedPlacement = placement
-                appLog(String(format: "placement: variant %@ | object (%.2f, %.2f, %.2f) yaw %.1f° | %@ | head (%.2f, %.2f, %.2f) "
-                              + "| floor y %.3f (%@) | deviceAnchor %@ | frame %d t %.3f paused %@%@",
+                let ghostText = ghostPlace.map { String(format: "(%.2f, %.2f) yaw %.1f°", $0.x, $0.z, $0.yawDegreesWrapped) }
+                appLog(String(format: "placement: variant %@ | object (%.2f, %.2f, %.2f) yaw %.1f° | %@ | ghost %@ "
+                              + "| head (%.2f, %.2f, %.2f) | floor y %.3f (%@) | deviceAnchor %@ | frame %d t %.3f paused %@%@",
                               placement.variantName, place.x, floor.y, place.z, place.yawDegreesWrapped,
-                              placement.pose.logDescription, head.x, head.y, head.z, floor.y, floor.source.rawValue,
-                              deviceAnchor.map { "tracked=\($0.isTracked)" } ?? "nil", frameCount, t,
-                              playback.isPaused ? "true" : "false", placeRequested ? " (re-placed)" : ""))
+                              placement.pose.logDescription, ghostText ?? "off", head.x, head.y, head.z, floor.y,
+                              floor.source.rawValue, deviceAnchor.map { "tracked=\($0.isTracked)" } ?? "nil", frameCount, t,
+                              playback.isPaused ? "true" : "false", Self.placeLogSuffix(tracking.placeReason)))
             }
         }
-        let model = place.transform(floorY: floor.y) * grounding.groundedTransform(realHeightM: realHeightM)
-        splatRenderer.updateObject(0, model: model, time: t,
-                                   solidOpacity: asset.hasUniformTrbf && settings.solidTemporalOpacity,
-                                   colorAdjustment: settings.colorAdjustment)
+        let floorMarkDecals = state.floorRegistration.publish(
+            .init(headTransform: deviceAnchor?.originFromAnchorTransform, isTracked: tracking.tracking.canAnchorPlacement,
+                  floorY: floor.y, floorSource: floor.source.rawValue, anchor: placementAnchor, placement: place, t: t,
+                  assetName: asset.name, realHeightM: realHeightM))
+        let grounded = grounding.groundedTransform(realHeightM: realHeightM)
+        // Manual color, plus the room-light correction while 'Auto (room light)' is on (issue #15); the ghost uses
+        // the same color.
+        let colorAdjustment = settings.isAutoLightEnabled
+            ? settings.colorAdjustment(adding: state.roomLightCorrection) : settings.colorAdjustment
+        let solidOpacity = asset.hasUniformTrbf && settings.solidTemporalOpacity
+        splatRenderer.updateObject(Self.placedObjectIndex, model: place.transform(floorY: floor.y) * grounded, time: t,
+                                   solidOpacity: solidOpacity, colorAdjustment: colorAdjustment)
+        // Same asset, t and color at the original placement, composited at PlacementComparison.ghostOpacity under
+        // everything else (encodeTranslucentLayer below); opacity 0 = off (not evaluated, sorted or drawn).
+        splatRenderer.updateObject(Self.ghostObjectIndex, model: ghostPlace.map { $0.transform(floorY: floor.y) * grounded },
+                                   time: t, solidOpacity: solidOpacity, colorAdjustment: colorAdjustment,
+                                   opacity: ghostPlace != nil ? PlacementComparison.ghostOpacity : 0)
         splatRenderer.lowPassPx2 = settings.lowPassPx2
         splatRenderer.depthAlphaThreshold = settings.depthAlphaThreshold
+        splatRenderer.isDepthCullEnabled = settings.isDepthCullEnabled
         extras.showOccluderWireframe = settings.showRoomMeshWireframe
 
         var occluders = settings.roomMeshOcclusion ? world.occluderMeshes() : []
@@ -243,17 +334,27 @@ final class FrameRenderer: @unchecked Sendable {
             extras.occluderBiasM = world.support.sceneReconstruction ? 0.03 : 0
         }
         let layered = layerRenderer.configuration.layout == .layered
+        // Per-frame CSV values, read only while recording.
+        let trackingState = csvSegment != nil ? FrameRecorder.trackingStateName(deviceAnchor) : ""
+        let thermalState = csvSegment != nil ? FrameRecorder.thermalStateName(ProcessInfo.processInfo.thermalState) : ""
 
-        for drawable in drawables {
+        for (drawableIndex, drawable) in drawables.enumerated() {
             drawable.deviceAnchor = deviceAnchor
             // Layered (device): one pass, both eyes with vertex amplification.
             // Dedicated (one texture per view): one pass per view.
             let passes: [[Int]] = layered ? [Array(drawable.views.indices)] : drawable.views.indices.map { [$0] }
             guard let commandBuffer = commandQueue.makeCommandBuffer() else { continue }
+            let commandBufferID = nextCommandBufferID
+            nextCommandBufferID += 1
+            commandBuffer.label = "LifeSize4D frame \(frameID) drawable \(drawableIndex)"
+            var drawableSortMs = 0.0
+            var drawableEncodeMs = 0.0
+            var drawableSplatCount = 0
             for (passIndex, viewIndices) in passes.enumerated() {
                 let encodeStart = DispatchTime.now().uptimeNanoseconds
                 guard let splatFrame = splatRenderer.prepareFrame(commandBuffer: commandBuffer, eyeWorld: head) else { continue }
                 lastDrawCount = splatFrame.drawCount
+                drawableSplatCount = splatFrame.drawCount
 
                 let views: [ViewUniforms] = viewIndices.map { i in
                     let view = drawable.views[i]
@@ -297,8 +398,11 @@ final class FrameRenderer: @unchecked Sendable {
                     encoder.setVertexAmplificationCount(viewIndices.count, viewMappings: &mappings)
                 }
 
-                // DESIGN.md section 5: occluders -> decals -> splat color -> splat depth.
+                // DESIGN.md section 5: occluders -> translucent layer (ghost, issue #9) -> wireframe -> decals ->
+                // splat color -> splat depth. The layer must come before anything else writes color.
                 extras.encodeOccluders(occluders, encoder: encoder, frame: splatFrame)
+                splatRenderer.encodeTranslucentLayer(encoder: encoder, frame: splatFrame)
+                extras.encodeOccluderWireframe(occluders, encoder: encoder, frame: splatFrame)
                 var decals: [FloorDecal] = []
                 let showGrid = settings.showFloorGrid || floor.source != .planeDetection
                 if showGrid {
@@ -308,12 +412,23 @@ final class FrameRenderer: @unchecked Sendable {
                     let radius = max(grounding.footprintRMS * grounding.scale(realHeightM: realHeightM) * 2, 0.05)
                     decals.append(.contactShadow(center: SIMD3(centroid.x, floor.y, centroid.z), radius: radius))
                 }
-                extras.encodeDecals(decals, encoder: encoder, frame: splatFrame)
+                decals.append(contentsOf: floorMarkDecals)
+                extras.encodeDecals(decals, encoder: encoder, frame: splatFrame,
+                                    shouldDrawUnderExistingColor: splatFrame.translucentLayerOpacity != nil)
                 splatRenderer.encodeDraw(encoder: encoder, frame: splatFrame, writeDepth: settings.splatDepthPass)
                 encoder.endEncoding()
 
-                statSortMs += splatFrame.sortMilliseconds
-                statEncodeMs += Double(DispatchTime.now().uptimeNanoseconds - encodeStart) / 1e6 - splatFrame.sortMilliseconds
+                drawableSortMs += splatFrame.sortMilliseconds
+                drawableEncodeMs += Double(DispatchTime.now().uptimeNanoseconds - encodeStart) / 1e6 - splatFrame.sortMilliseconds
+            }
+            statSortMs += drawableSortMs
+            statEncodeMs += drawableEncodeMs
+            // GPU times are only known in the completion handler; the row carries its frameID there.
+            let pendingSample = csvSegment.map { _ in
+                FrameSample(frameID: frameID, drawableIndex: drawableIndex, target: Self.targetName(drawable),
+                            commandBufferID: commandBufferID, intervalMs: intervalMs, sortMs: drawableSortMs,
+                            encodeMs: drawableEncodeMs, splats: drawableSplatCount, trackingState: trackingState,
+                            t: t, thermalState: thermalState)
             }
             commandBuffer.addCompletedHandler { [weak self] buffer in
                 guard let self else { return }
@@ -321,37 +436,41 @@ final class FrameRenderer: @unchecked Sendable {
                     self.statGpuMs += (buffer.gpuEndTime - buffer.gpuStartTime) * 1000
                     self.statGpuFrames += 1
                 }
+                if var sample = pendingSample, let csvSegment, let recorder = self.recorder {
+                    if buffer.status == .completed, buffer.gpuEndTime > buffer.gpuStartTime {
+                        sample.gpuStartS = buffer.gpuStartTime
+                        sample.gpuEndS = buffer.gpuEndTime
+                    }
+                    recorder.append(sample, segment: csvSegment)
+                }
             }
             drawable.encodePresent(commandBuffer: commandBuffer)
             commandBuffer.commit()
         }
         frame.endSubmission()
 
-        // Log about once per second.
+        // Log every statWindowFrames frames. The interval mean divides by the intervals actually measured
+        // (one fewer than the frames only in the first window).
         frameCount += 1
         statFrames += 1
-        if let last = lastPresentation {
-            let interval = (presentation - last) * 1000
-            statIntervalMs += interval
-            statIntervalMaxMs = max(statIntervalMaxMs, interval)
-        }
-        lastPresentation = presentation
-        if statFrames >= 90 {
+        if statFrames >= Self.statWindowFrames {
             let n = Double(statFrames)
             let gpu: Double = gpuLock.withLock {
                 defer { statGpuMs = 0; statGpuFrames = 0 }
                 return statGpuFrames > 0 ? statGpuMs / Double(statGpuFrames) : 0
             }
+            // Drawn / splats of the objects on screen (the placed object, plus the ghost while it is shown).
+            let shownSplatCount = splatRenderer.objects.reduce(0) { $0 + ($1.isDrawn ? $1.asset.count : 0) }
             let line = String(format: "frame %d | interval avg %.2f ms max %.2f ms | cpu sort %.2f ms encode %.2f ms | gpu %.2f ms | "
                               + "splats %d/%d | t %.2f | floor %.3f (%@) planes %d meshes %d | head (%.2f, %.2f, %.2f) %@ | depthPass %@",
-                              frameCount, statIntervalMs / max(n - 1, 1), statIntervalMaxMs, statSortMs / n, statEncodeMs / n, gpu,
-                              lastDrawCount, asset.count, t, floor.y, floor.source.rawValue, world.floorPlaneCount,
+                              frameCount, statIntervals.meanMs, statIntervals.maxMs, statSortMs / n, statEncodeMs / n, gpu,
+                              lastDrawCount, shownSplatCount, t, floor.y, floor.source.rawValue, world.floorPlaneCount,
                               world.meshAnchorCount, head.x, head.y, head.z,
                               deviceAnchor.map { $0.isTracked ? "tracked" : "untracked" } ?? "no-anchor",
-                              settings.splatDepthPass ? "on" : "off")
+                              settings.splatDepthPass ? (settings.isDepthCullEnabled ? "on, culled" : "on") : "off")
             appLog(line)
             state.status = line
-            statFrames = 0; statSortMs = 0; statEncodeMs = 0; statIntervalMs = 0; statIntervalMaxMs = 0
+            statFrames = 0; statSortMs = 0; statEncodeMs = 0; statIntervals.reset()
         }
     }
 }
