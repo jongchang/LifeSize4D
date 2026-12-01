@@ -33,7 +33,9 @@ extension PlacementPose {
 
     /// One-line description for logs.
     var logDescription: String {
-        String(format: "distance %.2f m, offset x %+.2f z %+.2f m, yaw %+.0f°", distanceM, offsetXM, offsetZM, yawDegrees)
+        let clamp = isForwardDistanceClamped ? String(format: " (front clamped to %.2f m)", PlacementPose.minimumDistanceM) : ""
+        return String(format: "distance %.2f m, offset x %+.2f z %+.2f m, yaw %+.0f°", distanceM, offsetXM, offsetZM, yawDegrees)
+            + clamp
     }
 }
 
