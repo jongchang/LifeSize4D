@@ -80,6 +80,7 @@ final class SharedRenderState: @unchecked Sendable {
     private var _status = "starting"
     private var _placementRequested = false
     private var _placement = PlacementState(pose: PlacementPose(), variant: nil)
+    private var _placementTracking = PlacementTrackingStatus()
 
     var settings: RenderSettings {
         get { lock.withLock { _settings } }
@@ -118,6 +119,12 @@ final class SharedRenderState: @unchecked Sendable {
             defer { _placementRequested = false }
             return _placementRequested
         }
+    }
+
+    /// Head tracking and whether a placement is on hold (issue #10, TrackingHold.swift).
+    var placementTracking: PlacementTrackingStatus {
+        get { lock.withLock { _placementTracking } }
+        set { lock.withLock { _placementTracking = newValue } }
     }
 
     /// Last log line from the render thread (frame time, splat count, providers).
