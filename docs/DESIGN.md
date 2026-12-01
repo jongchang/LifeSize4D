@@ -178,6 +178,13 @@
 - **검토한 대안**: (a) 한 파일에 조건 열(depthPass·quality)을 행마다 넣기 — 열이 이슈 정의와 달라지고 분석 스크립트가 파일 단위로 조건을 읽으므로 기각. (b) 행을 모아 몇 KB씩 쓰기 — 쓰기 횟수는 줄지만 강제 종료 때 끝부분을 잃는다. 백그라운드 큐에서 초당 200회 미만은 부담이 작다고 보고 기각(기기에서 CPU 값이 변하면 다시 봄). (c) 빌드 시각을 Run Script로 Info.plist에 넣기 — pbxproj와 스크립트 샌드박스를 건드려 위험 대비 이득이 작아 기각.
 - **가정(확인 안 됨)**: ① `build`는 앱 실행 파일의 수정 시각이다. 시뮬레이터 설치에서는 빌드 시각과 같음(2026-11-30T14:12:11Z = 산출물 `stat`). 기기 설치에서도 유지되는지는 미확인. ② `ProcessInfo.thermalState`를 프레임마다 읽는 비용은 무시할 만하다(측정 안 함). ③ `drawable.target`이 `capture`인 drawable은 화면 녹화·AirPlay 중에만 생긴다(SDK `drawable.h` 주석 기준, 실행해 보지 않음). ④ 시뮬레이터의 GPU 시각은 의미가 없다(0.15 ms) — 기기 값으로만 판단.
 
+### 손 관절 기록 (2026-12-01, 이슈 #13, 선택)
+- **결정**: 창 Debug 안 'Hand joint log'에서 조명(bright/dim)·반지(noRing/ring)·소매(bare/sleeve) 태그를 고르고 Start → 손 앵커 업데이트마다 `Documents/hands-<시각>-<태그>.csv` 한 행: 시각(ARKit 업데이트 timestamp), 손, 손 추적 여부, fidelity(visionOS 26+), 손 앵커의 방 위치·자세(쿼터니언), 관절 27개의 **앵커 좌표** x·y·z와 추적 여부(119열, 첫 줄 `# started=…,lighting=…,ring=…,sleeve=…,jointFrame=handAnchor,…`). 서식은 `SplatCore/HandJointTelemetry.swift`(테스트 6개), 기록은 `App/LifeSize4D/HandRecorder.swift`.
+- **이유**: 목적이 엄지 미세 제스처 평가라 손 안의 관절 배치가 핵심이다 — 앵커 좌표면 머리·손 이동과 분리되어 바로 쓸 수 있고, 앵커의 방 자세를 같이 두면 방 좌표도 다시 만들 수 있다(손실 없음). 손 추적은 **기록하는 동안만 켜는 별도 `ARKitSession`**: 앱을 켤 때 손 추적 권한을 묻지 않고, 기록하지 않을 때 비용이 없다. 관절 열 순서는 SDK 헤더(`hand_skeleton.h` 0–26)에서 정했고, 시작할 때마다 `HandSkeleton.JointName.allCases`와 이름·순서를 비교해 로그에 남긴다 — 27.2 시뮬레이터에서 일치 확인.
+- **크기 추정**: 한 행 약 0.8 KB, 손 업데이트가 손마다 90 Hz라면(가정) 초당 약 180행 → 분당 약 9 MB. 조건별 1~2분이면 20 MB 안쪽.
+- **검토한 대안**: (a) `WorldSensing`의 세션에 손 공급자 추가 — 앱 시작 때 권한을 묻고 공유 파일을 고쳐야 해서 보류(아래 가정 ①이 틀리면 이쪽으로). (b) 방 좌표만 기록 — 손 안 관절 배치를 보려면 매번 역변환이 필요해 기각. (c) 관절별 세로형(관절 하나 = 한 행) — 행이 27배라 한 시각의 손 모양을 보기 불편해 가로형으로.
+- **가정(확인 안 됨)**: ① `WorldSensing`의 세션과 별도 `ARKitSession`을 동시에 돌려도 된다 — 기기에서 `hand log: recording …` 뒤 행 수가 늘면 맞음, `ARKitSession.run failed`면 (a)로. ② 손 앵커는 몰입 공간이 열려 있을 때만 온다(닫히면 행 수가 멈춤). ③ 업데이트 빈도 90 Hz.
+
 ## 10. 시뮬레이터/기기 분기
 | 기능 | 기기 | 시뮬레이터 | 분기 방법 |
 | --- | --- | --- | --- |
@@ -204,6 +211,7 @@
 7. 한 번의 정렬을 두 눈이 공유해도 눈에 띄는 오류가 없다.
 8. 27.x 런타임·기기에서 `queryDrawables`가 드로어블 1개(layered, 뷰 2개)를 준다. 여러 개를 주면 드로어블마다 다시 정렬한다(코드는 대응, 실행 안 해 봄).
 9. 시뮬레이터에서 정렬 시간이 실행 초반 0.31 ms(하네스와 같음 → 패키지의 `-O`는 적용된 것으로 판단)에서 1.1~1.9 ms로 올라간다. 시뮬레이터와 CPU를 나눠 쓰기 때문으로 본다(가정). 기기에서 `cpu sort` 값을 보고 1 ms를 넘으면 원인을 다시 본다.
+10. 손 관절 기록용 별도 `ARKitSession`을 `WorldSensing`의 세션과 동시에 돌릴 수 있다(이슈 #13, 9절 '손 관절 기록').
 
 ## 12. 검증 수단 요약
 | 무엇을 | 어떻게 | 결과 |
@@ -217,4 +225,5 @@
 | 26+ 분기(`queryDrawables`, layered 1층) | 27.2 시뮬레이터 실행 | `out/g2s27/shot1.png`, `console_sim27.log` |
 | 프레임별 CSV: 서식·간격 평균 분모·파일 나누기 | `cd Renderer && swift test`(`FrameTelemetryTests`) | 13개 통과 |
 | 프레임별 CSV: 앱에서 생성, 분석 스크립트로 읽기 | 27.2 시뮬레이터 `LS4D_CSV=1 LS4D_CSV_FRAMES=300` + PR #19 `tools/analyze_frames.py` | 300행 × 13열, GPU 300/300, p50/p95 16.67 ms, `docs/evidence/issue-4/` |
+| 손 관절 CSV 서식·관절 순서 | `cd Renderer && swift test`(`HandJointTelemetryTests`) + 27.2 시뮬레이터 `LS4D_HAND_LOG=1`(`JointName.allCases` 비교) | 6개 통과, 27개 이름·순서 일치, `docs/evidence/issue-13/` |
 | 기기에서만 | HANDOFF '기기 확인 순서' | 대기 |
