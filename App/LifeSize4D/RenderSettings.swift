@@ -90,6 +90,8 @@ final class SharedRenderState: @unchecked Sendable {
     private var _placementRequested = false
     private var _placement = PlacementState(pose: PlacementPose(), variant: nil)
     private var _placementTracking = PlacementTrackingStatus()
+    /// Floor marks: render-thread snapshot, restored anchor, dots to draw (issue #11, FloorRegistrationModel.swift).
+    let floorRegistration = FloorRegistrationLink()
     private var _roomLight = AmbientLightEstimator()
 
     var settings: RenderSettings {

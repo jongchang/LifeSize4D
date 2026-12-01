@@ -6,11 +6,14 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ## [Unreleased]
 
 ### Added
+- 바닥 표시점 정합(이슈 #11): 바닥 테이프 표시점 두 개로 로컬 좌표계를 정하고 배치(원안·수정안 포함)·t·색감을 그 좌표계 기준으로 `Documents/layout.lifesize4d.json`에 저장, 다시 연 뒤 같은 점을 지정하면 같은 물리 자리에 복원. 입력은 핀치(`selectionRay`)와 머리 광선 + 'Mark here' 스위치, 지정마다 편차를 로그와 `Documents/registration.csv`에. 창에 접힌 'Floor marks', 바닥에 표시점·배치점. 계산·형식은 새 패키지 `Packages/SpaceModel`(테스트 27개), 시험 훅 `LS4D_MARKS`·`LS4D_MARKS_ACTION`
+- 손 관절 기록(이슈 #13): 창 Debug 안 'Hand joint log'에서 조명·반지·소매 태그를 고르고 Start/Stop, 손 업데이트마다 양손 관절 27개(손 앵커 좌표 + 앵커 방 자세, 119열)를 `Documents/hands-<시각>-<태그>.csv`에. 손 추적은 기록하는 동안만 켜는 별도 세션. 서식 `SplatCore/HandJointTelemetry.swift`(테스트 6개), 시험 훅 `LS4D_HAND_LOG=1`
 - 프레임별 CSV(이슈 #4): `LS4D_CSV=1`이면 앱 Documents에 drawable마다 한 행(frameID · 간격 · 정렬 · 인코딩 · GPU 시작/끝 · splat 수 · 추적 상태 · t · 열 상태)과 실행 조건 헤더(빌드 시각 · 깊이 단계 · quality · 포비에이션 · layout · views). 깊이 단계나 quality가 바뀌면 새 파일, `LS4D_CSV_FRAMES=N`이면 파일마다 N프레임. 서식은 `SplatCore/FrameTelemetry.swift`(테스트 13개)
 - 방 조명에 맞춘 자동 노출·색온도(이슈 #15): 창의 색감 영역에 'Auto (room light)'(기본 끔, 지원 안 되면 비활성). ARKit 환경 프로브 cube 텍스처를 GPU로 평균해(`EnvironmentCubeAverager`), 켠 순간의 방 대비 EV·색온도를 수동 값에 더한다(`AmbientLightEstimator`, 시간 평활 1 s). Debug 'Use this room as reference', 로그 `room light: …`, 시험용 `LS4D_AUTO_LIGHT=1`
 - 색감 조절(이슈 #1): 오브젝트별 노출 · 색온도 · 채도(`ColorAdjustment`, `ObjectUniforms`의 패딩 자리 — 96 B 그대로). 창에 슬라이더 3개와 'Reset color', 하네스 `--exposure`·`--temperature`·`--saturation`. 색에만 적용하고 알파·깊이는 그대로, 기본값이면 바꾸기 전과 같은 영상
 - 저장소 규칙: PR·이슈 템플릿(`.github/`), `CLAUDE.md`의 'Git·GitHub 작업 규칙', AI 활용 기록 `docs/ai-log.md`, 검증 스크립트 `tools/verify.sh`(`swift test`, `--sim`이면 시뮬레이터 빌드), 프로젝트 권한 설정 `.claude/settings.json`
 - 배치 편집과 원안 ↔ 수정안 전환: 창에 X·Z 오프셋(±1.5 m, 배치할 때 보던 방향 기준)·Yaw(±180°) 슬라이더, 'Save original'·'Save revision'·'Original ↔ Revision' 버튼(배치값만 바꿔 재생 t·일시정지 유지, 27.2 시뮬레이터에서 16~71 ms에 반영). `placement:`·`compare:` 로그에 위치·회전·어느 안인지. 계산은 `SplatCore/Placement.swift`(테스트 14개). 시험용 환경 변수 `LS4D_OFFSET_X`·`LS4D_OFFSET_Z`·`LS4D_YAW`·`LS4D_COMPARE_TEST`
+- 원안 위치 반투명 잔상(이슈 #9): 창의 배치 영역에 'Ghost at original' 토글(원안을 저장해야 켜짐). 저장한 원안 자리에 같은 자산을 같은 t·색감으로 30% 레이어로 그리고, 원안을 보는 중이면 숨김. 렌더러에 오브젝트 전체 불투명도 `SplatObject.opacity`(0 = 생략, 0~1 = 반투명 레이어: 정렬 결과를 CPU에서 나눠 레이어를 먼저 그리고 화면 전체를 ×opacity), 레이어가 있으면 바닥 데칼은 'under' 블렌드. 잔상은 깊이를 쓰지 않음. 하네스 `--ghost-x`·`--ghost-z`·`--ghost-opacity`, 시험용 환경 변수 `LS4D_GHOST=1`, `placement:` 로그에 `ghost (x, z) yaw … | off`. 끄면 바꾸기 전과 바이트까지 같은 영상
 
 ### Changed
 - 촬영 모드 창(이슈 #3): 창에는 Pause · t · 배치 · 원안/수정안 · 색감만 보이고, 개발용 스위치(Immersive space, 깊이 단계·가림·그림자·솔리드·격자·와이어프레임, Render quality, 상태 줄)는 접힌 'Debug' 안으로 옮김(기능 그대로). 몰입 공간이 닫혀 있을 때만 창 위에 'Open immersive space' 버튼. 시험용 환경 변수 `LS4D_SHOW_DEBUG=1`이면 펼친 채로 시작

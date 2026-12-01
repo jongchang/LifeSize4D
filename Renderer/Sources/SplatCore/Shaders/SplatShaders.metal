@@ -240,6 +240,34 @@ fragment float4 splatDepthFragment(SplatVertexOut in [[stage_in]],
     return float4(0.0);
 }
 
+// MARK: - Translucent layer (issue #9)
+//
+// The sorted list is split on the CPU into [other objects | layer], each part still back to front, and the
+// layer's part is drawn first into the target cleared to transparent black, blended with the same
+// premultiplied "over" as all splats, so the target holds the layer L (premultiplied rgb, alpha). A full-screen
+// pass then multiplies the whole target by the layer opacity o with the blend state (source factor zero,
+// destination factor = blend color o): the target becomes o * L, the layer composited at opacity o. Everything
+// drawn afterwards goes over (or, for floor decals, under) it.
+
+struct FullscreenVertexOut {
+    float4 position [[position]];
+};
+
+// One triangle that covers the viewport (clip space -1..3). With vertex amplification it is drawn once per view.
+vertex FullscreenVertexOut fullscreenVertex(uint vertexID [[vertex_id]])
+{
+    float2 uv = float2(float((vertexID << 1u) & 2u), float(vertexID & 2u));
+    FullscreenVertexOut out;
+    out.position = float4(uv * 2.0 - 1.0, 0.0, 1.0);
+    return out;
+}
+
+// The output is ignored (source blend factor zero); the blend state does the multiply.
+fragment float4 scaleTargetFragment()
+{
+    return float4(0.0);
+}
+
 // MARK: - Room light (issue #15)
 
 // Threads of the one threadgroup (EnvironmentCubeAverager.threadCount in AmbientLight.swift).

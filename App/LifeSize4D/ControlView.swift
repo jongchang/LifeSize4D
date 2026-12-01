@@ -20,6 +20,8 @@ struct ControlView: View {
             Divider()
             ColorAdjustmentSection()
             Divider()
+            FloorRegistrationSection()
+            Divider()
             DebugSection()
         }
         .padding(Self.windowPadding)
