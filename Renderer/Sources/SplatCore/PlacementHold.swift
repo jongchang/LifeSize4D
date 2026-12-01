@@ -80,4 +80,15 @@ public struct PlacementHold: Sendable {
         hasHeldRequest = false
         return Step(placeReason: reason, hasTrackingChanged: hasTrackingChanged, isRequestHeld: false)
     }
+
+    /// Call when a saved layout was restored (issue #11): the object now has a valid placement that does not come
+    /// from the head pose. A held "Place in front of me" made before the restore is dropped (issue #39, user decision
+    /// 2026-12-01: the restore wins), and a pending first placement no longer happens. Returns true when a held
+    /// request was dropped.
+    public mutating func acceptRestoredPlacement() -> Bool {
+        let didDropRequest = hasHeldRequest
+        hasHeldRequest = false
+        hasPlaced = true
+        return didDropRequest
+    }
 }
