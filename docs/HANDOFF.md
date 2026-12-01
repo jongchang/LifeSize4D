@@ -32,17 +32,18 @@
 - 코드 준비 끝, 기기 확인 대기: **G4**(방 메시 깊이 가림, 접촉 그림자, 손 가림). 가림·그림자 경로는 맥 하네스와 시뮬레이터에서 상자 대역으로 동작 확인.
 - 막힌 것: 없음.
 - **실행해 보지 못한 것**: 포비에이션 켬 상태의 `renderQuality`(기기 전용) / `surfaceClassification`(시뮬레이터는 평면 미지원) / 뷰 2개 layered 스테레오(맥 하네스 `--stereo`로만 확인) / 실제 ARKit 평면·방 메시·손 가림 / 90 Hz.
-- **진행 중 — 깊이 단계 해석적 컬링(이슈 #5, 브랜치 `perf/depth-cull`, Draft PR에 체크리스트)**: `LS4D_DEPTH_CULL=1`이고 깊이 단계가 켜졌을 때만, 깊이 단계에서 α < τ인 splat을 버리고 남는 쿼드 반경을 min(2, √ln(α/τ)) + 여유로 줄인다. 색 경로는 그대로. 이어받을 때는 PR 본문 체크리스트에서 첫 빈 칸부터.
+- **깊이 단계 해석적 컬링(2026-12-01, 이슈 #5, PR #37)**: 깊이 단계에서 α < τ인 splat은 버리고, 남는 쿼드를 r ≤ √ln(α/τ) + 0.05로 줄인다(색 경로 그대로). Debug **Depth pass culling**(깊이 단계가 켜졌을 때만) 또는 `LS4D_DEPTH_CULL=1`, 기본 꺼짐. 맥: GPU 4.70 → 3.30 ms(깊이 단계 2.04 → 0.64 ms). 색 바이트 동일, 깊이는 쓴 픽셀의 0.02~0.24%만 다름(임계값 반올림). 프레임 CSV 헤더 끝에 `depthCull`. 결정: DESIGN.md 5절 '해석적 컬링', 증거 `docs/evidence/issue-5/`. **기기 A/B/C 측정은 아직** → 기기 확인 순서 11.
 
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `tools/verify.sh`(둘 다) 또는 `cd Renderer && swift test` → 52개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
+- 단위 테스트: `tools/verify.sh`(둘 다) 또는 `cd Renderer && swift test` → 56개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
   - 접지 숫자: `--ground`, 스테레오: `--stereo`, 성능: `--bench 300 --stereo --size 1920 --world --color linear --focal 1700`
   - 색감 조절: `--exposure 0.5 --temperature 0.5 --saturation 0.5`(배수 · −1~1 · 배수, 기본 1 · 0 · 1)
+  - 깊이 단계 해석적 컬링(이슈 #5): `--depth-cull`(깊이 단계에만). 원시 깊이는 `<out>_depth.f32`(float32)로도 나온다 → 컬링 켬·끔을 바이트·픽셀 단위로 비교
 - 앱 빌드(27.0 대상, 서명 없음): `cd App && xcodebuild -project LifeSize4D.xcodeproj -scheme LifeSize4D -configuration Debug -destination 'generic/platform=visionOS Simulator' -derivedDataPath ../build/DerivedData CODE_SIGNING_ALLOWED=NO build`
 - **27.2 시뮬레이터 실행**(기본): 시뮬레이터 기기 `Apple Vision Pro`(27.2, `5D3DDA04-E68B-4950-8467-59A644F3F467`).
   1. 빌드: 위 앱 빌드 명령에서 `-destination 'platform=visionOS Simulator,id=5D3DDA04-E68B-4950-8467-59A644F3F467'`
@@ -59,7 +60,7 @@
   5. 끝: `xcrun simctl shutdown 2B382FBC-8B2B-4A4D-9CA7-042F3786B869`
   - 통과 모습: 방 안 격자 바닥 위에 펭귄이 바로 서서 나를 보고 움직임. 예: `out/g2s/sim25_final.png`
   - 프레임 CSV(이슈 #4): 3번 명령 앞에 `SIMCTL_CHILD_LS4D_CSV=1 SIMCTL_CHILD_LS4D_CSV_FRAMES=300`을 붙인다 → 콘솔 `frame CSV: on, …/Documents/frames-<시각>-<n>.csv`·`frame CSV: file 1 …`. 꺼내기: `cp "$(xcrun simctl get_app_container 5D3DDA04-E68B-4950-8467-59A644F3F467 com.example.LifeSize4D data)"/Documents/frames-*.csv out/issue4/` (시뮬레이터가 켜져 있을 때). 요약: PR #19가 머지되면 `python3 tools/analyze_frames.py --nominal-ms 16.67 out/issue4/frames-*.csv`(matplotlib 필요, 결과 `out/frame-analysis/`)
-  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
+  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_DEPTH_PASS=1`, `LS4D_DEPTH_CULL=1`(깊이 단계 컬링, 이슈 #5), `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
 
 ## 측정값
 | 항목 | 값 | 조건 |
@@ -77,6 +78,7 @@
 | 웹 곡선 차이 | 편집기(자연 3차) vs 이동(균등 CR) 최대 57.6 mm / 4.5단위 경로(1단위 = 1 m로 볼 때). 우리 경로 → 웹 내보내기 → 웹 재생 최대 6.1 mm / 4.35 m | ScenePath 테스트 |
 | 색감 조절 | 기본값: 바꾸기 전과 PSNR inf(바이트 동일, t 0/0.25, gamma·linear·world). 조절값(0.5/+0.5/0.5): 알파·깊이 바이트 동일, 합성 결과 vs 선형 예측 87 dB. GPU 4.59 → 4.44 ms(기본) / 4.44 ms(조절) | 맥 하네스, 800² / 1920² × 2뷰 300프레임 |
 | 시뮬레이터(27.2) 프레임 CSV | 300프레임: 간격 p50 / p95 16.67 / 16.67 ms, 1.5배(25 ms) 넘는 간격 2개(시작 직후 33.3 ms), GPU p50 / p95 0.15 / 0.27 ms(의미 없음), 정렬 0.3~0.7 ms. 로그 평균 vs CSV 평균: 첫 구간 17.04 = 17.04 ms, 둘째 구간 16.667 ms(예전 식이면 16.854) | `LS4D_CSV=1 LS4D_CSV_FRAMES=300`, Debug, 깊이 단계 끔, `docs/evidence/issue-4/` |
+| 깊이 단계 컬링(이슈 #5) | GPU 4.70 → 3.30 ms(깊이 끔 2.66 ms → 깊이 단계 2.04 → 0.64 ms, −69%), 정렬 그대로. 색 바이트 동일, 깊이 13~42 px만 다름 / 쓴 1.8만~10만 px | 맥 하네스, 1920² × 2뷰 300프레임 번갈아 3회, penguin_walk |
 | 기기(M2) | 미측정 | — |
 
 ## 다음에 할 일 (순서대로)
@@ -117,6 +119,8 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
    4. 다시 열기: 버튼이 보이면 한 번 누른다. 안 보이면 Debug의 'Immersive space'를 껐다 켠다. 펭귄이 다시 나오는가, 몇 번 눌러야 했는가.
    5. 붙일 것: 2단계 동작마다 Xcode 콘솔의 `layer invalidated, render loop ends` · `immersive space opened` · `immersive space failed to open` 줄(있는 것만, 시각 포함), 3단계 창 사진 한 장, 4단계 결과. 이 결과로 #23의 고칠 방법(몰입 공간 쪽 `onDisappear`·`scenePhase`로 `showImmersiveSpace`를 맞출지)을 정한다.
 
+11. **깊이 단계 컬링(이슈 #5) — 깊이 끔 / 켬 / 켬 + 컬링 × 300프레임 × 3회**: 7번과 같이 `LS4D_CSV=1`, `LS4D_CSV_FRAMES=300`으로 실행하고, Debug에서 'Splat depth pass'와 'Depth pass culling'을 바꿔 가며 A(깊이 끔) → B(깊이 켬) → C(켬 + 컬링) 순서로 3번 돌린다(파일 9개). CSV 헤더 끝의 `depthCull=true|false`와 콘솔 `frame CSV: file N … depthPass … depthCull …`으로 구분된다. 볼 것: C에서 손을 펭귄 앞뒤로 움직일 때 손 가림이 B와 같아 보이는가(깊이는 같아야 함). 붙일 것: CSV 9개, `frame …` 줄 몇 개(`depthPass on, culled`).
+
 ## 함정·주의
 - json 카메라 그대로 보면 오브젝트가 거꾸로다. **축은 자산마다 다르다**(DESIGN.md 7절 표): 위는 cat_rotate만 −y, 정면은 +x / −x / +z / 비스듬함. 사이드카 없이 새 자산을 쓰지 말 것.
 - 모든 동물 자산의 trbf_center = trbf_scale = 0.5(SPEC의 '0~0.5'와 다름) → 웹 식 그대로면 t 양 끝에서 전체가 0.37배로 흐려진다. 앱 기본은 솔리드 모드(DESIGN.md 8절). G1 비교는 솔리드 없이.
@@ -128,6 +132,12 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 - 27.2 시뮬레이터에서 `--console-pty`로 띄운 앱이 오류 없이 끝나면 앱 로그가 아니라 시스템 로그(`simctl spawn … log show`)에 원인이 있다.
 - penguin_walk는 t가 커질수록 최저점이 약 30 mm 올라간다(자산 특성, 다른 자산은 2~63 mm). 접지는 모든 t의 최저점 기준이라 t = 1 근처에서 살짝 떠 보일 수 있다.
 - `out/`·`build/`는 산출물이다(지워도 다시 만들 수 있음).
+
+## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #5 깊이 단계 해석적 컬링
+- `Renderer/Sources/SplatCore/Shaders/SplatShaders.metal`(function constant `kIsDepthCullEnabled`, `kDepthCullMargin`), `SplatRenderer.swift`(깊이 파이프라인 끔·켬, `isDepthCullEnabled`, `depthCullQuadRadius`), `FrameTelemetry.swift`(`FrameRunConditions.isDepthCullEnabled`, 헤더 `depthCull`)
+- `Renderer/Sources/SplatHarness/main.swift`(`--depth-cull`, 원시 깊이 `_depth.f32`), 테스트 `DepthCullTests.swift`(3개)·`FrameTelemetryTests`(1개)
+- `App/LifeSize4D/RenderSettings.swift`(`isDepthCullEnabled`, `LS4D_DEPTH_CULL`), `DebugControls.swift`(토글), `FrameRenderer.swift`(연결, 로그), `FrameRecorder.swift`(로그)
+- 문서 `docs/DESIGN.md`(5절 '해석적 컬링', 12절), `docs/HANDOFF.md`, `CHANGELOG.md`(Performance), 증거 `docs/evidence/issue-5/`
 
 ## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #10 추적 제한 시 배치 보류
 - 새 파일: `Renderer/Sources/SplatCore/PlacementHold.swift`(`PlacementTracking`·`PlacementHold`), `Renderer/Tests/SplatCoreTests/PlacementHoldTests.swift`(9개), `App/LifeSize4D/TrackingHold.swift`(`DeviceAnchor` → 추적 상태, `PlacementTrackingMonitor`, `TrackingTestHook`, `TrackingStatusRow`)
