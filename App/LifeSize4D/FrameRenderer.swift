@@ -378,7 +378,7 @@ final class FrameRenderer: @unchecked Sendable {
                     decals.append(.contactShadow(center: SIMD3(centroid.x, floor.y, centroid.z), radius: radius))
                 }
                 extras.encodeDecals(decals, encoder: encoder, frame: splatFrame,
-                                    underExistingColor: splatFrame.translucentLayerOpacity != nil)
+                                    shouldDrawUnderExistingColor: splatFrame.translucentLayerOpacity != nil)
                 splatRenderer.encodeDraw(encoder: encoder, frame: splatFrame, writeDepth: settings.splatDepthPass)
                 encoder.endEncoding()
 

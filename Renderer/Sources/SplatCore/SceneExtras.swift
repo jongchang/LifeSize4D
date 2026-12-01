@@ -204,19 +204,19 @@ public final class SceneExtrasRenderer {
 
     /// Step 3: contact shadows and debug grid, later ones over earlier ones. Depth-tested against the occluders, no
     /// depth write.
-    /// - Parameter underExistingColor: blend them under what the target already holds — the translucent layer, after
+    /// - Parameter shouldDrawUnderExistingColor: blend them under what the target already holds — the translucent layer, after
     ///   `SplatRenderer.encodeTranslucentLayer` (issue #9). Floor seen through a ghost standing on it lies behind
     ///   the ghost, so the ghost stays in front of the grid and the shadow. Same stacking among the decals.
     public func encodeDecals(_ decals: [FloorDecal], encoder: MTLRenderCommandEncoder, frame: SplatRenderer.Frame,
-                             underExistingColor: Bool = false) {
+                             shouldDrawUnderExistingColor: Bool = false) {
         guard !decals.isEmpty else { return }
         encoder.pushDebugGroup("Floor decals")
         encoder.setCullMode(.none)
-        encoder.setRenderPipelineState(underExistingColor ? decalUnderPipeline : decalPipeline)
+        encoder.setRenderPipelineState(shouldDrawUnderExistingColor ? decalUnderPipeline : decalPipeline)
         encoder.setDepthStencilState(testOnlyDepthState)
         encoder.setVertexBuffer(splatRenderer.frameUniformBuffer(for: frame), offset: 0, index: 0)
         // "Under" puts each new decal behind the previous ones, so draw them in reverse to keep the same stacking.
-        for decal in underExistingColor ? decals.reversed() : decals {
+        for decal in shouldDrawUnderExistingColor ? decals.reversed() : decals {
             var u = DecalUniforms(center: SIMD4(decal.center, 1),
                                   params: SIMD4(decal.halfExtent.x, decal.halfExtent.y, decal.mode.rawValue, decal.gridSpacing),
                                   color: decal.color)

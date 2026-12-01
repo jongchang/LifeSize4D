@@ -328,7 +328,7 @@ func renderFrame(t: Float) -> FrameTimes {
         let radius = max(g.footprintRMS * g.scale(realHeightM: realHeight) * 2.0, 0.05)
         extras.encodeDecals([.debugGrid(center: SIMD3(0, 0, -options.worldDist)),
                              .contactShadow(center: SIMD3(centroid.x, 0, centroid.z), radius: radius)],
-                            encoder: encoder, frame: frame, underExistingColor: frame.translucentLayerOpacity != nil)
+                            encoder: encoder, frame: frame, shouldDrawUnderExistingColor: frame.translucentLayerOpacity != nil)
     }
     renderer.encodeDraw(encoder: encoder, frame: frame, writeDepth: options.depth)
     encoder.endEncoding()

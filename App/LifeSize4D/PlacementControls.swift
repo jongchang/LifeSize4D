@@ -35,7 +35,7 @@ struct PlacementControlsView: View {
             PlacementCompareButtonsRow()
             // Translucent copy at the saved original while the revision or an edit is shown (issue #9).
             Toggle("Ghost at original", isOn: $model.isOriginalGhostEnabled)
-                .disabled(model.comparison.original == nil)
+                .disabled(model.comparison.original == nil && !model.isOriginalGhostEnabled)   // can always turn it off
             Text("Showing: \(appModel.comparison.shown?.rawValue ?? "edit (not saved)")")
                 .font(.caption)
         }

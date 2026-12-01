@@ -353,7 +353,7 @@ public final class SplatRenderer {
     ///
     /// Call it right after the depth-only occluders and before anything else writes color: the target must still be
     /// the transparent clear color, or what is there gets scaled too. Everything drawn afterwards lies over the layer
-    /// (floor decals can go under it, `SceneExtrasRenderer.encodeDecals(underExistingColor:)`), whatever its depth.
+    /// (floor decals can go under it, `SceneExtrasRenderer.encodeDecals(shouldDrawUnderExistingColor:)`), whatever its depth.
     /// The layer is depth-tested against the occluders and never writes depth.
     public func encodeTranslucentLayer(encoder: MTLRenderCommandEncoder, frame: Frame) {
         guard let opacity = frame.translucentLayerOpacity else { return }

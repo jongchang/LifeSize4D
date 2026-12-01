@@ -109,7 +109,7 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
    - 꺼내기(맥 터미널, 저장소 폴더, 기기 연결 상태): `xcrun devicectl device copy from --device <기기 이름 또는 UDID> --domain-type appDataContainer --domain-identifier <번들 ID> --source Documents --destination out/device-csv` → `out/device-csv/`에 `frames-*.csv`. 번들 ID는 지금 `com.example.LifeSize4D`(사용자가 바꾸면 그 ID).
    - Xcode로 꺼내기(대안): Window → Devices and Simulators → 기기 선택 → Installed Apps에서 LifeSize4D 선택 → 아래 '⋯'(톱니) → Download Container… → 저장한 `.xcappdata`를 Finder에서 우클릭 → 패키지 내용 보기 → `AppData/Documents/frames-*.csv`. (Xcode 15~16에서 쓰던 메뉴 이름. 27.2에서 이름이 다르면 알려 달라 — 확인 안 됨)
    - 붙일 것: CSV 6개(또는 `out/device-csv/` 폴더째), 콘솔의 `frame CSV:` 줄과 `frame …` 줄 몇 개. 열 상태(`thermalState`)가 `serious` 이상이면 잠시 쉬었다가 다시.
-8. **원안 잔상(이슈 #9)**: 가구 뒤처럼 가려지는 자리에 놓고 'Save original' → X·Z로 옮겨 'Save revision' → **Ghost at original** 켜기. 볼 것: 원안 자리에 반투명 펭귄이 같은 동작(t)으로 보이는가, 가구 뒤면 잔상도 가구에 가려지는가, 'Original ↔ Revision'으로 원안을 보면 잔상이 사라지고 수정안으로 돌아오면 다시 나타나는가, 잔상 너머로 방이 비쳐 보이는가(30%가 사진에서 너무 옅거나 진하지 않은가). 붙일 것: `placement: … | ghost (x, z) yaw …` 줄, 켰을 때와 껐을 때의 `frame …` 줄(`cpu sort`·`gpu`). 찍을 것: 같은 자리에서 '수정안 + 잔상' 사진 1장(포트폴리오 핵심 컷).
+8. **원안 잔상(이슈 #9)**: 가구 뒤처럼 가려지는 자리에 놓고 'Save original' → X·Z로 옮겨 'Save revision' → **Ghost at original** 켜기. 볼 것: 원안 자리에 반투명 펭귄이 같은 동작(t)으로 보이는가, 가구 뒤면 잔상도 가구에 가려지는가, 'Original ↔ Revision'으로 원안을 보면 잔상이 사라지고 수정안으로 돌아오면 다시 나타나는가, 잔상 너머로 방이 비쳐 보이는가(30%가 사진에서 너무 옅거나 진하지 않은가), Debug에서 깊이 단계를 켜고 머리를 좌우로 움직일 때 잔상만 흔들리지 않는가(잔상은 깊이를 쓰지 않음). 붙일 것: `placement: … | ghost (x, z) yaw …` 줄, 켰을 때와 껐을 때의 `frame …` 줄(`cpu sort`·`gpu`). 찍을 것: 같은 자리에서 '수정안 + 잔상' 사진 1장(포트폴리오 핵심 컷).
 
 ## 함정·주의
 - json 카메라 그대로 보면 오브젝트가 거꾸로다. **축은 자산마다 다르다**(DESIGN.md 7절 표): 위는 cat_rotate만 −y, 정면은 +x / −x / +z / 비스듬함. 사이드카 없이 새 자산을 쓰지 말 것.
@@ -124,7 +124,7 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 - `out/`·`build/`는 산출물이다(지워도 다시 만들 수 있음).
 
 ## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #9 원안 잔상
-- `Renderer/Sources/SplatCore/SplatRenderer.swift`(`SplatObject.opacity`, 숨김 생략, 정렬 결과 분할 `partition`, `encodeTranslucentLayer`·풀스크린 곱하기 파이프라인, `encodeDraw`는 레이어 제외), `Shaders/SplatShaders.metal`(풀스크린 삼각형·곱하기 프래그먼트만 추가, splat 셰이더는 그대로), `SceneExtras.swift`(와이어프레임 분리 `encodeOccluderWireframe`, 데칼 `underExistingColor`), `Placement.swift`(`ghostPose(current:)`, `ghostOpacity`)
+- `Renderer/Sources/SplatCore/SplatRenderer.swift`(`SplatObject.opacity`, 숨김 생략, 정렬 결과 분할 `partition`, `encodeTranslucentLayer`·풀스크린 곱하기 파이프라인, `encodeDraw`는 레이어 제외), `Shaders/SplatShaders.metal`(풀스크린 삼각형·곱하기 프래그먼트만 추가, splat 셰이더는 그대로), `SceneExtras.swift`(와이어프레임 분리 `encodeOccluderWireframe`, 데칼 `shouldDrawUnderExistingColor`), `Placement.swift`(`ghostPose(current:)`, `ghostOpacity`)
 - `Renderer/Sources/SplatHarness/main.swift`(`--ghost-x/--ghost-z/--ghost-opacity`, 그리기 순서를 앱과 같게), 테스트 7개(`SplatCoreTests` 4 · `PlacementTests` 3)
 - `App/LifeSize4D/FrameRenderer.swift`(오브젝트 2개, 잔상 갱신, 그리기 순서, placement 로그 `ghost`), `PlacementModel.swift`(`PlacementState.ghostPose`, `LS4D_GHOST`), `LifeSize4DApp.swift`(`isOriginalGhostEnabled`), `PlacementControls.swift`(토글)
 - 문서 `docs/DESIGN.md`(5절 순서, 6절 '원안 잔상', 11절 가정 10, 12절), `docs/HANDOFF.md`, `CHANGELOG.md`, `docs/ai-log.md`, 증거 `docs/evidence/issue-9/`
