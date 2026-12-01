@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-01 (이슈 #10·#22 머지(PR #34·#35) 뒤, 이슈 #11 바닥 표시점 정합 — 브랜치 `feat/floor-registration`, PR #36)
+- 마지막 갱신: 2026-12-01 (이슈 #13 머지(PR #40) 뒤, 이슈 #11 바닥 표시점 정합 — 브랜치 `feat/floor-registration`, PR #36)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -30,6 +30,7 @@
 - **추적이 제한될 때 배치 보류(2026-12-01, 이슈 #10, PR #34)**: 머리 추적을 `tracked / limited / noAnchor / notSupported`로 나눠, 배치(첫 배치·'Place in front of me')는 `tracked`(위치·방향 모두 추적)와 `notSupported`(world tracking 없음, 예전 동작)에서만 확정한다. 제한 중 요청은 보류하고 마지막 유효 배치를 유지, 회복되면 처리(로그 `placement: request held …` → `tracking: tracked` → `placement: tracking recovered …` → `placement: … (re-placed after tracking recovered)`). 가짜 바닥 높이도 추적된 머리 위치로만 정한다. 창의 'Place in front of me' 아래에 `Tracking: …` 줄. 판단은 `SplatCore/PlacementHold.swift`(테스트 9개), 앱 쪽은 `TrackingHold.swift`. 27.2 시뮬레이터에서 시험 경로 `LS4D_TRACKING_TEST=4`로 보류 → 회복 3주기(8·16·24초 = frame 481·960·1440에 다시 배치), 창 캡처 — `docs/evidence/issue-10/`. 결정: DESIGN.md 6절 '추적이 제한될 때'. **기기에서 카메라를 가려 재현하는 확인은 아직** → 기기 확인 순서 8번.
 - **배치 최소 앞 거리(2026-12-01, 이슈 #22, PR #35)**: 전에는 Distance만 ≥ 0.1 m로 보정한 뒤 Z를 빼서, 창에서 고를 수 있는 값만으로 오브젝트가 발밑(Distance 1.5 · Z +1.5)이나 1 m 뒤(0.5 · +1.5)에 놓였다. **사용자 결정(2026-12-01): 앞에만 두고 최종 앞 거리(Distance − Z)를 0.5 m(Distance 슬라이더 최솟값) 이상으로 묶는다.** X·Yaw는 묶지 않는다. 묶이면 창의 Z 아래에 `Too close: stays 0.50 m in front`. 계산은 `SplatCore/Placement.swift`(`forwardDistanceM`·`isForwardDistanceClamped`), 테스트 5개(원점·회전 anchor × Distance·Z·X 끝값, 다시 놓기). 순수 계산이라 시뮬레이터 실행은 생략. 기기 확인 9번. 같은 PR에 **이슈 #23(시스템이 몰입 공간을 닫은 뒤 다시 열기) 기기 재현 절차** — 기기 확인 10번, 코드는 재현 뒤.
 - **바닥 표시점 정합 — 저장·다시 열기(2026-12-01, 이슈 #11, PR #36)**: 바닥 테이프 표시점 A(원점)·B(방향점)로 로컬 좌표계를 정하고, 배치(기준 자세 + 창 값 + 원안·수정안)·t·색감을 그 좌표계 기준으로 `Documents/layout.lifesize4d.json`에 저장. 다시 연 뒤 A·B를 지정하고 'Restore layout'이면 같은 물리 자리에 복원. 창에 접힌 **Floor marks**(입력 Pinch / Head ray + button, Mark floor points, Save layout, Restore layout, Show marks). 지정마다 `registration:` 로그와 `Documents/registration.csv`(직전 지정 대비 편차 cm·°, 저장 때 기준선과의 차, 광선 원점 ↔ 머리). 바닥에 빨강(A)·초록(B)·청록(배치점) 점. 계산·형식은 새 패키지 `Packages/SpaceModel`(테스트 27개), 결정·오차 모델: DESIGN.md 6절 '바닥 표시점'. 27.2 시뮬레이터 시험 훅 `LS4D_MARKS`로 저장 → 재실행 → 20° 회전 + 0.3 m 옮긴 표시점으로 복원: 기대값과 0.38 mm 이내 — `docs/evidence/issue-11/`. **핀치 광선과 실제 바닥의 교점, 줄자로 잰 복원 오차 5회는 기기에서만** → 기기 확인 순서 11번.
+- **손 관절 기록(2026-12-01, 이슈 #13 선택, PR #40)**: 창 Debug 안 **Hand joint log** — 조명·반지·소매 태그, Start/Stop, 행 수. Start하면 기록하는 동안만 쓰는 `ARKitSession` + `HandTrackingProvider`로 손 업데이트마다 `Documents/hands-<시각>-<태그>.csv` 한 행(손 앵커 방 자세 + 관절 27개 앵커 좌표·추적 여부, 119열). 서식 `SplatCore/HandJointTelemetry.swift`(테스트 6개), 결정: DESIGN.md 9절 '손 관절 기록'. 27.2 시뮬레이터: `JointName.allCases` 27개 이름·순서가 CSV 열과 일치, 손 추적 미지원이라 기록 안 함 — `docs/evidence/issue-13/`. **실제 기록은 기기에서만** → 기기 확인 순서 12번.
 - 코드 준비 끝, 기기 확인 대기: **G4**(방 메시 깊이 가림, 접촉 그림자, 손 가림). 가림·그림자 경로는 맥 하네스와 시뮬레이터에서 상자 대역으로 동작 확인.
 - 막힌 것: 없음.
 - **실행해 보지 못한 것**: 포비에이션 켬 상태의 `renderQuality`(기기 전용) / `surfaceClassification`(시뮬레이터는 평면 미지원) / 뷰 2개 layered 스테레오(맥 하네스 `--stereo`로만 확인) / 실제 ARKit 평면·방 메시·손 가림 / 90 Hz.
@@ -37,7 +38,7 @@
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 58개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
+- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 64개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
@@ -60,7 +61,7 @@
   5. 끝: `xcrun simctl shutdown 2B382FBC-8B2B-4A4D-9CA7-042F3786B869`
   - 통과 모습: 방 안 격자 바닥 위에 펭귄이 바로 서서 나를 보고 움직임. 예: `out/g2s/sim25_final.png`
   - 프레임 CSV(이슈 #4): 3번 명령 앞에 `SIMCTL_CHILD_LS4D_CSV=1 SIMCTL_CHILD_LS4D_CSV_FRAMES=300`을 붙인다 → 콘솔 `frame CSV: on, …/Documents/frames-<시각>-<n>.csv`·`frame CSV: file 1 …`. 꺼내기: `cp "$(xcrun simctl get_app_container 5D3DDA04-E68B-4950-8467-59A644F3F467 com.example.LifeSize4D data)"/Documents/frames-*.csv out/issue4/` (시뮬레이터가 켜져 있을 때). 요약: PR #19가 머지되면 `python3 tools/analyze_frames.py --nominal-ms 16.67 out/issue4/frames-*.csv`(matplotlib 필요, 결과 `out/frame-analysis/`)
-  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
+  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_HAND_LOG=1`(손 관절 기록을 바로 시작, 이슈 #13), `LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
 
 ## 측정값
 | 항목 | 값 | 조건 |
@@ -127,6 +128,12 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
    5. **복원 5회**: 'Mark floor points'로 A·B → 'Restore layout'(표시점을 지정해야 켜짐) → 청록 점 중심과 테이프 C 중심 사이를 줄자로 잰다(cm, 0.5 cm 단위). 펭귄 방향, 창의 슬라이더·'Showing:'·색감이 저장 때와 같은가. 다시 'Mark floor points' → 'Restore layout' … 모두 5번.
    6. 붙일 것: 측정 5개(cm)와 쓴 입력, `registration:`·`layout: restored …` 줄(특히 `vs saved baseline`·`window check`), CSV. 꺼내기(맥 터미널, 저장소 폴더, 기기 연결): `xcrun devicectl device copy from --device <기기 이름 또는 UDID> --domain-type appDataContainer --domain-identifier <번들 ID> --source Documents --destination out/device-issue11` → `out/device-issue11/`에 `registration.csv`·`layout.lifesize4d.json`.
    - 예측(DESIGN.md 6절 '바닥 표시점'): Pinch는 표시점당 3~4 cm(시선 1° 가정) → 펭귄이 A에서 2 m면 7~9 cm. Head ray는 표시점당 약 1 cm → 약 3 cm.
+12. **손 관절 기록(이슈 #13, 선택 — 시간이 남을 때)**: 몰입 공간이 열린 상태(펭귄이 보임)에서 창 Debug를 펼쳐 아래 'Hand joint log'.
+   1. 조건 태그를 지금 상태로 고른다: Lighting(bright = 평소 방 조명 / dim = 조명을 줄인 방), Ring(반지 낌 여부), Sleeve(bare = 손목 드러남 / sleeve = 소매가 손목을 덮음).
+   2. 'Start' → 처음이면 손 추적 권한 창에서 허용. 콘솔 `hand log: joint order matches …`·`hand log: recording hands-<시각>-<태그>.csv`. 창의 행 수가 1초마다 늘어야 한다(양손이 보이면 초당 약 180행 예상).
+   3. 1~2분 동안 손을 앞에 두고 엄지를 검지 옆면에 대고 문지르기·두드리기 같은 작은 동작을 섞는다(동작 메모를 시각과 함께 적어 두면 나중에 맞추기 쉽다). → 'Stop' → 콘솔 `hand log: stopped, N rows …`.
+   4. 조건을 바꿔 반복(가능한 만큼: bright/dim × 반지 × 소매).
+   5. 붙일 것: `hand log:` 줄 전부. 행 수가 0에서 안 늘면 `ARKitSession.run failed`나 권한 줄을 붙인다(별도 세션 가정이 틀린 경우 — DESIGN.md 9절). 꺼내기(맥 터미널, 저장소 폴더, 기기 연결): `xcrun devicectl device copy from --device <기기 이름 또는 UDID> --domain-type appDataContainer --domain-identifier <번들 ID> --source Documents --destination out/device-hands` → `out/device-hands/hands-*.csv`.
 
 ## 함정·주의
 - json 카메라 그대로 보면 오브젝트가 거꾸로다. **축은 자산마다 다르다**(DESIGN.md 7절 표): 위는 cat_rotate만 −y, 정면은 +x / −x / +z / 비스듬함. 사이드카 없이 새 자산을 쓰지 말 것.
@@ -140,12 +147,19 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 - penguin_walk는 t가 커질수록 최저점이 약 30 mm 올라간다(자산 특성, 다른 자산은 2~63 mm). 접지는 모든 t의 최저점 기준이라 t = 1 근처에서 살짝 떠 보일 수 있다.
 - `out/`·`build/`는 산출물이다(지워도 다시 만들 수 있음).
 - 시뮬레이터 카메라(머리 (0,0,0), 정면)는 약 3 m 안쪽 바닥을 못 본다 → 바닥 점·격자를 보려면 표시점·오브젝트를 3 m 넘게 둔다(이슈 #11).
+- 창의 Debug를 펼치면 창이 시뮬레이터 화면보다 길어진다(아래 'Hand joint log'의 상태 줄이 잘림, 이슈 #13). 기기에서는 창을 옮겨 본다.
 
 ## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #11 바닥 표시점 정합
 - 새 패키지 `Packages/SpaceModel/`(`FloorFrame`·`FloorPose`, `MarkCapture`, `FrameDeviation`·`RegistrationRecord`·`RegistrationCSV`, `LayoutDocument`; 테스트 27개, ScenePath에 의존), `tools/verify.sh`(SpaceModel 단계), PR 템플릿 문구
 - 새 파일: `App/LifeSize4D/FloorRegistrationModel.swift`(`FloorRegistrationLink`·`FloorRegistrationModel`, 저장·복원·CSV·시험 훅), `FloorRegistrationControls.swift`(접힌 'Floor marks'), `Renderer/Sources/SplatCore/PlacementRestore.swift` + `PlacementRestoreTests.swift`(6개)
 - 연결만: `FrameRenderer.swift`(복원 기준 자세 받기, 프레임 스냅샷·바닥 점), `ControlView.swift`(섹션 1줄), `RenderSettings.swift`(`SharedRenderState.floorRegistration`), `LifeSize4DApp.swift`(`AppModel.floorRegistration`, `onSpatialEvent`), `project.pbxproj`(SpaceModel 패키지)
 - 문서 `docs/DESIGN.md`(0·6·11·12절), `docs/HANDOFF.md`(기기 확인 11번), `CHANGELOG.md`, `docs/ai-log.md`, 증거 `docs/evidence/issue-11/`. 원본 `out/issue11/`. 시뮬레이터 기기 `LifeSize4D-AVP-floor` 생성
+
+
+## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #13 손 관절 기록
+- 새 파일: `Renderer/Sources/SplatCore/HandJointTelemetry.swift`(`HandRecordingConditions`·`HandJointSample`·`HandJointCSV`), `Renderer/Tests/SplatCoreTests/HandJointTelemetryTests.swift`(6개), `App/LifeSize4D/HandRecorder.swift`(`HandRecorder`·`HandCSVWriter`), `App/LifeSize4D/HandRecordingControls.swift`
+- 연결만: `LifeSize4DApp.swift`(`AppModel.handRecorder`), `DebugControls.swift`(섹션, `LS4D_HAND_LOG` 자동 시작)
+- 문서 `docs/DESIGN.md`(9·11·12절), `docs/HANDOFF.md`(기기 확인 12번), `CHANGELOG.md`, 증거 `docs/evidence/issue-13/`. 원본 `out/issue13/`
 
 ## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #10 추적 제한 시 배치 보류
 - 새 파일: `Renderer/Sources/SplatCore/PlacementHold.swift`(`PlacementTracking`·`PlacementHold`), `Renderer/Tests/SplatCoreTests/PlacementHoldTests.swift`(9개), `App/LifeSize4D/TrackingHold.swift`(`DeviceAnchor` → 추적 상태, `PlacementTrackingMonitor`, `TrackingTestHook`, `TrackingStatusRow`)

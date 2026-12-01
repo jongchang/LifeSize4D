@@ -51,6 +51,8 @@ final class AppModel {
     let renderState = SharedRenderState()
     /// Floor marks and the saved layout (issue #11, FloorRegistrationModel.swift).
     let floorRegistration = FloorRegistrationModel()
+    /// Hand joint log under Debug (issue #13, HandRecorder.swift).
+    let handRecorder = HandRecorder()
 
     init() {
         renderState.settings = settings
