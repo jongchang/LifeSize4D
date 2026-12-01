@@ -532,7 +532,11 @@ extension AppModel {
         }
         // "restore@5": wait 5 s after the marks before acting (to restore while LS4D_TRACKING_TEST holds a request).
         let actionParts = (environment[Self.floorMarksTestActionEnvironmentKey] ?? "").split(separator: "@")
-        if actionParts.count == 2, let delayS = Double(actionParts[1]), delayS > 0 {
+        if actionParts.count == 2 {
+            guard let delayS = Double(actionParts[1]), delayS > 0 else {
+                appLog("floor marks test: cannot read the delay in \(Self.floorMarksTestActionEnvironmentKey) (restore@<seconds>)")
+                return
+            }
             do { try await Task.sleep(for: .seconds(delayS)) } catch { return }
         }
         switch actionParts.first {
