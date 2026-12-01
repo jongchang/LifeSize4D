@@ -499,7 +499,7 @@ extension AppModel {
     /// Simulator test hook (the visionOS simulator does not take taps from the automation tools):
     /// LS4D_MARKS="x0,z0,x1,z1[;x0,z0,x1,z1…]" registers each pair of floor points (room x, z) in turn, as rays from
     /// the head through the points on the floor — the same path as a pinch. LS4D_MARKS_ACTION=save|restore then saves
-    /// or restores the layout. Runs once per launch.
+    /// or restores the layout, after <s> seconds with "restore@<s>". Runs once per launch.
     @MainActor
     func runFloorMarkTestIfRequested() async {
         let environment = ProcessInfo.processInfo.environment
@@ -530,7 +530,12 @@ extension AppModel {
             }
             do { try await Task.sleep(for: .seconds(Self.floorMarksTestGapS)) } catch { return }
         }
-        switch environment[Self.floorMarksTestActionEnvironmentKey] {
+        // "restore@5": wait 5 s after the marks before acting (to restore while LS4D_TRACKING_TEST holds a request).
+        let actionParts = (environment[Self.floorMarksTestActionEnvironmentKey] ?? "").split(separator: "@")
+        if actionParts.count == 2, let delayS = Double(actionParts[1]), delayS > 0 {
+            do { try await Task.sleep(for: .seconds(delayS)) } catch { return }
+        }
+        switch actionParts.first {
         case "save": saveLayout()
         case "restore": restoreLayout()
         default: break

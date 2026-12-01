@@ -285,6 +285,7 @@ final class FrameRenderer: @unchecked Sendable {
             placementAnchor = restored.anchor
             placement = restored.placement
             reanchored = true
+            placementTracking.acceptRestoredPlacement(state: state)   // a held "Place in front of me" is dropped (#39)
         }
         var place = Self.fallbackPlacement
         var ghostPlace: FloorPlacement?

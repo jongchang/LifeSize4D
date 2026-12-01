@@ -94,6 +94,15 @@ struct PlacementTrackingMonitor {
         }
         return Step(tracking: tracking, placeReason: step.placeReason)
     }
+
+    /// A restored layout replaced the placement this frame (issue #11): drop a held request (issue #39) with one log
+    /// line, and refresh the window status, which no longer waits.
+    mutating func acceptRestoredPlacement(state: SharedRenderState) {
+        if hold.acceptRestoredPlacement() {
+            appLog("placement: held request dropped, the restored layout stays (tracking \(hold.tracking?.rawValue ?? "unknown"))")
+        }
+        state.placementTracking = PlacementTrackingStatus(tracking: hold.tracking, isWaiting: hold.isWaiting)
+    }
 }
 
 // MARK: - Simulator test hook
