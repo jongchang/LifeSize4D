@@ -19,13 +19,18 @@
 //                         docs/INTERACTION.md 6.3), then exit without rendering
 //   --bench <frames>      time sort / encode / GPU over an animated sequence
 //   --no-depth            skip the depth pass
+//   --depth-cull          cull the depth pass analytically (issue #5): same depth, fewer fragments
 //   --solid               ignore the temporal opacity (what the app does for assets with uniform trbf)
 //   --extras              with --world: fake floor grid, contact shadow and a test box occluder (G3s/G4 paths)
 //   --exposure <x>        color adjustment: brightness multiplier (default 1)
 //   --temperature <t>     color adjustment: white balance in [-1, 1], + = warmer (default 0)
 //   --saturation <s>      color adjustment: 0 = gray, 1 = unchanged (default 1)
+//   --ghost-x <dx>        add a translucent ghost of the object (second object, same t, drawn first as a layer and
+//                         composited at --ghost-opacity, issue #9) moved by dx along world x
+//   --ghost-z <dz>        ... and dz along world z (+ = toward the viewer). Meters with --world, file units otherwise
+//   --ghost-opacity <a>   opacity of the ghost as a whole (default 0.3 = PlacementComparison.ghostOpacity; 0 hides it)
 // Outputs: <out>.png (premultiplied RGB over black; linear mode is sRGB-encoded),
-//          <out>.f32 (float32 RGBA, premultiplied, blend space), <out>_depth.png
+//          <out>.f32 (float32 RGBA, premultiplied, blend space), <out>_depth.png, <out>_depth.f32 (raw depth, float32)
 
 import CoreGraphics
 import Foundation
@@ -51,9 +56,13 @@ struct Options {
     var stride = false
     var bench = 0
     var depth = true
+    var isDepthCullEnabled = false
     var extras = false
     var solid = false
     var colorAdjustment = ColorAdjustment.neutral
+    /// World x / z offset of the ghost from the object; nil = no ghost.
+    var ghostOffset: SIMD2<Float>?
+    var ghostOpacity = PlacementComparison.ghostOpacity
     var meta: String?
     var worldDist: Float = 1.5
     var out = "out"
@@ -84,11 +93,15 @@ func parseOptions() -> Options {
         case "--stride": o.stride = true
         case "--bench": o.bench = Int(value(a))!
         case "--no-depth": o.depth = false
+        case "--depth-cull": o.isDepthCullEnabled = true
         case "--extras": o.extras = true
         case "--solid": o.solid = true
         case "--exposure": o.colorAdjustment.exposure = Float(value(a))!
         case "--temperature": o.colorAdjustment.temperature = Float(value(a))!
         case "--saturation": o.colorAdjustment.saturation = Float(value(a))!
+        case "--ghost-x": o.ghostOffset = SIMD2(Float(value(a))!, o.ghostOffset?.y ?? 0)
+        case "--ghost-z": o.ghostOffset = SIMD2(o.ghostOffset?.x ?? 0, Float(value(a))!)
+        case "--ghost-opacity": o.ghostOpacity = Float(value(a))!
         case "--meta": o.meta = value(a)
         case "--world-dist": o.worldDist = Float(value(a))!
         case "--out": o.out = value(a)
@@ -214,6 +227,7 @@ let compileStart = Date()
 let renderer = try SplatRenderer(device: device, configuration: config)
 print(String(format: "device %@, shader compile + pipelines %.0f ms", device.name, Date().timeIntervalSince(compileStart) * 1000))
 renderer.colorMode = options.color
+renderer.isDepthCullEnabled = options.isDepthCullEnabled
 
 // Scene and camera.
 let size = SIMD2<Float>(Float(options.size), Float(options.size))
@@ -243,8 +257,16 @@ if options.stereo {
     views.append(ViewUniforms(viewMatrix: centerView, projectionMatrix: projection, viewportSize: size))
 }
 
-try renderer.setObjects([SplatObject(asset: asset, model: model, time: options.t, solidOpacity: options.solid,
-                                     colorAdjustment: options.colorAdjustment)])
+var objects = [SplatObject(asset: asset, model: model, time: options.t, solidOpacity: options.solid,
+                           colorAdjustment: options.colorAdjustment)]
+if let offset = options.ghostOffset {
+    // Same asset, time and color, moved on the floor and drawn translucent (the app's ghost of the original, issue #9).
+    let ghostModel = SplatMath.translation(SIMD3(offset.x, 0, offset.y)) * model
+    objects.append(SplatObject(asset: asset, model: ghostModel, time: options.t, solidOpacity: options.solid,
+                               colorAdjustment: options.colorAdjustment, opacity: options.ghostOpacity))
+    print(String(format: "ghost: offset x %+.3f z %+.3f, opacity %.2f", offset.x, offset.y, options.ghostOpacity))
+}
+try renderer.setObjects(objects)
 if !options.colorAdjustment.isNeutral {
     let c = options.colorAdjustment
     print(String(format: "color adjustment: exposure %.3f, temperature %+.3f, saturation %.3f", c.exposure, c.temperature, c.saturation))
@@ -279,7 +301,7 @@ struct FrameTimes { var sortMs = 0.0, encodeMs = 0.0, gpuMs = 0.0, drawCount = 0
 func renderFrame(t: Float) -> FrameTimes {
     var times = FrameTimes()
     let start = DispatchTime.now().uptimeNanoseconds
-    renderer.updateObject(0, time: t)
+    for index in renderer.objects.indices { renderer.updateObject(index, time: t) }
     let commandBuffer = queue.makeCommandBuffer()!
     guard let frame = renderer.prepareFrame(commandBuffer: commandBuffer, eyeWorld: eyeWorld) else { return times }
     let pass = MTLRenderPassDescriptor()
@@ -301,13 +323,16 @@ func renderFrame(t: Float) -> FrameTimes {
     } else {
         encoder.setViewport(viewport)
     }
-    if options.extras, options.world, let g = grounding {
-        extras.encodeOccluders(occluders, encoder: encoder, frame: frame)
+    // Same order as the app (FrameRenderer): occluders -> translucent layer -> decals -> splats.
+    let hasExtras = options.extras && options.world
+    if hasExtras { extras.encodeOccluders(occluders, encoder: encoder, frame: frame) }
+    renderer.encodeTranslucentLayer(encoder: encoder, frame: frame)
+    if hasExtras, let g = grounding {
         let centroid = frame.objectCentroidsWorld.first ?? SIMD3(0, 0, -options.worldDist)
         let radius = max(g.footprintRMS * g.scale(realHeightM: realHeight) * 2.0, 0.05)
         extras.encodeDecals([.debugGrid(center: SIMD3(0, 0, -options.worldDist)),
                              .contactShadow(center: SIMD3(centroid.x, 0, centroid.z), radius: radius)],
-                            encoder: encoder, frame: frame)
+                            encoder: encoder, frame: frame, shouldDrawUnderExistingColor: frame.translucentLayerOpacity != nil)
     }
     renderer.encodeDraw(encoder: encoder, frame: frame, writeDepth: options.depth)
     encoder.endEncoding()
@@ -358,6 +383,8 @@ func save(slice: Int, suffix: String) {
     writePNG(rgba8: bytes, width: options.size, height: options.size, path: base + ".png")
 
     let depth = readDepth(slice: slice)
+    // Raw values for exact comparisons (the PNG below is normalized by its own min / max).
+    depth.withUnsafeBytes { try! Data($0).write(to: URL(fileURLWithPath: base + "_depth.f32")) }
     let covered = depth.filter { $0 > 0 }
     if let dmax = covered.max(), let dmin = covered.min() {
         var d8 = [UInt8](repeating: 255, count: depth.count * 4)
@@ -387,8 +414,8 @@ if options.bench > 0 {
         worst.gpuMs = max(worst.gpuMs, times.gpuMs)
     }
     let n = Double(options.bench)
-    print(String(format: "bench %d frames, %d splats, %dx%d x %d view(s), depth pass %@", options.bench, asset.count,
-                 options.size, options.size, viewCount, options.depth ? "on" : "off"))
+    print(String(format: "bench %d frames, %d splats, %dx%d x %d view(s), depth pass %@", options.bench, renderer.totalSplatCount,
+                 options.size, options.size, viewCount, options.depth ? (options.isDepthCullEnabled ? "on, culled" : "on") : "off"))
     print(String(format: "  cpu sort   avg %.3f ms  max %.3f ms", sum.sortMs / n, worst.sortMs))
     print(String(format: "  cpu encode avg %.3f ms  max %.3f ms", sum.encodeMs / n, worst.encodeMs))
     print(String(format: "  gpu        avg %.3f ms  max %.3f ms", sum.gpuMs / n, worst.gpuMs))

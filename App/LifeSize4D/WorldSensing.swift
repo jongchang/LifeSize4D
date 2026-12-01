@@ -13,9 +13,12 @@ final class WorldSensing: @unchecked Sendable {
         var planeDetection = false
         var sceneReconstruction = false
         var handTracking = false
+        /// EnvironmentLightEstimationProvider (room light, issue #15).
+        var lightEstimation = false
 
         var description: String {
-            "world=\(worldTracking) plane=\(planeDetection) mesh=\(sceneReconstruction) hand=\(handTracking)"
+            "world=\(worldTracking) plane=\(planeDetection) mesh=\(sceneReconstruction) hand=\(handTracking) "
+                + "light=\(lightEstimation)"
         }
     }
 
@@ -26,7 +29,12 @@ final class WorldSensing: @unchecked Sendable {
     private let worldTracking: WorldTrackingProvider?
     private let planeDetection: PlaneDetectionProvider?
     private let sceneReconstruction: SceneReconstructionProvider?
+    private let lightEstimation: EnvironmentLightEstimationProvider?
     private let device: MTLDevice
+    private var _onEnvironmentProbe: (@Sendable (EnvironmentProbeAnchor) -> Void)?
+
+    /// Whether this device can estimate the room light (for the window; the same check as `support.lightEstimation`).
+    static var isLightEstimationSupported: Bool { EnvironmentLightEstimationProvider.isSupported }
 
     private let lock = NSLock()
     private var floorPlanes: [UUID: (y: Float, area: Float)] = [:]
@@ -40,15 +48,24 @@ final class WorldSensing: @unchecked Sendable {
         let support = Support(worldTracking: WorldTrackingProvider.isSupported,
                               planeDetection: PlaneDetectionProvider.isSupported,
                               sceneReconstruction: SceneReconstructionProvider.isSupported,
-                              handTracking: HandTrackingProvider.isSupported)
+                              handTracking: HandTrackingProvider.isSupported,
+                              lightEstimation: EnvironmentLightEstimationProvider.isSupported)
         self.support = support
         worldTracking = support.worldTracking ? WorldTrackingProvider() : nil
         planeDetection = support.planeDetection ? PlaneDetectionProvider(alignments: [.horizontal]) : nil
         sceneReconstruction = support.sceneReconstruction ? SceneReconstructionProvider() : nil
+        lightEstimation = support.lightEstimation ? EnvironmentLightEstimationProvider() : nil
         // TODO(opus): HandTrackingProvider for placing objects and drawing floor paths (G5/G6).
     }
 
     var runError: String? { lock.withLock { _runError } }
+
+    /// Called on an ARKit task with every added or updated environment probe (room light, issue #15). Set it before
+    /// `start()`.
+    var onEnvironmentProbe: (@Sendable (EnvironmentProbeAnchor) -> Void)? {
+        get { lock.withLock { _onEnvironmentProbe } }
+        set { lock.withLock { _onEnvironmentProbe = newValue } }
+    }
 
     /// Requests authorization and starts the providers. If world sensing is denied, falls back to
     /// world tracking only (fake floor, no occlusion).
@@ -58,6 +75,17 @@ final class WorldSensing: @unchecked Sendable {
         var sensing: [any DataProvider] = []
         if let planeDetection { sensing.append(planeDetection) }
         if let sceneReconstruction { sensing.append(sceneReconstruction) }
+        // Light estimation needs the same world-sensing permission (checked here rather than assumed).
+        if let lightEstimation {
+            let needed = EnvironmentLightEstimationProvider.requiredAuthorizations
+            if needed.isEmpty {
+                providers.append(lightEstimation)
+            } else if needed.allSatisfy({ $0 == .worldSensing }) {
+                sensing.append(lightEstimation)
+            } else {
+                lock.withLock { _runError = "light estimation needs \(needed); not started" }
+            }
+        }
 
         if !sensing.isEmpty {
             let result = await session.requestAuthorization(for: [.worldSensing])
@@ -83,6 +111,9 @@ final class WorldSensing: @unchecked Sendable {
         }
         if !sensing.isEmpty, let sceneReconstruction {
             Task { await self.consumeMeshes(sceneReconstruction) }
+        }
+        if let lightEstimation, providers.contains(where: { $0 === lightEstimation }) {
+            Task { await self.consumeEnvironmentProbes(lightEstimation) }
         }
     }
 
@@ -131,6 +162,14 @@ final class WorldSensing: @unchecked Sendable {
             let y: Float = head.y > 0.3 ? 0 : head.y - 1.6
             fakeFloorY = y
             return (y, y == 0 ? .fakeOrigin : .fakeBelowHead)
+        }
+    }
+
+    // MARK: Room light (device only)
+
+    private func consumeEnvironmentProbes(_ provider: EnvironmentLightEstimationProvider) async {
+        for await update in provider.anchorUpdates where update.event != .removed {
+            onEnvironmentProbe?(update.anchor)
         }
     }
 

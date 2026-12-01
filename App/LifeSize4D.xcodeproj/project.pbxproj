@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		4D0000000000000000000020 /* SplatCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4D0000000000000000000021 /* SplatCore */; };
+		4D0000000000000000000023 /* SpaceModel in Frameworks */ = {isa = PBXBuildFile; productRef = 4D0000000000000000000024 /* SpaceModel */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -41,6 +42,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4D0000000000000000000020 /* SplatCore in Frameworks */,
+				4D0000000000000000000023 /* SpaceModel in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -84,6 +86,7 @@
 			name = LifeSize4D;
 			packageProductDependencies = (
 				4D0000000000000000000021 /* SplatCore */,
+				4D0000000000000000000024 /* SpaceModel */,
 			);
 			productName = LifeSize4D;
 			productReference = 4D0000000000000000000007 /* LifeSize4D.app */;
@@ -114,6 +117,7 @@
 			mainGroup = 4D0000000000000000000009;
 			packageReferences = (
 				4D0000000000000000000022 /* XCLocalSwiftPackageReference "../Renderer" */,
+				4D0000000000000000000025 /* XCLocalSwiftPackageReference "../Packages/SpaceModel" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 4D000000000000000000000A /* Products */;
@@ -264,12 +268,20 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Renderer;
 		};
+		4D0000000000000000000025 /* XCLocalSwiftPackageReference "../Packages/SpaceModel" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Packages/SpaceModel;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		4D0000000000000000000021 /* SplatCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SplatCore;
+		};
+		4D0000000000000000000024 /* SpaceModel */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SpaceModel;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
