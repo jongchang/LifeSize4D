@@ -53,6 +53,10 @@ final class FrameRenderer: @unchecked Sendable {
     private var placementTracking = PlacementTrackingMonitor()
     /// Used until the first head pose arrives: 1.5 m ahead of the world origin, facing it.
     private static let fallbackPlacement = FloorPlacement(x: 0, z: -PlacementPose.defaultDistanceM, yaw: 0)
+    /// Renderer objects: the placed object (the window values) and the translucent ghost of the saved original
+    /// (issue #9). The ghost always exists and has opacity 0 while it is off, so the switch never reallocates.
+    private static let placedObjectIndex = 0
+    private static let ghostObjectIndex = 1
     /// A placement change is logged once the values have stayed the same for this many frames (end of a slider
     /// drag); a switch between original and revision is logged on the frame it is shown.
     private static let placementLogSettleFrames = 30
@@ -110,7 +114,7 @@ final class FrameRenderer: @unchecked Sendable {
                                           solidOpacity: asset.hasUniformTrbf && state.settings.solidTemporalOpacity)
         realHeightM = Float(meta?.realHeightM ?? 1.0)   // TODO: 1.0 m placeholder when the sidecar has no value
         playback = Playback(meta: meta)
-        try splatRenderer.setObjects([SplatObject(asset: asset)])
+        try splatRenderer.setObjects([SplatObject(asset: asset), SplatObject(asset: asset, opacity: 0)])
 
         let s = grounding.scale(realHeightM: realHeightM)
         appLog("asset \(asset.name): \(asset.count) splats (file has \(asset.sourceCount)), uniform trbf \(asset.hasUniformTrbf)")
@@ -278,19 +282,22 @@ final class FrameRenderer: @unchecked Sendable {
             reanchored = true
         }
         var place = Self.fallbackPlacement
+        var ghostPlace: FloorPlacement?
         if let anchor = placementAnchor {
             place = placement.pose.resolved(in: anchor)
+            ghostPlace = placement.ghostPose?.resolved(in: anchor)
             // Box in its own frame: x 0.05-0.6 m (the viewer's right), 0.25-0.45 m toward the viewer, 0.45 m tall:
             // it hides the lower right half of an object standing at the box's placement (simulator capture
             // docs/evidence/issue-2/sim27_original_crop.png).
             if let testBoxPlacement { testBox?.transform = testBoxPlacement.transform(floorY: floor.y) }
             if shouldLogPlacement(placement, reanchored: reanchored) {
                 loggedPlacement = placement
-                appLog(String(format: "placement: variant %@ | object (%.2f, %.2f, %.2f) yaw %.1f° | %@ | head (%.2f, %.2f, %.2f) "
-                              + "| floor y %.3f (%@) | deviceAnchor %@ | frame %d t %.3f paused %@%@",
+                let ghostText = ghostPlace.map { String(format: "(%.2f, %.2f) yaw %.1f°", $0.x, $0.z, $0.yawDegreesWrapped) }
+                appLog(String(format: "placement: variant %@ | object (%.2f, %.2f, %.2f) yaw %.1f° | %@ | ghost %@ "
+                              + "| head (%.2f, %.2f, %.2f) | floor y %.3f (%@) | deviceAnchor %@ | frame %d t %.3f paused %@%@",
                               placement.variantName, place.x, floor.y, place.z, place.yawDegreesWrapped,
-                              placement.pose.logDescription, head.x, head.y, head.z, floor.y, floor.source.rawValue,
-                              deviceAnchor.map { "tracked=\($0.isTracked)" } ?? "nil", frameCount, t,
+                              placement.pose.logDescription, ghostText ?? "off", head.x, head.y, head.z, floor.y,
+                              floor.source.rawValue, deviceAnchor.map { "tracked=\($0.isTracked)" } ?? "nil", frameCount, t,
                               playback.isPaused ? "true" : "false", Self.placeLogSuffix(tracking.placeReason)))
             }
         }
@@ -298,10 +305,15 @@ final class FrameRenderer: @unchecked Sendable {
             .init(headTransform: deviceAnchor?.originFromAnchorTransform, isTracked: tracking.tracking.canAnchorPlacement,
                   floorY: floor.y, floorSource: floor.source.rawValue, anchor: placementAnchor, placement: place, t: t,
                   assetName: asset.name, realHeightM: realHeightM))
-        let model = place.transform(floorY: floor.y) * grounding.groundedTransform(realHeightM: realHeightM)
-        splatRenderer.updateObject(0, model: model, time: t,
-                                   solidOpacity: asset.hasUniformTrbf && settings.solidTemporalOpacity,
-                                   colorAdjustment: settings.colorAdjustment)
+        let grounded = grounding.groundedTransform(realHeightM: realHeightM)
+        let solidOpacity = asset.hasUniformTrbf && settings.solidTemporalOpacity
+        splatRenderer.updateObject(Self.placedObjectIndex, model: place.transform(floorY: floor.y) * grounded, time: t,
+                                   solidOpacity: solidOpacity, colorAdjustment: settings.colorAdjustment)
+        // Same asset, t and color at the original placement, composited at PlacementComparison.ghostOpacity under
+        // everything else (encodeTranslucentLayer below); opacity 0 = off (not evaluated, sorted or drawn).
+        splatRenderer.updateObject(Self.ghostObjectIndex, model: ghostPlace.map { $0.transform(floorY: floor.y) * grounded },
+                                   time: t, solidOpacity: solidOpacity, colorAdjustment: settings.colorAdjustment,
+                                   opacity: ghostPlace != nil ? PlacementComparison.ghostOpacity : 0)
         splatRenderer.lowPassPx2 = settings.lowPassPx2
         splatRenderer.depthAlphaThreshold = settings.depthAlphaThreshold
         extras.showOccluderWireframe = settings.showRoomMeshWireframe
@@ -376,8 +388,11 @@ final class FrameRenderer: @unchecked Sendable {
                     encoder.setVertexAmplificationCount(viewIndices.count, viewMappings: &mappings)
                 }
 
-                // DESIGN.md section 5: occluders -> decals -> splat color -> splat depth.
+                // DESIGN.md section 5: occluders -> translucent layer (ghost, issue #9) -> wireframe -> decals ->
+                // splat color -> splat depth. The layer must come before anything else writes color.
                 extras.encodeOccluders(occluders, encoder: encoder, frame: splatFrame)
+                splatRenderer.encodeTranslucentLayer(encoder: encoder, frame: splatFrame)
+                extras.encodeOccluderWireframe(occluders, encoder: encoder, frame: splatFrame)
                 var decals: [FloorDecal] = []
                 let showGrid = settings.showFloorGrid || floor.source != .planeDetection
                 if showGrid {
@@ -388,7 +403,8 @@ final class FrameRenderer: @unchecked Sendable {
                     decals.append(.contactShadow(center: SIMD3(centroid.x, floor.y, centroid.z), radius: radius))
                 }
                 decals.append(contentsOf: floorMarkDecals)
-                extras.encodeDecals(decals, encoder: encoder, frame: splatFrame)
+                extras.encodeDecals(decals, encoder: encoder, frame: splatFrame,
+                                    shouldDrawUnderExistingColor: splatFrame.translucentLayerOpacity != nil)
                 splatRenderer.encodeDraw(encoder: encoder, frame: splatFrame, writeDepth: settings.splatDepthPass)
                 encoder.endEncoding()
 
@@ -433,10 +449,12 @@ final class FrameRenderer: @unchecked Sendable {
                 defer { statGpuMs = 0; statGpuFrames = 0 }
                 return statGpuFrames > 0 ? statGpuMs / Double(statGpuFrames) : 0
             }
+            // Drawn / splats of the objects on screen (the placed object, plus the ghost while it is shown).
+            let shownSplatCount = splatRenderer.objects.reduce(0) { $0 + ($1.isDrawn ? $1.asset.count : 0) }
             let line = String(format: "frame %d | interval avg %.2f ms max %.2f ms | cpu sort %.2f ms encode %.2f ms | gpu %.2f ms | "
                               + "splats %d/%d | t %.2f | floor %.3f (%@) planes %d meshes %d | head (%.2f, %.2f, %.2f) %@ | depthPass %@",
                               frameCount, statIntervals.meanMs, statIntervals.maxMs, statSortMs / n, statEncodeMs / n, gpu,
-                              lastDrawCount, asset.count, t, floor.y, floor.source.rawValue, world.floorPlaneCount,
+                              lastDrawCount, shownSplatCount, t, floor.y, floor.source.rawValue, world.floorPlaneCount,
                               world.meshAnchorCount, head.x, head.y, head.z,
                               deviceAnchor.map { $0.isTracked ? "tracked" : "untracked" } ?? "no-anchor",
                               settings.splatDepthPass ? "on" : "off")

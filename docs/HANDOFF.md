@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-01 (이슈 #13 머지(PR #40) 뒤, 이슈 #11 바닥 표시점 정합 — 브랜치 `feat/floor-registration`, PR #36)
+- 마지막 갱신: 2026-12-01 (이슈 #4·#10·#11·#13·#22 머지 뒤, 이슈 #9 원안 잔상 — 브랜치 `feat/original-ghost`, PR #33)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -33,17 +33,19 @@
 - **손 관절 기록(2026-12-01, 이슈 #13 선택, PR #40)**: 창 Debug 안 **Hand joint log** — 조명·반지·소매 태그, Start/Stop, 행 수. Start하면 기록하는 동안만 쓰는 `ARKitSession` + `HandTrackingProvider`로 손 업데이트마다 `Documents/hands-<시각>-<태그>.csv` 한 행(손 앵커 방 자세 + 관절 27개 앵커 좌표·추적 여부, 119열). 서식 `SplatCore/HandJointTelemetry.swift`(테스트 6개), 결정: DESIGN.md 9절 '손 관절 기록'. 27.2 시뮬레이터: `JointName.allCases` 27개 이름·순서가 CSV 열과 일치, 손 추적 미지원이라 기록 안 함 — `docs/evidence/issue-13/`. **실제 기록은 기기에서만** → 기기 확인 순서 12번.
 - 코드 준비 끝, 기기 확인 대기: **G4**(방 메시 깊이 가림, 접촉 그림자, 손 가림). 가림·그림자 경로는 맥 하네스와 시뮬레이터에서 상자 대역으로 동작 확인.
 - 막힌 것: 없음.
+- **원안 위치 반투명 잔상(2026-12-01, 이슈 #9, PR #33)**: 창의 배치 영역에 **Ghost at original** 토글(원안을 저장해야 켜짐). 켜면 저장한 원안 자리에 같은 자산을 같은 t·색감으로 **30% 레이어**로 그린다(원안을 보는 중이면 숨김). 처음 계획한 'splat 알파 ×0.3'은 잔상이 거의 불투명(쌓인 알파 중앙값 0.996)이라, 사람이 정한 대로 '잔상 splat을 먼저 그리고 화면 전체 ×0.3'으로 바꿨다 → 중앙값 0.300. 정렬은 한 번만 하고 CPU에서 [보통 | 레이어]로 나눈다(셰이더 분기는 잔상이 없을 때도 영상을 바이트 단위로 바꿔서 쓰지 않음). 잔상은 깊이를 쓰지 않고, 바닥 데칼은 잔상 아래에 깔린다. 끄면 바꾸기 전과 바이트 동일(하네스 5조건). 한계: 잔상은 늘 수정안 뒤에 깔린다(수정안이 더 뒤에 있으면 앞뒤가 틀림). 켜면 GPU +2.0 ms(맥 1920² × 2뷰). 결정: DESIGN.md 6절 '원안 잔상', 증거 `docs/evidence/issue-9/`. 27.2 시뮬레이터(`LS4D_TEST_BOX=1 LS4D_OFFSET_X=0.6 LS4D_COMPARE_TEST=4 LS4D_GHOST=1`)에서 4초마다 전환 6회: 수정안이면 `placement: … | ghost (0.00, -1.50)`·그린 splat 120,182개이고, 원안이면 `ghost off`·60,091개. 캡처에서 잔상 너머로 소파·바닥이 비친다(`docs/evidence/issue-9/sim27_ghost_crop.png`·`sim27_console.log`). 시뮬레이터 정렬 0.33 → 0.9~1.5 ms. **토글을 손으로 누르는 확인과 기기 사진은 아직** → 기기 확인 순서 13.
 - **실행해 보지 못한 것**: 포비에이션 켬 상태의 `renderQuality`(기기 전용) / `surfaceClassification`(시뮬레이터는 평면 미지원) / 뷰 2개 layered 스테레오(맥 하네스 `--stereo`로만 확인) / 실제 ARKit 평면·방 메시·손 가림 / 90 Hz.
 
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 64개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
+- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 71개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
   - 접지 숫자: `--ground`, 스테레오: `--stereo`, 성능: `--bench 300 --stereo --size 1920 --world --color linear --focal 1700`
   - 색감 조절: `--exposure 0.5 --temperature 0.5 --saturation 0.5`(배수 · −1~1 · 배수, 기본 1 · 0 · 1)
+  - 원안 잔상(이슈 #9): `--ghost-x 0.35 --ghost-z -0.3`(잔상을 world x·z로 옮김, m) `--ghost-opacity 0.3`(기본 0.3, 0이면 숨김)
 - 앱 빌드(27.0 대상, 서명 없음): `cd App && xcodebuild -project LifeSize4D.xcodeproj -scheme LifeSize4D -configuration Debug -destination 'generic/platform=visionOS Simulator' -derivedDataPath ../build/DerivedData CODE_SIGNING_ALLOWED=NO build`
 - **27.2 시뮬레이터 실행**(기본): 시뮬레이터 기기 `Apple Vision Pro`(27.2, `5D3DDA04-E68B-4950-8467-59A644F3F467`).
   1. 빌드: 위 앱 빌드 명령에서 `-destination 'platform=visionOS Simulator,id=5D3DDA04-E68B-4950-8467-59A644F3F467'`
@@ -52,6 +54,7 @@
   4. 캡처 `xcrun simctl io 5D3DDA04-E68B-4950-8467-59A644F3F467 screenshot out/g2s27/shot.png`, 끝 `xcrun simctl shutdown 5D3DDA04-E68B-4950-8467-59A644F3F467`
   - 원안 ↔ 수정안 확인(이슈 #2): 3번 명령 앞에 `SIMCTL_CHILD_LS4D_TEST_BOX=1 SIMCTL_CHILD_LS4D_OFFSET_X=0.6 SIMCTL_CHILD_LS4D_COMPARE_TEST=4`를 붙인다 → 콘솔에 `compare: switch to …`와 `placement: variant original|revision … t … paused …`가 4초마다. 원안은 펭귄 아래 오른쪽 절반이 상자에 가려진다(오브젝트가 창 뒤라 발 근처만 보임). 상자를 완전히 벗어나게 하려면 `LS4D_OFFSET_X=1.0`(계산, 미실행).
   - 바닥 표시점 저장·복원(이슈 #11): 3번 명령 앞에 `SIMCTL_CHILD_LS4D_OFFSET_X=0.6 SIMCTL_CHILD_LS4D_YAW=30 SIMCTL_CHILD_LS4D_MARKS='0,-1,1.5,-1;0.01,-1.005,1.49,-1.01' SIMCTL_CHILD_LS4D_MARKS_ACTION=save`(표시점 x0,z0,x1,z1 — 쌍마다 지정 1회) → 콘솔 `registration:` 2줄(둘째에 `vs previous`)·`layout: saved`. 그다음 같은 명령을 `SIMCTL_CHILD_LS4D_MARKS='-0.034333,-0.947811,1.354702,-1.458700' SIMCTL_CHILD_LS4D_MARKS_ACTION=restore`로(표시점을 20° 회전 + x 0.3 m) → `layout: restored … window check 0.0 mm`. 바닥 점은 시뮬레이터 카메라가 약 3 m 안쪽 바닥을 못 보므로 `LS4D_MARKS='0.9,-4.6,2.4,-4.6'`처럼 멀리 둬야 보인다. 다른 세션과 시뮬레이터가 겹치지 않게 이번엔 전용 기기 `LifeSize4D-AVP-floor`(27.2, `6E15A538-55EF-4DBB-989B-5E6D2006A5E9`)를 썼다(지울 때 `xcrun simctl delete 6E15A538-55EF-4DBB-989B-5E6D2006A5E9`).
+  - 원안 잔상 확인(이슈 #9): 위 원안 ↔ 수정안 명령에 `SIMCTL_CHILD_LS4D_GHOST=1`을 더 붙인다 → 수정안일 때 원안 자리에 반투명 펭귄, `placement:` 줄에 `ghost (x, z) yaw …`, 원안일 때 `ghost off`. 펭귄이 화면 아래에 있어 머리 쪽만 보인다(가짜 바닥 −1.6 m).
   - 앱이 `immersive space opened` 직후 조용히 끝나면: `xcrun simctl spawn <id> log show --last 3m --style compact --predicate 'process == "LifeSize4D"' | grep -i "not supported\|error"`로 Compositor 오류를 찾는다(이번 -18이 이렇게 나왔다).
 - **2.5 시험 실행**(구 런타임, 26 미만 분기 확인용): 위 빌드 명령에서 `-derivedDataPath ../build/DerivedData-sim25`로 바꾸고 끝에 `XROS_DEPLOYMENT_TARGET=2.5`를 붙여 빌드한 뒤:
   1. `xcrun simctl boot 2B382FBC-8B2B-4A4D-9CA7-042F3786B869` (시뮬레이터 기기 `LifeSize4D-AVP-2.5`, 이 세션에서 만듦. 지금은 꺼 둠). 화면을 보려면 `open -a Simulator`
@@ -61,7 +64,7 @@
   5. 끝: `xcrun simctl shutdown 2B382FBC-8B2B-4A4D-9CA7-042F3786B869`
   - 통과 모습: 방 안 격자 바닥 위에 펭귄이 바로 서서 나를 보고 움직임. 예: `out/g2s/sim25_final.png`
   - 프레임 CSV(이슈 #4): 3번 명령 앞에 `SIMCTL_CHILD_LS4D_CSV=1 SIMCTL_CHILD_LS4D_CSV_FRAMES=300`을 붙인다 → 콘솔 `frame CSV: on, …/Documents/frames-<시각>-<n>.csv`·`frame CSV: file 1 …`. 꺼내기: `cp "$(xcrun simctl get_app_container 5D3DDA04-E68B-4950-8467-59A644F3F467 com.example.LifeSize4D data)"/Documents/frames-*.csv out/issue4/` (시뮬레이터가 켜져 있을 때). 요약: PR #19가 머지되면 `python3 tools/analyze_frames.py --nominal-ms 16.67 out/issue4/frames-*.csv`(matplotlib 필요, 결과 `out/frame-analysis/`)
-  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_HAND_LOG=1`(손 관절 기록을 바로 시작, 이슈 #13), `LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
+  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_HAND_LOG=1`(손 관절 기록을 바로 시작, 이슈 #13), `LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_GHOST=1`('Ghost at original'을 켠 채로 시작, 원안 잔상), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
 
 ## 측정값
 | 항목 | 값 | 조건 |
@@ -80,6 +83,7 @@
 | 색감 조절 | 기본값: 바꾸기 전과 PSNR inf(바이트 동일, t 0/0.25, gamma·linear·world). 조절값(0.5/+0.5/0.5): 알파·깊이 바이트 동일, 합성 결과 vs 선형 예측 87 dB. GPU 4.59 → 4.44 ms(기본) / 4.44 ms(조절) | 맥 하네스, 800² / 1920² × 2뷰 300프레임 |
 | 시뮬레이터(27.2) 프레임 CSV | 300프레임: 간격 p50 / p95 16.67 / 16.67 ms, 1.5배(25 ms) 넘는 간격 2개(시작 직후 33.3 ms), GPU p50 / p95 0.15 / 0.27 ms(의미 없음), 정렬 0.3~0.7 ms. 로그 평균 vs CSV 평균: 첫 구간 17.04 = 17.04 ms, 둘째 구간 16.667 ms(예전 식이면 16.854) | `LS4D_CSV=1 LS4D_CSV_FRAMES=300`, Debug, 깊이 단계 끔, `docs/evidence/issue-4/` |
 | 바닥 표시점 복원(시뮬레이터 27.2) | 저장 뒤 재실행, 표시점 20° 회전 + x 0.3 m: 현재·원안·수정안 자리 차 0.38 / 0.10 / 0.38 mm(로그 반올림 한계), yaw 차 0.00°, `window check 0.0 mm`. 1 cm 어긋난 재지정: 원점 1.1 cm·방향점 1.4 cm·축 0.19°·오브젝트 0.8 cm | 시험 훅 `LS4D_MARKS`, `docs/evidence/issue-11/` |
+| 원안 잔상(이슈 #9) | 끔: 바꾸기 전과 바이트 동일(5조건). 잔상 알파 중앙값: splat ×0.3 = 0.996, 레이어 ×0.3 = 0.300. GPU 4.68~4.75 ms(끔) → 6.65~6.70 ms(켬), 정렬 0.29~0.31 → 0.79~1.32 ms | 맥 하네스, 1920² × 2뷰 300프레임, 번갈아 3회 |
 | 기기(M2) | 미측정 | — |
 
 ## 다음에 할 일 (순서대로)
@@ -134,6 +138,7 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
    3. 1~2분 동안 손을 앞에 두고 엄지를 검지 옆면에 대고 문지르기·두드리기 같은 작은 동작을 섞는다(동작 메모를 시각과 함께 적어 두면 나중에 맞추기 쉽다). → 'Stop' → 콘솔 `hand log: stopped, N rows …`.
    4. 조건을 바꿔 반복(가능한 만큼: bright/dim × 반지 × 소매).
    5. 붙일 것: `hand log:` 줄 전부. 행 수가 0에서 안 늘면 `ARKitSession.run failed`나 권한 줄을 붙인다(별도 세션 가정이 틀린 경우 — DESIGN.md 9절). 꺼내기(맥 터미널, 저장소 폴더, 기기 연결): `xcrun devicectl device copy from --device <기기 이름 또는 UDID> --domain-type appDataContainer --domain-identifier <번들 ID> --source Documents --destination out/device-hands` → `out/device-hands/hands-*.csv`.
+13. **원안 잔상(이슈 #9)**: 가구 뒤처럼 가려지는 자리에 놓고 'Save original' → X·Z로 옮겨 'Save revision' → **Ghost at original** 켜기. 볼 것: 원안 자리에 반투명 펭귄이 같은 동작(t)으로 보이는가, 가구 뒤면 잔상도 가구에 가려지는가, 'Original ↔ Revision'으로 원안을 보면 잔상이 사라지고 수정안으로 돌아오면 다시 나타나는가, 잔상 너머로 방이 비쳐 보이는가(30%가 사진에서 너무 옅거나 진하지 않은가), Debug에서 깊이 단계를 켜고 머리를 좌우로 움직일 때 잔상만 흔들리지 않는가(잔상은 깊이를 쓰지 않음). 붙일 것: `placement: … | ghost (x, z) yaw …` 줄, 켰을 때와 껐을 때의 `frame …` 줄(`cpu sort`·`gpu`). 찍을 것: 같은 자리에서 '수정안 + 잔상' 사진 1장(포트폴리오 핵심 컷).
 
 ## 함정·주의
 - json 카메라 그대로 보면 오브젝트가 거꾸로다. **축은 자산마다 다르다**(DESIGN.md 7절 표): 위는 cat_rotate만 −y, 정면은 +x / −x / +z / 비스듬함. 사이드카 없이 새 자산을 쓰지 말 것.
@@ -161,6 +166,11 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 - 연결만: `LifeSize4DApp.swift`(`AppModel.handRecorder`), `DebugControls.swift`(섹션, `LS4D_HAND_LOG` 자동 시작)
 - 문서 `docs/DESIGN.md`(9·11·12절), `docs/HANDOFF.md`(기기 확인 12번), `CHANGELOG.md`, 증거 `docs/evidence/issue-13/`. 원본 `out/issue13/`
 
+## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #9 원안 잔상
+- `Renderer/Sources/SplatCore/SplatRenderer.swift`(`SplatObject.opacity`, 숨김 생략, 정렬 결과 분할 `partition`, `encodeTranslucentLayer`·풀스크린 곱하기 파이프라인, `encodeDraw`는 레이어 제외), `Shaders/SplatShaders.metal`(풀스크린 삼각형·곱하기 프래그먼트만 추가, splat 셰이더는 그대로), `SceneExtras.swift`(와이어프레임 분리 `encodeOccluderWireframe`, 데칼 `shouldDrawUnderExistingColor`), `Placement.swift`(`ghostPose(current:)`, `ghostOpacity`)
+- `Renderer/Sources/SplatHarness/main.swift`(`--ghost-x/--ghost-z/--ghost-opacity`, 그리기 순서를 앱과 같게), 테스트 7개(`SplatCoreTests` 4 · `PlacementTests` 3)
+- `App/LifeSize4D/FrameRenderer.swift`(오브젝트 2개, 잔상 갱신, 그리기 순서, placement 로그 `ghost`), `PlacementModel.swift`(`PlacementState.ghostPose`, `LS4D_GHOST`), `LifeSize4DApp.swift`(`isOriginalGhostEnabled`), `PlacementControls.swift`(토글)
+- 문서 `docs/DESIGN.md`(5절 순서, 6절 '원안 잔상', 11절 가정 10, 12절), `docs/HANDOFF.md`, `CHANGELOG.md`, `docs/ai-log.md`, 증거 `docs/evidence/issue-9/`
 ## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #10 추적 제한 시 배치 보류
 - 새 파일: `Renderer/Sources/SplatCore/PlacementHold.swift`(`PlacementTracking`·`PlacementHold`), `Renderer/Tests/SplatCoreTests/PlacementHoldTests.swift`(9개), `App/LifeSize4D/TrackingHold.swift`(`DeviceAnchor` → 추적 상태, `PlacementTrackingMonitor`, `TrackingTestHook`, `TrackingStatusRow`)
 - 연결만: `FrameRenderer.swift`(배치 블록 — 판단기 호출, 바닥에는 추적된 머리만, `(re-placed …)` 꼬리표), `RenderSettings.swift`(`SharedRenderState.placementTracking`), `PlacementControls.swift`(`TrackingStatusRow()` 한 줄)

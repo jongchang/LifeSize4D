@@ -3,12 +3,16 @@ import SplatCore
 
 // MARK: - State handed to the render thread
 
-/// Placement read by the render thread each frame: the window values and which saved placement they are.
-/// Published as one value so a switch never shows the new pose under the old variant name (or the reverse).
+/// Placement read by the render thread each frame: the window values, which saved placement they are and where the
+/// ghost of the original goes. Published as one value so a switch never shows the new pose under the old variant name
+/// or with the old ghost (or the reverse).
 struct PlacementState: Equatable, Sendable {
     var pose: PlacementPose
     /// nil = unsaved edit (or nothing saved yet).
     var variant: PlacementVariant?
+    /// Where to draw the translucent ghost of the saved original (issue #9); nil = no ghost (switch off, no original
+    /// saved, or the original itself is shown).
+    var ghostPose: PlacementPose? = nil
 
     /// Name used in logs and the window.
     var variantName: String { variant?.rawValue ?? "edit" }
@@ -44,6 +48,13 @@ extension PlacementPose {
 extension AppModel {
     /// Environment variable of the simulator test hook (see `runCompareTestIfRequested`).
     static let compareTestEnvironmentKey = "LS4D_COMPARE_TEST"
+    /// LS4D_GHOST=1 starts with "Ghost at original" on (testing without the UI, e.g. with LS4D_COMPARE_TEST).
+    static let originalGhostEnvironmentKey = "LS4D_GHOST"
+
+    /// Starting value of `isOriginalGhostEnabled`.
+    static func isOriginalGhostEnabledFromEnvironment() -> Bool {
+        ProcessInfo.processInfo.environment[originalGhostEnvironmentKey] == "1"
+    }
 
     /// Saves the current window values as `variant` ("Save original" / "Save revision").
     func savePlacement(as variant: PlacementVariant) {
@@ -87,8 +98,9 @@ extension AppModel {
         }
     }
 
-    /// Hands the current values to the render thread.
+    /// Hands the current values, and the ghost of the original when the switch is on, to the render thread.
     func publishPlacement() {
-        renderState.placement = PlacementState(pose: placementPose, variant: comparison.shown)
+        let ghostPose = isOriginalGhostEnabled ? comparison.ghostPose(current: placementPose) : nil
+        renderState.placement = PlacementState(pose: placementPose, variant: comparison.shown, ghostPose: ghostPose)
     }
 }

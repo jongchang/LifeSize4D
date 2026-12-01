@@ -2,7 +2,8 @@ import SplatCore
 import SwiftUI
 
 // Placement editing in the control window (issue #2): distance, X/Z offsets and yaw relative to where the
-// object was placed, and an original / revision pair to compare before and after from the same viewpoint.
+// object was placed, and an original / revision pair to compare before and after from the same viewpoint, with an
+// optional translucent ghost at the original (issue #9).
 // TODO(opus): move and rotate with hands instead of sliders (G5, Packages/ScenePath FloorDrag / TwoHandTransform).
 
 // MARK: - Section
@@ -39,6 +40,9 @@ struct PlacementControlsView: View {
             Button("Place in front of me") { appModel.renderState.requestPlacement() }
             TrackingStatusRow()
             PlacementCompareButtonsRow()
+            // Translucent copy at the saved original while the revision or an edit is shown (issue #9).
+            Toggle("Ghost at original", isOn: $model.isOriginalGhostEnabled)
+                .disabled(model.comparison.original == nil && !model.isOriginalGhostEnabled)   // can always turn it off
             Text("Showing: \(appModel.comparison.shown?.rawValue ?? "edit (not saved)")")
                 .font(.caption)
         }

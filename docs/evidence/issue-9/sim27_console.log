@@ -1,0 +1,22 @@
+[LifeSize4D] compare test: toggling every 4 s (LS4D_COMPARE_TEST)
+[LifeSize4D] compare: saved original = distance 1.50 m, offset x +0.00 z +0.00 m, yaw +0°
+[LifeSize4D] compare: saved revision = distance 1.50 m, offset x +0.60 z +0.00 m, yaw +0°
+[LifeSize4D] immersive space opened
+[LifeSize4D] layer: layout cp_layer_renderer_layout(rawValue: 2) views 1 color 115 depth 252 foveation false
+[LifeSize4D] placement: variant revision | object (0.60, -1.60, -1.50) yaw 0.0° | distance 1.50 m, offset x +0.60 z +0.00 m, yaw +0° | ghost (0.00, -1.50) yaw 0.0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 0 t 0.000 paused false
+[LifeSize4D] compare: switch to original = distance 1.50 m, offset x +0.00 z +0.00 m, yaw +0°
+[LifeSize4D] placement: variant original | object (0.00, -1.60, -1.50) yaw 0.0° | distance 1.50 m, offset x +0.00 z +0.00 m, yaw +0° | ghost off | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 66 t 0.372 paused false
+[LifeSize4D] frame 90 | interval avg 16.85 ms max 33.33 ms | cpu sort 0.78 ms encode 0.37 ms | gpu 0.64 ms | splats 60091/60091 | t 0.50 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] frame 180 | interval avg 16.85 ms max 16.67 ms | cpu sort 0.33 ms encode 0.07 ms | gpu 0.16 ms | splats 60091/60091 | t 1.00 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] frame 270 | interval avg 16.85 ms max 16.67 ms | cpu sort 0.33 ms encode 0.06 ms | gpu 0.14 ms | splats 60091/60091 | t 0.50 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] compare: switch to revision = distance 1.50 m, offset x +0.60 z +0.00 m, yaw +0°
+[LifeSize4D] placement: variant revision | object (0.60, -1.60, -1.50) yaw 0.0° | distance 1.50 m, offset x +0.60 z +0.00 m, yaw +0° | ghost (0.00, -1.50) yaw 0.0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 319 t 0.222 paused false
+[LifeSize4D] frame 360 | interval avg 16.85 ms max 16.67 ms | cpu sort 1.33 ms encode 0.14 ms | gpu 0.18 ms | splats 120182/60091 | t 0.00 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] frame 450 | interval avg 16.85 ms max 16.67 ms | cpu sort 1.02 ms encode 0.13 ms | gpu 0.19 ms | splats 120182/60091 | t 0.50 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] frame 540 | interval avg 16.85 ms max 16.67 ms | cpu sort 0.94 ms encode 0.14 ms | gpu 0.15 ms | splats 120182/60091 | t 1.00 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] compare: switch to original = distance 1.50 m, offset x +0.00 z +0.00 m, yaw +0°
+[LifeSize4D] placement: variant original | object (0.00, -1.60, -1.50) yaw 0.0° | distance 1.50 m, offset x +0.00 z +0.00 m, yaw +0° | ghost off | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 567 t 0.844 paused false
+[LifeSize4D] frame 630 | interval avg 16.85 ms max 16.67 ms | cpu sort 0.89 ms encode 0.20 ms | gpu 0.19 ms | splats 60091/60091 | t 0.50 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] frame 720 | interval avg 16.85 ms max 16.67 ms | cpu sort 0.60 ms encode 0.09 ms | gpu 0.21 ms | splats 60091/60091 | t 0.00 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] frame 810 | interval avg 16.85 ms max 16.67 ms | cpu sort 0.58 ms encode 0.12 ms | gpu 0.19 ms | splats 60091/60091 | t 0.50 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] compare: switch to revision = distance 1.50 m, offset x +0.60 z +0.00 m, yaw +0°
