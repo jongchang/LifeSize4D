@@ -176,4 +176,16 @@ public struct PlacementComparison: Equatable, Sendable {
     public mutating func noteEdited(_ pose: PlacementPose) {
         if let variant = shown, self.pose(for: variant) != pose { shown = nil }
     }
+
+    // MARK: - Ghost of the original (issue #9)
+
+    /// Opacity of the ghost drawn at the original placement (SplatObject.opacity: the ghost as a whole, not each splat).
+    public static let ghostOpacity: Float = 0.3
+
+    /// Returns where to draw the translucent ghost of the original while `current` is on screen: the saved original,
+    /// or nil when there is none or `current` is the original itself (the ghost would sit inside the object).
+    public func ghostPose(current: PlacementPose) -> PlacementPose? {
+        guard let original, original != current else { return nil }
+        return original
+    }
 }

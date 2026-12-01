@@ -1,0 +1,75 @@
+{
+  "anchor" : {
+    "x" : -0.01339519,
+    "yaw" : 3.138214,
+    "z" : 1.0049605
+  },
+  "asset" : {
+    "id" : "penguin_walk",
+    "realHeightM" : 1
+  },
+  "color" : {
+    "exposureEV" : 0,
+    "saturation" : 1,
+    "temperature" : 0
+  },
+  "marks" : {
+    "baselineM" : 1.4800085,
+    "directionPoint" : [
+      1.49,
+      -1.6,
+      -1.01
+    ],
+    "floorSource" : "fakeBelowHead",
+    "origin" : [
+      0.01,
+      -1.6,
+      -1.005
+    ]
+  },
+  "placements" : {
+    "current" : {
+      "x" : 0.59673643,
+      "yaw" : 0.52022034,
+      "z" : -1.9929954
+    },
+    "original" : {
+      "x" : -0.003260123,
+      "yaw" : -0.0033783624,
+      "z" : -1.9950223
+    },
+    "revision" : {
+      "x" : 0.59673643,
+      "yaw" : 0.52022034,
+      "z" : -1.9929954
+    }
+  },
+  "playback" : {
+    "paused" : false,
+    "t" : 0.35555467
+  },
+  "savedAt" : "2026-12-01T00:34:08Z",
+  "type" : "lifesize4d_layout",
+  "version" : 1,
+  "window" : {
+    "current" : {
+      "distanceM" : 3,
+      "offsetXM" : 0.6,
+      "offsetZM" : 0,
+      "yawDegrees" : 30
+    },
+    "original" : {
+      "distanceM" : 3,
+      "offsetXM" : 0,
+      "offsetZM" : 0,
+      "yawDegrees" : 0
+    },
+    "revision" : {
+      "distanceM" : 3,
+      "offsetXM" : 0.6,
+      "offsetZM" : 0,
+      "yawDegrees" : 30
+    },
+    "shown" : "revision"
+  }
+}
