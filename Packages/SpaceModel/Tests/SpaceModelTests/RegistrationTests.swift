@@ -70,7 +70,7 @@ final class RegistrationTests: XCTestCase {
     func testLogLine() throws {
         let line = try record().logDescription
         XCTAssertTrue(line.hasPrefix("registration: attempt 2 (test) | origin (0.000, -1.600, -1.000) direction (1.500, -1.000)"))
-        XCTAssertTrue(line.contains("baseline 1.500 m"))
+        XCTAssertTrue(line.contains("baseline 1.500 m yaw 0.0°"), "no negative zero for an axis along +x")
         XCTAssertFalse(line.contains("vs previous"))
         let short = RegistrationRecord(time: "", session: "", attempt: 1, input: "pinch",
                                        frame: try frame(.zero, SIMD3(0.5, 0, 0)), floorSource: "planeDetection")

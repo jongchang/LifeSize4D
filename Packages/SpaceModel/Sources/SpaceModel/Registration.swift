@@ -81,8 +81,8 @@ public struct RegistrationRecord: Equatable, Sendable {
         self.rayOriginToHeadCM = rayOriginToHeadCM
     }
 
-    /// Frame yaw in degrees.
-    public var frameYawDegrees: Float { frame.yaw * 180 / .pi }
+    /// Frame yaw in degrees. `+ 0` turns the −0 of atan2(−0, x) into +0 so the log and CSV never read "-0.0".
+    public var frameYawDegrees: Float { frame.yaw * 180 / .pi + 0 }
 
     /// One log line (without the app's prefix).
     public var logDescription: String {
