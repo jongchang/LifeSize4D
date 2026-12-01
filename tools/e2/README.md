@@ -1,6 +1,6 @@
 # E-2 움직이는 천 조형물
 
-Blender 장면의 시간별·시점별 이미지를 팀 4DGS 학습기에 넣고, 학습 결과를 팀 변환기로 `.splatv`로 내보낸다. 아래 실제 자산 단계는 12월 1일 사용자가 진행을 결정한 뒤 실행한다.
+Blender 장면의 시간별·시점별 이미지를 팀 4DGS 학습기에 넣고, 학습 결과를 팀 변환기로 `.splatv`로 내보낸다. 실제 자산은 사용자가 진행을 결정한 뒤 처리한다.
 
 ## 1. Windows PowerShell · Blender 다시점 렌더
 
@@ -18,18 +18,118 @@ $blender = (Get-Command blender.exe -ErrorAction Stop).Source
 
 ## 2. WSL2 Ubuntu · 팀 4DGS 학습 및 변환
 
-아래는 팀 저장소의 학습 환경과 두 CUDA 확장이 설치되어 있는 경우의 명령이다. RTX 5080은 `sm_120`을 지원하는 PyTorch와 CUDA 확장 빌드가 필요하다. 팀 환경에서 아래 사전 확인을 먼저 한다. [NVIDIA GPU 사양](https://developer.nvidia.com/cuda/gpus) · [PyTorch Blackwell 지원](https://pytorch.org/blog/pytorch-2-7/)
+### 2.1 RTX 5080용 드라이버·CUDA·PyTorch
+
+RTX 5080은 Blackwell, compute capability 12.0(`sm_120`)이다. 환경은 WSL2 Ubuntu 22.04 x86_64, Python 3.10, PyTorch 2.7.1 `cu128`와 CUDA Toolkit 12.8로 시작한다. Torch 2.7은 공식 Blackwell 지원을 도입했다. 아래 명령은 학습기가 고정한 Torch 1.13.1 계열 세 줄을 빼고 같은 `cu128` 빌드의 Torch 세 패키지를 설치한다. [NVIDIA GPU 사양](https://developer.nvidia.com/cuda/gpus) · [PyTorch 2.7 릴리스](https://pytorch.org/blog/pytorch-2-7/) · [PyTorch 버전별 휠](https://pytorch.org/get-started/previous-versions/#v271)
+
+**확인 안 됨.** RTX 5080 집 PC에서 팀 소스의 CUDA 확장 컴파일·커널 실행·학습·변환은 직접 확인하지 않았다. 위 조합은 공개 지원 범위를 기준으로 정한 시작점이다.
+
+Windows에 RTX 5080을 지원하는 NVIDIA Windows 드라이버를 설치한다. PowerShell에서 `wsl --update`를 실행하고 `wsl -l -v`에서 대상 Ubuntu의 VERSION이 2인지 확인한다. WSL은 Windows 드라이버를 사용하므로 Ubuntu에는 컴파일러가 포함된 `cuda-toolkit-12-8`만 설치한다. NVIDIA의 `cuda`, `cuda-12-8`, `cuda-drivers` 메타 패키지는 Linux 드라이버를 끌어올 수 있다. [NVIDIA CUDA on WSL](https://docs.nvidia.com/cuda/archive/12.8.1/wsl-user-guide/index.html) · [CUDA 12.8 Linux 지원 표](https://docs.nvidia.com/cuda/archive/12.8.2/cuda-installation-guide-linux/index.html#system-requirements)
+
+```bash
+nvidia-smi
+setup="$HOME/e2-setup"
+mkdir -p "$setup"
+sudo apt-get update
+sudo apt-get install -y curl git build-essential python3-dev python3-venv libgl1 libglib2.0-0
+curl -fL -o "$setup/cuda-keyring.deb" \
+    https://developer.download.nvidia.com/compute/cuda/repos/wsl-ubuntu/x86_64/cuda-keyring_1.1-1_all.deb
+sudo dpkg -i "$setup/cuda-keyring.deb"
+sudo apt-get update
+sudo apt-get install -y cuda-toolkit-12-8
+export CUDA_HOME=/usr/local/cuda-12.8
+export PATH="$CUDA_HOME/bin:$PATH"
+nvcc --version
+
+python3 -m venv "$setup/venv"
+source "$setup/venv/bin/activate"
+python -m pip install --upgrade pip setuptools wheel ninja
+python -m pip install torch==2.7.1 torchvision==0.22.1 torchaudio==2.7.1 \
+    --index-url https://download.pytorch.org/whl/cu128
+python - <<'PY'
+import torch
+
+assert torch.version.cuda == "12.8", torch.version.cuda
+assert torch.cuda.is_available()
+assert torch.cuda.get_device_capability() == (12, 0), torch.cuda.get_device_capability()
+assert "sm_120" in torch.cuda.get_arch_list(), torch.cuda.get_arch_list()
+print(torch.__version__, torch.cuda.get_device_name(), torch.ones(1, device="cuda"))
+PY
+```
+
+`nvidia-smi`의 CUDA Version은 드라이버 지원 범위를 표시한다. 실제 빌드 도구는 `nvcc --version`, 휠은 `torch.version.cuda`로 각각 확인한다. `nvidia-smi` 명령만 PATH에 없다면 `/usr/lib/wsl/lib/nvidia-smi`로 확인한다. [NVIDIA WSL 문제 해결](https://docs.nvidia.com/cuda/archive/12.8.1/wsl-user-guide/index.html#troubleshooting)
+
+### 2.2 팀 소스 복사·CUDA 확장 빌드
+
+`team`을 WSL에 옮겨 둔 팀 저장소 경로에 맞춘다. 팀 `external/4dgs`에 커밋되지 않은 학습기 변경이 있어 현재 커밋과 추적 파일의 차이를 함께 `$HOME/e2-setup/4dgs`에 옮긴다. 아래는 그 작업 폴더를 처음 만드는 명령이다. 두 CUDA 서브모듈을 원본이 지정한 커밋에서 재귀적으로 초기화하면 rasterizer에 딸린 GLM도 받는다. [4DGaussians 기준 소스](https://github.com/hustvl/4DGaussians/tree/843d5ac636c37e4b611242287754f3d4ed150144) · [Rasterizer의 GLM 서브모듈](https://github.com/ingra14m/depth-diff-gaussian-rasterization/blob/e49506654e8e11ed8a62d22bcb693e943fdecacf/.gitmodules)
+
+```bash
+team="$HOME/pro-cv-finalproject-cv-09"
+team_trainer="$team/external/4dgs"
+trainer="$setup/4dgs"
+git clone --no-hardlinks --no-checkout "$team_trainer" "$trainer"
+git -C "$trainer" switch --detach "$(git -C "$team_trainer" rev-parse HEAD)"
+git -C "$team_trainer" diff --binary --no-ext-diff --ignore-submodules=all HEAD > "$setup/team.patch"
+if [ -s "$setup/team.patch" ]; then
+    git -C "$trainer" apply "$setup/team.patch"
+fi
+git -C "$trainer" submodule update --init --recursive -- \
+    submodules/simple-knn submodules/depth-diff-gaussian-rasterization
+git -C "$trainer" submodule status --recursive
+
+sed -E '/^(torch|torchvision|torchaudio|argparse)([=<>!~[:space:]]|$)/d' \
+    "$trainer/requirements.txt" > "$setup/requirements-blackwell.txt"
+python -m pip install -r "$setup/requirements-blackwell.txt" numpy==1.26.4 mmengine scipy scikit-learn
+
+export TORCH_CUDA_ARCH_LIST="12.0"
+export MAX_JOBS=2
+(
+    set -o pipefail
+    python -m pip install --no-build-isolation --no-cache-dir -v \
+        "$trainer/submodules/simple-knn" "$trainer/submodules/depth-diff-gaussian-rasterization" \
+        2>&1 | tee "$setup/extensions-build.log"
+)
+python -m pip check
+python - <<'PY'
+import torch
+from diff_gaussian_rasterization import _C as rasterizer
+from mmcv import Config
+from mmengine.config import Config as EngineConfig
+from simple_knn._C import distCUDA2
+
+assert hasattr(rasterizer, "rasterize_gaussians")
+points = torch.rand(32, 3, device="cuda", dtype=torch.float32)
+distances = distCUDA2(points)
+torch.cuda.synchronize()
+assert distances.shape == (32,) and torch.isfinite(distances).all().item()
+print("simple-knn kernel OK; rasterizer and config imports OK")
+PY
+```
+
+팀 학습기는 `mmcv.Config`, 변환기는 `mmengine.config.Config`를 사용한다. 마지막 확인은 simple-knn 커널을 실행하고 rasterizer의 로딩을 검사한다. 깊이 rasterizer의 실제 forward·backward는 첫 소형 학습에서 확인한다. 새 터미널에서는 `source "$HOME/e2-setup/venv/bin/activate"`를 다시 실행한다.
+
+| 증상 | 확인과 조치 |
+| --- | --- |
+| `setup.py` 또는 `glm/glm.hpp` 누락 | `git submodule status --recursive`에서 초기화되지 않은 `-` 표시를 확인하고, 위 두 경로를 `--init --recursive`로 다시 받는다. 원격이 응답하지 않으면 로그에 나온 주소와 고정 커밋을 확인한다. 학습기가 깊이 출력을 쓰므로 다른 rasterizer로 바꾸면 반환 형식이 달라질 수 있다. |
+| `No module named 'torch'` (빌드 중) | `which python`과 `python -m pip show torch`로 venv를 확인한다. 빌드 스크립트가 Torch를 가져오므로 그 venv에서 `--no-build-isolation`으로 다시 빌드한다. |
+| `CUDA_HOME` 누락, CUDA 버전 불일치, `Unsupported gpu architecture 'compute_120'` | `command -v nvcc`, `nvcc --version`, `torch.version.cuda`를 확인한다. `CUDA_HOME`과 PATH가 12.8 Toolkit을, Torch가 `cu128` 휠을 가리키게 한다. verbose 로그에서 `compute_120`과 `sm_120` 컴파일 인수를 확인한다. |
+| `simple_knn.cu`에서 `FLT_MAX is undefined` | 다른 `sm_120`·CUDA 12.8 빌드에서 보고된 오류다. 같은 첫 오류가 나오면 작업 복제본의 해당 `.cu` 파일에 `#include <cfloat>`를 추가하고 다시 빌드한다. 팀의 고정 커밋에서 이 오류가 나는지는 **확인 안 됨**. [빌드 로그와 수정 보고](https://github.com/graphdeco-inria/gaussian-splatting/issues/1296) |
+| `no kernel image` 또는 import 중 `undefined symbol` | 다른 GPU용 또는 다른 Torch에서 빌드한 확장이 섞였는지 확인한다. 위 venv와 현재 CUDA 환경에서 두 확장을 함께 다시 컴파일한다. 오래된 빌드 산출물이 남았다면 새 작업 복제본에서 빌드한다. |
+| `unsupported GNU version` 또는 컴파일러가 `Killed` | `gcc --version`과 로그의 호스트 컴파일러를 확인한다. CUDA 12.8 지원 범위의 컴파일러(예시 환경에서는 Ubuntu 22.04 기본 GCC)를 쓰고, 메모리 부족이면 `MAX_JOBS=1`로 재시도한다. `ninja: build stopped` 위에 있는 첫 컴파일 오류를 확인한다. |
+
+[PyTorch CUDA 확장 빌드 문서](https://docs.pytorch.org/docs/2.7/cpp_extension.html) · [고정 rasterizer 빌드 정의](https://github.com/ingra14m/depth-diff-gaussian-rasterization/blob/e49506654e8e11ed8a62d22bcb693e943fdecacf/setup.py)
+
+### 2.3 학습과 변환
 
 ```bash
 life="$(wslpath "$(cmd.exe /c 'echo %USERPROFILE%' | tr -d '\r')")/Documents/LifeSize4D"
 team="$HOME/pro-cv-finalproject-cv-09"
-trainer="$team/external/4dgs"
+trainer="$HOME/e2-setup/4dgs"
 dataset="/mnt/c/e2/dnerf"
 run_dir="$(realpath -m "$HOME/e2-runs/cloth")"
 config="$life/tools/e2/configs/cloth.py"
 
-nvidia-smi
-PYTHONPATH="$trainer" python -c 'import torch, diff_gaussian_rasterization, simple_knn._C; from mmcv import Config; from mmengine.config import Config as EngineConfig; print(torch.version.cuda, torch.cuda.get_device_name(), torch.cuda.get_arch_list()); print(torch.ones(1, device="cuda"))'
+source "$HOME/e2-setup/venv/bin/activate"
 mkdir -p "$run_dir"
 cd "$run_dir"
 python "$trainer/train.py" -s "$dataset" -m "$run_dir/model" \
