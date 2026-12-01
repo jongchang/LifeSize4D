@@ -248,7 +248,8 @@ final class FrameRenderer: @unchecked Sendable {
         let headTransform = deviceAnchor?.originFromAnchorTransform ?? matrix_identity_float4x4
         let head = SIMD3(headTransform.columns.3.x, headTransform.columns.3.y, headTransform.columns.3.z)
         let csvSegment = recorder?.beginFrame(FrameRunConditions(isDepthPassEnabled: settings.splatDepthPass,
-                                                                 renderQuality: appliedRenderQuality))
+                                                                 renderQuality: appliedRenderQuality,
+                                                                 isDepthCullEnabled: settings.isDepthCullEnabled))
 
         // Time: based on the presentation time, not the wall clock (DESIGN.md section 8).
         playback.isPaused = state.isPaused
@@ -316,6 +317,7 @@ final class FrameRenderer: @unchecked Sendable {
                                    opacity: ghostPlace != nil ? PlacementComparison.ghostOpacity : 0)
         splatRenderer.lowPassPx2 = settings.lowPassPx2
         splatRenderer.depthAlphaThreshold = settings.depthAlphaThreshold
+        splatRenderer.isDepthCullEnabled = settings.isDepthCullEnabled
         extras.showOccluderWireframe = settings.showRoomMeshWireframe
 
         var occluders = settings.roomMeshOcclusion ? world.occluderMeshes() : []
@@ -457,7 +459,7 @@ final class FrameRenderer: @unchecked Sendable {
                               lastDrawCount, shownSplatCount, t, floor.y, floor.source.rawValue, world.floorPlaneCount,
                               world.meshAnchorCount, head.x, head.y, head.z,
                               deviceAnchor.map { $0.isTracked ? "tracked" : "untracked" } ?? "no-anchor",
-                              settings.splatDepthPass ? "on" : "off")
+                              settings.splatDepthPass ? (settings.isDepthCullEnabled ? "on, culled" : "on") : "off")
             appLog(line)
             state.status = line
             statFrames = 0; statSortMs = 0; statEncodeMs = 0; statIntervals.reset()

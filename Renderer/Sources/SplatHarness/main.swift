@@ -19,6 +19,7 @@
 //                         docs/INTERACTION.md 6.3), then exit without rendering
 //   --bench <frames>      time sort / encode / GPU over an animated sequence
 //   --no-depth            skip the depth pass
+//   --depth-cull          cull the depth pass analytically (issue #5): same depth, fewer fragments
 //   --solid               ignore the temporal opacity (what the app does for assets with uniform trbf)
 //   --extras              with --world: fake floor grid, contact shadow and a test box occluder (G3s/G4 paths)
 //   --exposure <x>        color adjustment: brightness multiplier (default 1)
@@ -29,7 +30,7 @@
 //   --ghost-z <dz>        ... and dz along world z (+ = toward the viewer). Meters with --world, file units otherwise
 //   --ghost-opacity <a>   opacity of the ghost as a whole (default 0.3 = PlacementComparison.ghostOpacity; 0 hides it)
 // Outputs: <out>.png (premultiplied RGB over black; linear mode is sRGB-encoded),
-//          <out>.f32 (float32 RGBA, premultiplied, blend space), <out>_depth.png
+//          <out>.f32 (float32 RGBA, premultiplied, blend space), <out>_depth.png, <out>_depth.f32 (raw depth, float32)
 
 import CoreGraphics
 import Foundation
@@ -55,6 +56,7 @@ struct Options {
     var stride = false
     var bench = 0
     var depth = true
+    var isDepthCullEnabled = false
     var extras = false
     var solid = false
     var colorAdjustment = ColorAdjustment.neutral
@@ -91,6 +93,7 @@ func parseOptions() -> Options {
         case "--stride": o.stride = true
         case "--bench": o.bench = Int(value(a))!
         case "--no-depth": o.depth = false
+        case "--depth-cull": o.isDepthCullEnabled = true
         case "--extras": o.extras = true
         case "--solid": o.solid = true
         case "--exposure": o.colorAdjustment.exposure = Float(value(a))!
@@ -224,6 +227,7 @@ let compileStart = Date()
 let renderer = try SplatRenderer(device: device, configuration: config)
 print(String(format: "device %@, shader compile + pipelines %.0f ms", device.name, Date().timeIntervalSince(compileStart) * 1000))
 renderer.colorMode = options.color
+renderer.isDepthCullEnabled = options.isDepthCullEnabled
 
 // Scene and camera.
 let size = SIMD2<Float>(Float(options.size), Float(options.size))
@@ -379,6 +383,8 @@ func save(slice: Int, suffix: String) {
     writePNG(rgba8: bytes, width: options.size, height: options.size, path: base + ".png")
 
     let depth = readDepth(slice: slice)
+    // Raw values for exact comparisons (the PNG below is normalized by its own min / max).
+    depth.withUnsafeBytes { try! Data($0).write(to: URL(fileURLWithPath: base + "_depth.f32")) }
     let covered = depth.filter { $0 > 0 }
     if let dmax = covered.max(), let dmin = covered.min() {
         var d8 = [UInt8](repeating: 255, count: depth.count * 4)
@@ -409,7 +415,7 @@ if options.bench > 0 {
     }
     let n = Double(options.bench)
     print(String(format: "bench %d frames, %d splats, %dx%d x %d view(s), depth pass %@", options.bench, renderer.totalSplatCount,
-                 options.size, options.size, viewCount, options.depth ? "on" : "off"))
+                 options.size, options.size, viewCount, options.depth ? (options.isDepthCullEnabled ? "on, culled" : "on") : "off"))
     print(String(format: "  cpu sort   avg %.3f ms  max %.3f ms", sum.sortMs / n, worst.sortMs))
     print(String(format: "  cpu encode avg %.3f ms  max %.3f ms", sum.encodeMs / n, worst.encodeMs))
     print(String(format: "  gpu        avg %.3f ms  max %.3f ms", sum.gpuMs / n, worst.gpuMs))

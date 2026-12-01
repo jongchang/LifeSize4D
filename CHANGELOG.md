@@ -20,6 +20,9 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - 배치 거리를 `RenderSettings.placementDistance`에서 `PlacementPose.distanceM`으로 옮김(`LS4D_DISTANCE`는 그대로)
 - 테스트 상자(`LS4D_TEST_BOX=1`)가 오브젝트를 따라가지 않고 배치할 때의 기준 자리에 고정됨
 
+### Performance
+- 깊이 단계 해석적 컬링(이슈 #5): 깊이 단계에서 α < τ인 splat을 버리고 남는 쿼드를 `r ≤ √ln(α/τ)` 원판 + 여유로 줄인다. 색은 그대로, 깊이는 같다(반올림으로 0.02~0.24% 픽셀만 다름). 맥 1920² × 2뷰에서 GPU 4.70 → 3.30 ms(깊이 단계 2.04 → 0.64 ms). Debug 'Depth pass culling'·`LS4D_DEPTH_CULL=1`·하네스 `--depth-cull`, 기본 꺼짐. 프레임 CSV 헤더 끝에 `depthCull`, 하네스 원시 깊이 출력 `<out>_depth.f32`
+
 ### Fixed
 - 추적이 제한될 때(이슈 #10) 배치가 엉뚱한 자리로 잡히고 그때 누른 'Place in front of me'가 사라지던 문제: 머리 위치·방향이 모두 추적될 때만 배치하고, 제한 중 요청은 보류했다가 회복되면 처리. 창에 추적 상태 줄, 로그에 보류·회복. 시뮬레이터 시험 경로 `LS4D_TRACKING_TEST=<초>`
 - 배치 X/Z 편집으로 오브젝트가 발밑이나 뒤에 놓이던 문제(이슈 #22): 최종 앞 거리(Distance − Z)를 0.5 m 이상으로 묶고(전에는 Distance만 0.1 m), 묶이면 창에 'Too close'

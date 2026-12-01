@@ -124,6 +124,16 @@ struct SplatVertexOut {
     float4 color;               // rgb (not premultiplied), a
 };
 
+// Depth pass culling (issue #5), fixed per pipeline (SplatRenderer.depthCullConstantIndex): true only for the
+// depth pipeline used with SplatRenderer.isDepthCullEnabled. The color pipeline and the plain depth pipeline are
+// built with false, so their code is the same as without this block.
+constant bool kIsDepthCullEnabled [[function_constant(0)]];
+// Extra quad radius, in the quad coordinate (r) units, kept around the analytic disc so that rounding never drops a
+// fragment the plain depth pass would keep. Set from SplatRenderer.depthCullMargin, so there is one value.
+constant float kDepthCullMargin [[function_constant(1)]];
+// Half-size of the splat quad in quad coordinates (the corners below), SplatRenderer.plainQuadRadius.
+constant float kQuadRadius = 2.0;
+
 static inline float3 srgbToLinear(float3 c) {
     float3 lo = c / 12.92;
     float3 hi = pow((c + 0.055) / 1.055, float3(2.4));
@@ -166,6 +176,8 @@ vertex SplatVertexOut splatVertex(uint vertexID [[vertex_id]],
     if (splatSlot >= frame.drawCount) { return out; }
     EvalSplat e = evalSplats[sortedIndices[splatSlot]];
     if (e.alpha <= 0.0) { return out; }
+    // The depth pass keeps B = exp(-r^2) a >= tau: nothing at all when a < tau.
+    if (kIsDepthCullEnabled && e.alpha < frame.depthAlphaThreshold) { return out; }
 
     ViewUniforms view = frame.views[min(uint(ampID), 1u)];
     ObjectUniforms obj = objects[e.objectIndex];
@@ -208,6 +220,12 @@ vertex SplatVertexOut splatVertex(uint vertexID [[vertex_id]],
 
     const float2 corners[4] = { float2(-2.0, -2.0), float2(2.0, -2.0), float2(-2.0, 2.0), float2(2.0, 2.0) };
     float2 corner = corners[vertexID & 3u];
+    if (kIsDepthCullEnabled) {
+        // Kept fragments lie in r^2 <= ln(a / tau) (r <= 1.03 at tau = 0.35): shrink the quad from r = 2 to that disc
+        // plus a margin. The corner coordinate scales with the quad, so r and B of each pixel stay the same.
+        float radius = min(kQuadRadius, sqrt(log(e.alpha / frame.depthAlphaThreshold)) + kDepthCullMargin);
+        corner *= radius / kQuadRadius;
+    }
 
     float3 rgb = float3(float(e.rgb & 0xffu), float((e.rgb >> 8) & 0xffu), float((e.rgb >> 16) & 0xffu)) / 255.0;
     if (frame.colorMode == 1u) { rgb = srgbToLinear(rgb); }
