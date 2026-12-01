@@ -27,7 +27,7 @@ final class HandRecorder {
     @ObservationIgnored private var writer: HandCSVWriter?
     @ObservationIgnored private var hasCheckedAutoStart = false
     /// Rows of the last file when it was stopped, so the window keeps showing it.
-    @ObservationIgnored private var stoppedRowCount = 0
+    private var stoppedRowCount = 0
 
     /// Rows written so far in the current (or last) file, read by the window once a second.
     var rowCount: Int { writer?.rowCount ?? stoppedRowCount }
@@ -81,12 +81,15 @@ final class HandRecorder {
         isRecording = true
         status = "Recording \(writer.fileName)"
         appLog("hand log: recording \(writer.fileName) | \(conditions.tag)")
-        updatesTask = Task.detached(priority: .utility) {
+        updatesTask = Task.detached(priority: .utility) { [weak self] in
             for await update in provider.anchorUpdates {
                 guard !Task.isCancelled else { return }
                 guard update.event != .removed else { continue }
                 writer.append(HandJointCSV.row(Self.sample(update)))
             }
+            // The updates ended without "Stop" (session stopped by the system, permission revoked).
+            guard !Task.isCancelled else { return }
+            await self?.updatesEnded()
         }
     }
 
@@ -103,7 +106,19 @@ final class HandRecorder {
         stoppedRowCount = writer.rowCount
         self.writer = nil
         status = "Stopped: \(writer.fileName)"
-        writer.close { rows in appLog("hand log: stopped, \(rows) rows in \(writer.fileName)") }
+        writer.close { [weak self] rows in
+            appLog("hand log: stopped, \(rows) rows in \(writer.fileName)")
+            // The count read above can miss rows still queued; show the final one.
+            Task { @MainActor in self?.stoppedRowCount = rows }
+        }
+    }
+
+    @MainActor
+    private func updatesEnded() {
+        guard isRecording else { return }
+        appLog("hand log: hand updates ended without Stop (session stopped or permission revoked)")
+        stop()
+        status = "Hand tracking stopped. " + status
     }
 
     /// Simulator / hands-free hook: LS4D_HAND_LOG=1 starts once per launch.
@@ -155,7 +170,8 @@ final class HandCSVWriter: @unchecked Sendable {
         }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        // Milliseconds: Stop and Start in the same second must not reuse (and overwrite) the file name.
+        formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
         let name = HandJointCSV.fileName(stamp: formatter.string(from: Date()), conditions: conditions)
         let url = documents.appendingPathComponent(name)
         let header = HandJointCSV.header(conditions: conditions, startedAt: FrameRecorder.isoTimestamp(Date()),

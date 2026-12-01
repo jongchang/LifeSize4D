@@ -64,7 +64,8 @@ struct HandRecordingButtonRow: View {
                 Button("Start") { Task { await recorder.start() } }
                     .disabled(recorder.isStarting)
             }
-            Text("\(rowCount) rows")
+            // While recording: polled once a second. Stopped: the final count (observed).
+            Text("\(recorder.isRecording ? rowCount : recorder.rowCount) rows")
                 .font(.body.monospacedDigit())
         }
         .task(id: recorder.isRecording) {
