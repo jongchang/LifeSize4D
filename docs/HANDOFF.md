@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-01 (이슈 #9 원안 잔상 · #5 깊이 단계 컬링 · #15 방 조명 자동 색 머지 — PR #33 · #37 · #38. 다음: 아래 '기기 확인 순서' 13~15를 main에서)
+- 마지막 갱신: 2026-12-01 (이슈 #39 앞 건 — 복원하면 보류된 배치 요청을 버림, 브랜치 `fix/restore-drops-held-placement`)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -30,6 +30,7 @@
 - **추적이 제한될 때 배치 보류(2026-12-01, 이슈 #10, PR #34)**: 머리 추적을 `tracked / limited / noAnchor / notSupported`로 나눠, 배치(첫 배치·'Place in front of me')는 `tracked`(위치·방향 모두 추적)와 `notSupported`(world tracking 없음, 예전 동작)에서만 확정한다. 제한 중 요청은 보류하고 마지막 유효 배치를 유지, 회복되면 처리(로그 `placement: request held …` → `tracking: tracked` → `placement: tracking recovered …` → `placement: … (re-placed after tracking recovered)`). 가짜 바닥 높이도 추적된 머리 위치로만 정한다. 창의 'Place in front of me' 아래에 `Tracking: …` 줄. 판단은 `SplatCore/PlacementHold.swift`(테스트 9개), 앱 쪽은 `TrackingHold.swift`. 27.2 시뮬레이터에서 시험 경로 `LS4D_TRACKING_TEST=4`로 보류 → 회복 3주기(8·16·24초 = frame 481·960·1440에 다시 배치), 창 캡처 — `docs/evidence/issue-10/`. 결정: DESIGN.md 6절 '추적이 제한될 때'. **기기에서 카메라를 가려 재현하는 확인은 아직** → 기기 확인 순서 8번.
 - **배치 최소 앞 거리(2026-12-01, 이슈 #22, PR #35)**: 전에는 Distance만 ≥ 0.1 m로 보정한 뒤 Z를 빼서, 창에서 고를 수 있는 값만으로 오브젝트가 발밑(Distance 1.5 · Z +1.5)이나 1 m 뒤(0.5 · +1.5)에 놓였다. **사용자 결정(2026-12-01): 앞에만 두고 최종 앞 거리(Distance − Z)를 0.5 m(Distance 슬라이더 최솟값) 이상으로 묶는다.** X·Yaw는 묶지 않는다. 묶이면 창의 Z 아래에 `Too close: stays 0.50 m in front`. 계산은 `SplatCore/Placement.swift`(`forwardDistanceM`·`isForwardDistanceClamped`), 테스트 5개(원점·회전 anchor × Distance·Z·X 끝값, 다시 놓기). 순수 계산이라 시뮬레이터 실행은 생략. 기기 확인 9번. 같은 PR에 **이슈 #23(시스템이 몰입 공간을 닫은 뒤 다시 열기) 기기 재현 절차** — 기기 확인 10번, 코드는 재현 뒤.
 - **바닥 표시점 정합 — 저장·다시 열기(2026-12-01, 이슈 #11, PR #36)**: 바닥 테이프 표시점 A(원점)·B(방향점)로 로컬 좌표계를 정하고, 배치(기준 자세 + 창 값 + 원안·수정안)·t·색감을 그 좌표계 기준으로 `Documents/layout.lifesize4d.json`에 저장. 다시 연 뒤 A·B를 지정하고 'Restore layout'이면 같은 물리 자리에 복원. 창에 접힌 **Floor marks**(입력 Pinch / Head ray + button, Mark floor points, Save layout, Restore layout, Show marks). 지정마다 `registration:` 로그와 `Documents/registration.csv`(직전 지정 대비 편차 cm·°, 저장 때 기준선과의 차, 광선 원점 ↔ 머리). 바닥에 빨강(A)·초록(B)·청록(배치점) 점. 계산·형식은 새 패키지 `Packages/SpaceModel`(테스트 27개), 결정·오차 모델: DESIGN.md 6절 '바닥 표시점'. 27.2 시뮬레이터 시험 훅 `LS4D_MARKS`로 저장 → 재실행 → 20° 회전 + 0.3 m 옮긴 표시점으로 복원: 기대값과 0.38 mm 이내 — `docs/evidence/issue-11/`. **핀치 광선과 실제 바닥의 교점, 줄자로 잰 복원 오차 5회는 기기에서만** → 기기 확인 순서 11번.
+- **복원하면 보류된 배치 요청을 버림(2026-12-01, 이슈 #39 앞 건, 사용자 결정)**: 추적 제한 중 보류된 'Place in front of me'는 'Restore layout'이 적용되는 프레임에 지우고 로그 `placement: held request dropped, the restored layout stays …`. 회복해도 다시 놓지 않는다. `SplatCore/PlacementHold.swift`(`acceptRestoredPlacement`, 테스트 4개), 시뮬레이터 확인 `docs/evidence/issue-39/`. #39의 다른 건(registration.csv 헤더)은 기기 확인 결과를 보고 정한다.
 - **손 관절 기록(2026-12-01, 이슈 #13 선택, PR #40)**: 창 Debug 안 **Hand joint log** — 조명·반지·소매 태그, Start/Stop, 행 수. Start하면 기록하는 동안만 쓰는 `ARKitSession` + `HandTrackingProvider`로 손 업데이트마다 `Documents/hands-<시각>-<태그>.csv` 한 행(손 앵커 방 자세 + 관절 27개 앵커 좌표·추적 여부, 119열). 서식 `SplatCore/HandJointTelemetry.swift`(테스트 6개), 결정: DESIGN.md 9절 '손 관절 기록'. 27.2 시뮬레이터: `JointName.allCases` 27개 이름·순서가 CSV 열과 일치, 손 추적 미지원이라 기록 안 함 — `docs/evidence/issue-13/`. **실제 기록은 기기에서만** → 기기 확인 순서 12번.
 - 코드 준비 끝, 기기 확인 대기: **G4**(방 메시 깊이 가림, 접촉 그림자, 손 가림). 가림·그림자 경로는 맥 하네스와 시뮬레이터에서 상자 대역으로 동작 확인.
 - 막힌 것: 없음.
@@ -41,7 +42,7 @@
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 91개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
+- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 95개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
@@ -56,7 +57,7 @@
   3. `SIMCTL_CHILD_LS4D_DISTANCE=3 xcrun simctl launch --console-pty --terminate-running-process 5D3DDA04-E68B-4950-8467-59A644F3F467 com.example.LifeSize4D` → `layer:` 줄에 `layout … rawValue: 2 … views 1 … foveation false`, 이어서 `frame …` 줄
   4. 캡처 `xcrun simctl io 5D3DDA04-E68B-4950-8467-59A644F3F467 screenshot out/g2s27/shot.png`, 끝 `xcrun simctl shutdown 5D3DDA04-E68B-4950-8467-59A644F3F467`
   - 원안 ↔ 수정안 확인(이슈 #2): 3번 명령 앞에 `SIMCTL_CHILD_LS4D_TEST_BOX=1 SIMCTL_CHILD_LS4D_OFFSET_X=0.6 SIMCTL_CHILD_LS4D_COMPARE_TEST=4`를 붙인다 → 콘솔에 `compare: switch to …`와 `placement: variant original|revision … t … paused …`가 4초마다. 원안은 펭귄 아래 오른쪽 절반이 상자에 가려진다(오브젝트가 창 뒤라 발 근처만 보임). 상자를 완전히 벗어나게 하려면 `LS4D_OFFSET_X=1.0`(계산, 미실행).
-  - 바닥 표시점 저장·복원(이슈 #11): 3번 명령 앞에 `SIMCTL_CHILD_LS4D_OFFSET_X=0.6 SIMCTL_CHILD_LS4D_YAW=30 SIMCTL_CHILD_LS4D_MARKS='0,-1,1.5,-1;0.01,-1.005,1.49,-1.01' SIMCTL_CHILD_LS4D_MARKS_ACTION=save`(표시점 x0,z0,x1,z1 — 쌍마다 지정 1회) → 콘솔 `registration:` 2줄(둘째에 `vs previous`)·`layout: saved`. 그다음 같은 명령을 `SIMCTL_CHILD_LS4D_MARKS='-0.034333,-0.947811,1.354702,-1.458700' SIMCTL_CHILD_LS4D_MARKS_ACTION=restore`로(표시점을 20° 회전 + x 0.3 m) → `layout: restored … window check 0.0 mm`. 바닥 점은 시뮬레이터 카메라가 약 3 m 안쪽 바닥을 못 보므로 `LS4D_MARKS='0.9,-4.6,2.4,-4.6'`처럼 멀리 둬야 보인다. 다른 세션과 시뮬레이터가 겹치지 않게 이번엔 전용 기기 `LifeSize4D-AVP-floor`(27.2, `6E15A538-55EF-4DBB-989B-5E6D2006A5E9`)를 썼다(지울 때 `xcrun simctl delete 6E15A538-55EF-4DBB-989B-5E6D2006A5E9`).
+  - 바닥 표시점 저장·복원(이슈 #11): 3번 명령 앞에 `SIMCTL_CHILD_LS4D_OFFSET_X=0.6 SIMCTL_CHILD_LS4D_YAW=30 SIMCTL_CHILD_LS4D_MARKS='0,-1,1.5,-1;0.01,-1.005,1.49,-1.01' SIMCTL_CHILD_LS4D_MARKS_ACTION=save`(표시점 x0,z0,x1,z1 — 쌍마다 지정 1회) → 콘솔 `registration:` 2줄(둘째에 `vs previous`)·`layout: saved`. 그다음 같은 명령을 `SIMCTL_CHILD_LS4D_MARKS='-0.034333,-0.947811,1.354702,-1.458700' SIMCTL_CHILD_LS4D_MARKS_ACTION=restore`로(표시점을 20° 회전 + x 0.3 m. `restore@5`면 표시점 지정 5초 뒤에 복원 — `LS4D_TRACKING_TEST=4`와 함께 쓰면 보류 중 복원, 이슈 #39) → `layout: restored … window check 0.0 mm`. 바닥 점은 시뮬레이터 카메라가 약 3 m 안쪽 바닥을 못 보므로 `LS4D_MARKS='0.9,-4.6,2.4,-4.6'`처럼 멀리 둬야 보인다. 다른 세션과 시뮬레이터가 겹치지 않게 이번엔 전용 기기 `LifeSize4D-AVP-floor`(27.2, `6E15A538-55EF-4DBB-989B-5E6D2006A5E9`)를 썼다(지울 때 `xcrun simctl delete 6E15A538-55EF-4DBB-989B-5E6D2006A5E9`).
   - 원안 잔상 확인(이슈 #9): 위 원안 ↔ 수정안 명령에 `SIMCTL_CHILD_LS4D_GHOST=1`을 더 붙인다 → 수정안일 때 원안 자리에 반투명 펭귄, `placement:` 줄에 `ghost (x, z) yaw …`, 원안일 때 `ghost off`. 펭귄이 화면 아래에 있어 머리 쪽만 보인다(가짜 바닥 −1.6 m).
   - 앱이 `immersive space opened` 직후 조용히 끝나면: `xcrun simctl spawn <id> log show --last 3m --style compact --predicate 'process == "LifeSize4D"' | grep -i "not supported\|error"`로 Compositor 오류를 찾는다(이번 -18이 이렇게 나왔다).
 - **2.5 시험 실행**(구 런타임, 26 미만 분기 확인용): 위 빌드 명령에서 `-derivedDataPath ../build/DerivedData-sim25`로 바꾸고 끝에 `XROS_DEPLOYMENT_TARGET=2.5`를 붙여 빌드한 뒤:
@@ -160,6 +161,11 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 - `out/`·`build/`는 산출물이다(지워도 다시 만들 수 있음).
 - 시뮬레이터 카메라(머리 (0,0,0), 정면)는 약 3 m 안쪽 바닥을 못 본다 → 바닥 점·격자를 보려면 표시점·오브젝트를 3 m 넘게 둔다(이슈 #11).
 - 창의 Debug를 펼치면 창이 시뮬레이터 화면보다 길어진다(아래 'Hand joint log'의 상태 줄이 잘림, 이슈 #13). 기기에서는 창을 옮겨 본다.
+
+## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #39 앞 건(복원과 보류 요청)
+- `Renderer/Sources/SplatCore/PlacementHold.swift`(`acceptRestoredPlacement`), `Renderer/Tests/SplatCoreTests/PlacementHoldTests.swift`(4개 추가)
+- 연결만: `App/LifeSize4D/TrackingHold.swift`(`PlacementTrackingMonitor.acceptRestoredPlacement` — 로그·창 상태), `FrameRenderer.swift`(복원 블록 1줄), `FloorRegistrationModel.swift`(시험 훅 `restore@<초>`)
+- 문서 `docs/DESIGN.md`(6절 '바닥 표시점'), `docs/HANDOFF.md`, `CHANGELOG.md`, 증거 `docs/evidence/issue-39/`
 
 ## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #15 방 조명 자동 색
 - 새 파일: `Renderer/Sources/SplatCore/AmbientLight.swift`(`AmbientLightReading`·`AutoLightCorrection`·`AmbientLightEstimator`·`EnvironmentCubeAverager`), `Renderer/Tests/SplatCoreTests/AmbientLightTests.swift`(15개), `App/LifeSize4D/RoomLight.swift`(`RoomLightTracker`)
