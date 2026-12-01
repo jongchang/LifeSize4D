@@ -7,6 +7,9 @@ struct RenderSettings: Sendable {
     /// Splat depth pass (DESIGN.md section 5, step 4). About 43% of the GPU time on the Mac benchmark.
     /// Off: reprojection and hand occlusion only see the room-mesh depth.
     var splatDepthPass = false
+    /// Depth pass culling (issue #5, DESIGN.md section 5): same depth with fewer fragments. Only matters with
+    /// `splatDepthPass`; a switch so the device can compare depth pass with and without it in one run.
+    var isDepthCullEnabled = false
     /// Compositor render quality in [0, 1] (visionOS 26+). Lower = fewer pixels per eye.
     var renderQuality: Float = 0.5
     static let renderQualityRange: ClosedRange<Float> = 0...1
@@ -47,6 +50,14 @@ struct RenderSettings: Sendable {
         ColorAdjustment(exposure: exp2(exposureEV), temperature: colorTemperature, saturation: saturation)
     }
 
+    /// Adds the room-light correction (issue #15) to the manual values while 'Auto (room light)' is on.
+    var isAutoLightEnabled = false
+
+    /// The manual values plus `correction`. With `.zero` it equals `colorAdjustment`.
+    func colorAdjustment(adding correction: AutoLightCorrection) -> ColorAdjustment {
+        correction.applied(toExposureEV: exposureEV, temperature: colorTemperature, saturation: saturation)
+    }
+
     mutating func resetColorAdjustment() {
         exposureEV = RenderSettings.defaultExposureEV
         colorTemperature = RenderSettings.defaultColorTemperature
@@ -61,12 +72,14 @@ struct RenderSettings: Sendable {
         let env = ProcessInfo.processInfo.environment
         func flag(_ name: String) -> Bool? { env[name].map { $0 == "1" } }
         if let v = flag("LS4D_DEPTH_PASS") { s.splatDepthPass = v }
+        if let v = flag("LS4D_DEPTH_CULL") { s.isDepthCullEnabled = v }
         if let v = flag("LS4D_OCCLUSION") { s.roomMeshOcclusion = v }
         if let v = flag("LS4D_SHADOW") { s.contactShadow = v }
         if let v = flag("LS4D_GRID") { s.showFloorGrid = v }
         if let v = flag("LS4D_WIREFRAME") { s.showRoomMeshWireframe = v }
         if let v = flag("LS4D_SOLID") { s.solidTemporalOpacity = v }
         if let v = env["LS4D_QUALITY"].flatMap(Float.init) { s.renderQuality = v }
+        if let v = flag("LS4D_AUTO_LIGHT") { s.isAutoLightEnabled = v }
         return s
     }
 }
@@ -80,6 +93,10 @@ final class SharedRenderState: @unchecked Sendable {
     private var _status = "starting"
     private var _placementRequested = false
     private var _placement = PlacementState(pose: PlacementPose(), variant: nil)
+    private var _placementTracking = PlacementTrackingStatus()
+    /// Floor marks: render-thread snapshot, restored anchor, dots to draw (issue #11, FloorRegistrationModel.swift).
+    let floorRegistration = FloorRegistrationLink()
+    private var _roomLight = AmbientLightEstimator()
 
     var settings: RenderSettings {
         get { lock.withLock { _settings } }
@@ -119,6 +136,32 @@ final class SharedRenderState: @unchecked Sendable {
             return _placementRequested
         }
     }
+
+    /// Head tracking and whether a placement is on hold (issue #10, TrackingHold.swift).
+    var placementTracking: PlacementTrackingStatus {
+        get { lock.withLock { _placementTracking } }
+        set { lock.withLock { _placementTracking = newValue } }
+    }
+
+    // MARK: - Room light (issue #15)
+
+    /// Adds a room-light reading (environment probe) and returns the new correction.
+    func addRoomLightReading(_ reading: AmbientLightReading, time: TimeInterval) -> AutoLightCorrection {
+        lock.withLock {
+            _roomLight.add(reading, time: time)
+            return _roomLight.correction
+        }
+    }
+
+    /// Makes the current room the reference (correction zero). Called when 'Auto (room light)' is turned on and by
+    /// 'Use this room as reference'.
+    func useCurrentRoomLightAsReference() { lock.withLock { _roomLight.useCurrentAsReference() } }
+
+    /// What the room light adds to the manual color values (zero until a reading arrives).
+    var roomLightCorrection: AutoLightCorrection { lock.withLock { _roomLight.correction } }
+
+    /// True once a room-light reading has arrived.
+    var hasRoomLightReading: Bool { lock.withLock { _roomLight.smoothed != nil } }
 
     /// Last log line from the render thread (frame time, splat count, providers).
     var status: String {

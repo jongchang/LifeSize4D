@@ -1,0 +1,20 @@
+[LifeSize4D] tracking test: limited every other 4 s, with a placement request each time (LS4D_TRACKING_TEST)
+[LifeSize4D] layer: layout cp_layer_renderer_layout(rawValue: 2) views 1 color 115 depth 252 foveation false
+[LifeSize4D] ARKit support: world=true plane=false mesh=false hand=false
+[LifeSize4D] tracking: tracked
+[LifeSize4D] placement: variant edit | object (0.30, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.30 z +0.00 m, yaw +0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 0 t 0.000 paused false
+[LifeSize4D] tracking: limited — placement on hold
+[LifeSize4D] placement: request held (tracking limited), keeping the last placement
+[LifeSize4D] tracking: tracked
+[LifeSize4D] placement: tracking recovered, placing the held request
+[LifeSize4D] placement: variant edit | object (0.30, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.30 z +0.00 m, yaw +0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 481 t 0.672 paused false (re-placed after tracking recovered)
+[LifeSize4D] tracking: limited — placement on hold
+[LifeSize4D] placement: request held (tracking limited), keeping the last placement
+[LifeSize4D] tracking: tracked
+[LifeSize4D] placement: tracking recovered, placing the held request
+[LifeSize4D] placement: variant edit | object (0.30, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.30 z +0.00 m, yaw +0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 960 t 0.661 paused false (re-placed after tracking recovered)
+[LifeSize4D] tracking: limited — placement on hold
+[LifeSize4D] placement: request held (tracking limited), keeping the last placement
+[LifeSize4D] tracking: tracked
+[LifeSize4D] placement: tracking recovered, placing the held request
+[LifeSize4D] placement: variant edit | object (0.30, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.30 z +0.00 m, yaw +0° | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 1440 t 0.006 paused false (re-placed after tracking recovered)

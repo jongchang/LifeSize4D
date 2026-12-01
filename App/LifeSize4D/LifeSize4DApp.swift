@@ -35,7 +35,13 @@ final class AppModel {
     var showImmersiveSpace = false
     var immersiveSpaceIsShown = false
     var isFirstLaunch = true
-    var settings = RenderSettings.fromEnvironment() { didSet { renderState.settings = settings } }
+    var settings = RenderSettings.fromEnvironment() {
+        didSet {
+            renderState.settings = settings
+            // The room at the moment 'Auto (room light)' is turned on is the reference (issue #15).
+            if settings.isAutoLightEnabled, !oldValue.isAutoLightEnabled { renderState.useCurrentRoomLightAsReference() }
+        }
+    }
     var isPaused = false { didSet { renderState.isPaused = isPaused } }
     /// Placement window values (PlacementControls.swift). Editing them after a save or switch makes an unsaved edit.
     var placementPose = PlacementPose.fromEnvironment() {
@@ -46,9 +52,15 @@ final class AppModel {
     }
     /// Saved original / revision placements (PlacementModel.swift).
     var comparison = PlacementComparison()
+    /// Draws the translucent ghost of the saved original while another placement is shown (issue #9).
+    var isOriginalGhostEnabled = AppModel.isOriginalGhostEnabledFromEnvironment() { didSet { publishPlacement() } }
     /// Set when the LS4D_COMPARE_TEST hook has started (PlacementModel.swift), so it runs once per launch.
     @ObservationIgnored var hasStartedCompareTest = false
     let renderState = SharedRenderState()
+    /// Floor marks and the saved layout (issue #11, FloorRegistrationModel.swift).
+    let floorRegistration = FloorRegistrationModel()
+    /// Hand joint log under Debug (issue #13, HandRecorder.swift).
+    let handRecorder = HandRecorder()
 
     init() {
         renderState.settings = settings
@@ -101,6 +113,8 @@ struct LifeSize4DApp: App {
                 do {
                     let renderer = try FrameRenderer(layerRenderer: layerRenderer, state: appModel.renderState)
                     renderer.start()
+                    // Pinches in the space set floor marks (issue #11); main actor, like the Apple sample.
+                    layerRenderer.onSpatialEvent = { appModel.handleFloorMarkEvents($0) }
                 } catch {
                     appLog("failed to create the renderer: \(error)")
                 }
