@@ -53,8 +53,9 @@ final class FrameRenderer: @unchecked Sendable {
     private var placementAnchor: PlacementAnchor?
     /// Holds placement while head tracking is limited (issue #10, TrackingHold.swift).
     private var placementTracking = PlacementTrackingMonitor()
-    /// Used until the first head pose arrives: 1.5 m ahead of the world origin, facing it.
-    private static let fallbackPlacement = FloorPlacement(x: 0, z: -PlacementPose.defaultDistanceM, yaw: 0)
+    /// Last applied world placement and the source of its floor height.
+    private var renderedPlacement = RenderedPlacement()
+    private var renderedFloorSource: WorldSensing.FloorSource = .unknown
     /// Renderer objects: the placed object (the window values) and the translucent ghost of the saved original
     /// (issue #9). The ghost always exists and has opacity 0 while it is off, so the switch never reallocates.
     private static let placedObjectIndex = 0
@@ -267,7 +268,8 @@ final class FrameRenderer: @unchecked Sendable {
         let tracking = placementTracking.step(deviceAnchor: deviceAnchor,
                                               isWorldTrackingSupported: world.support.worldTracking,
                                               requested: state.takePlacementRequest(), time: presentation, state: state)
-        let floor = world.floorY(headPosition: tracking.tracking == .tracked ? head : nil)
+        let sensedFloor = world.floorY(headPosition: tracking.tracking == .tracked ? head : nil)
+        let canApplyPlacement = tracking.tracking.canAnchorPlacement
         var placement = state.placement
         var reanchored = false
         if tracking.placeReason != nil {
@@ -281,30 +283,30 @@ final class FrameRenderer: @unchecked Sendable {
             testBoxPlacement = placement.pose.base.resolved(in: anchor)
         }
         // Floor marks (issue #11, FloorRegistrationModel.swift): a restored layout replaces the anchor.
-        if let restored = state.floorRegistration.takeAnchorRequest() {
+        if canApplyPlacement, let restored = state.floorRegistration.takeAnchorRequest() {
             placementAnchor = restored.anchor
             placement = restored.placement
             reanchored = true
         }
-        var place = Self.fallbackPlacement
-        var ghostPlace: FloorPlacement?
-        if let anchor = placementAnchor {
-            place = placement.pose.resolved(in: anchor)
-            ghostPlace = placement.ghostPose?.resolved(in: anchor)
-            // Box in its own frame: x 0.05-0.6 m (the viewer's right), 0.25-0.45 m toward the viewer, 0.45 m tall:
-            // it hides the lower right half of an object standing at the box's placement (simulator capture
-            // docs/evidence/issue-2/sim27_original_crop.png).
-            if let testBoxPlacement { testBox?.transform = testBoxPlacement.transform(floorY: floor.y) }
-            if shouldLogPlacement(placement, reanchored: reanchored) {
-                loggedPlacement = placement
-                let ghostText = ghostPlace.map { String(format: "(%.2f, %.2f) yaw %.1f°", $0.x, $0.z, $0.yawDegreesWrapped) }
-                appLog(String(format: "placement: variant %@ | object (%.2f, %.2f, %.2f) yaw %.1f° | %@ | ghost %@ "
-                              + "| head (%.2f, %.2f, %.2f) | floor y %.3f (%@) | deviceAnchor %@ | frame %d t %.3f paused %@%@",
-                              placement.variantName, place.x, floor.y, place.z, place.yawDegreesWrapped,
-                              placement.pose.logDescription, ghostText ?? "off", head.x, head.y, head.z, floor.y,
-                              floor.source.rawValue, deviceAnchor.map { "tracked=\($0.isTracked)" } ?? "nil", frameCount, t,
-                              playback.isPaused ? "true" : "false", Self.placeLogSuffix(tracking.placeReason)))
-            }
+        let didResumePlacement = renderedPlacement.update(tracking: tracking.tracking, anchor: placementAnchor,
+                                                            pose: placement.pose, ghostPose: placement.ghostPose,
+                                                            floorY: sensedFloor.y)
+        if canApplyPlacement { renderedFloorSource = sensedFloor.source }
+        let floor = (y: renderedPlacement.floorY, source: renderedFloorSource)
+        let place = renderedPlacement.object
+        let ghostPlace = renderedPlacement.ghost
+        // Keep the simulator's furniture and floor marks on the same height as the object during a hold.
+        if let testBoxPlacement { testBox?.transform = testBoxPlacement.transform(floorY: floor.y) }
+        if canApplyPlacement, placementAnchor != nil,
+           shouldLogPlacement(placement, reanchored: reanchored || didResumePlacement) {
+            loggedPlacement = placement
+            let ghostText = ghostPlace.map { String(format: "(%.2f, %.2f) yaw %.1f°", $0.x, $0.z, $0.yawDegreesWrapped) }
+            appLog(String(format: "placement: variant %@ | object (%.2f, %.2f, %.2f) yaw %.1f° | %@ | ghost %@ "
+                          + "| head (%.2f, %.2f, %.2f) | floor y %.3f (%@) | deviceAnchor %@ | frame %d t %.3f paused %@%@",
+                          placement.variantName, place.x, floor.y, place.z, place.yawDegreesWrapped,
+                          placement.pose.logDescription, ghostText ?? "off", head.x, head.y, head.z, floor.y,
+                          floor.source.rawValue, deviceAnchor.map { "tracked=\($0.isTracked)" } ?? "nil", frameCount, t,
+                          playback.isPaused ? "true" : "false", Self.placeLogSuffix(tracking.placeReason)))
         }
         let floorMarkDecals = state.floorRegistration.publish(
             .init(headTransform: deviceAnchor?.originFromAnchorTransform, isTracked: tracking.tracking.canAnchorPlacement,
