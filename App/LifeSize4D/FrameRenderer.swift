@@ -259,7 +259,7 @@ final class FrameRenderer: @unchecked Sendable {
                                               isWorldTrackingSupported: world.support.worldTracking,
                                               requested: state.takePlacementRequest(), time: presentation, state: state)
         let floor = world.floorY(headPosition: tracking.tracking == .tracked ? head : nil)
-        let placement = state.placement
+        var placement = state.placement
         var reanchored = false
         if tracking.placeReason != nil {
             let anchor = PlacementAnchor(headTransform: headTransform)
@@ -273,7 +273,8 @@ final class FrameRenderer: @unchecked Sendable {
         }
         // Floor marks (issue #11, FloorRegistrationModel.swift): a restored layout replaces the anchor.
         if let restored = state.floorRegistration.takeAnchorRequest() {
-            placementAnchor = restored
+            placementAnchor = restored.anchor
+            placement = restored.placement
             reanchored = true
         }
         var place = Self.fallbackPlacement

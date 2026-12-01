@@ -18,6 +18,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
     public static let typeName = "lifesize4d_layout"
     public static let currentVersion = 1
     public static let fileName = "layout.lifesize4d.json"
+    private static let centimetersPerMeter: Float = 100
 
     /// The two marks as the saving session saw them. Room coordinates differ in every session, so these are only
     /// for reference, except the baseline: the distance between the marks is the same in every session.
@@ -172,7 +173,7 @@ public struct LayoutDocument: Codable, Equatable, Sendable {
 
     /// `frame`'s baseline minus the saved one (cm).
     public func baselineDifferenceCM(to frame: FloorFrame) -> Float {
-        (frame.baselineM - marks.baselineM) * 100
+        (frame.baselineM - marks.baselineM) * Self.centimetersPerMeter
     }
 
     // MARK: File

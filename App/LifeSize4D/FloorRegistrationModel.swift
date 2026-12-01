@@ -40,6 +40,12 @@ final class FloorRegistrationLink: @unchecked Sendable {
         }
     }
 
+    /// A restored anchor with the window values that go with it, applied together on one frame.
+    struct AnchorRequest: Sendable {
+        var anchor: PlacementAnchor
+        var placement: PlacementState
+    }
+
     /// Floor dots to draw.
     struct Overlay: Sendable {
         /// Origin mark, then direction mark (room coordinates).
@@ -59,7 +65,7 @@ final class FloorRegistrationLink: @unchecked Sendable {
 
     private let lock = NSLock()
     private var _snapshot: Snapshot?
-    private var _anchorRequest: PlacementAnchor?
+    private var _anchorRequest: AnchorRequest?
     private var _overlay = Overlay()
 
     var snapshot: Snapshot? { lock.withLock { _snapshot } }
@@ -69,11 +75,17 @@ final class FloorRegistrationLink: @unchecked Sendable {
         set { lock.withLock { _overlay = newValue } }
     }
 
-    /// Asks the render thread to use `anchor` for the window values from its next frame (restore).
-    func requestAnchor(_ anchor: PlacementAnchor) { lock.withLock { _anchorRequest = anchor } }
+    /// Asks the render thread to use `anchor` with `placement` from its next frame (restore). Both travel together so
+    /// no frame shows the new window values in the old anchor or the reverse.
+    func requestAnchor(_ anchor: PlacementAnchor, placement: PlacementState) {
+        lock.withLock { _anchorRequest = AnchorRequest(anchor: anchor, placement: placement) }
+    }
 
-    /// Render thread: the restored anchor, once.
-    func takeAnchorRequest() -> PlacementAnchor? {
+    /// True while a restored anchor waits for the render thread (the published snapshot still has the old one).
+    var hasPendingAnchorRequest: Bool { lock.withLock { _anchorRequest != nil } }
+
+    /// Render thread: the restored anchor and its window values, once.
+    func takeAnchorRequest() -> AnchorRequest? {
         lock.withLock {
             defer { _anchorRequest = nil }
             return _anchorRequest
@@ -151,6 +163,9 @@ extension AppModel {
     static let floorMarksTestEnvironmentKey = "LS4D_MARKS"
     static let floorMarksTestActionEnvironmentKey = "LS4D_MARKS_ACTION"
     private static let centimetersPerMeter: Float = 100
+    private static let millimetersPerMeter: Float = 1000
+    /// Head height above the floor the test hook assumes when there is no head pose.
+    private static let testHeadHeightM: Float = 1.6
     private static let degreesPerRadian: Float = 180 / .pi
     private static let registrationCSVName = "registration.csv"
     /// The test hook waits this long for a tracked render frame before giving up.
@@ -327,6 +342,10 @@ extension AppModel {
             floorRegistration.status = "Mark the floor points first."
             return
         }
+        guard !floorLink.hasPendingAnchorRequest else {
+            floorRegistration.status = "Restoring; save again in a moment."
+            return
+        }
         guard let snapshot = floorLink.snapshot, let anchor = snapshot.anchor else {
             floorRegistration.status = "The object is not placed yet."
             return
@@ -379,14 +398,15 @@ extension AppModel {
         }
         let roomAnchor = document.roomAnchor(in: frame)
         let anchor = PlacementAnchor(origin: SIMD3(roomAnchor.x, frame.floorY, roomAnchor.z), forward: roomAnchor.forward)
-        floorLink.requestAnchor(anchor)
-
         let window = document.window
-        comparison = .restored(original: window.original.map(PlacementPose.init(windowPose:)),
-                               revision: window.revision.map(PlacementPose.init(windowPose:)),
-                               shown: window.shown.flatMap(PlacementVariant.init(rawValue:)),
-                               current: PlacementPose(windowPose: window.current))
-        placementPose = PlacementPose(windowPose: window.current)   // didSet publishes to the render thread
+        let restoredPose = PlacementPose(windowPose: window.current)
+        let restoredComparison = PlacementComparison.restored(
+            original: window.original.map(PlacementPose.init(windowPose:)),
+            revision: window.revision.map(PlacementPose.init(windowPose:)),
+            shown: window.shown.flatMap(PlacementVariant.init(rawValue:)), current: restoredPose)
+        floorLink.requestAnchor(anchor, placement: PlacementState(pose: restoredPose, variant: restoredComparison.shown))
+        comparison = restoredComparison
+        placementPose = restoredPose   // didSet publishes the same values for the frames after
         var restoredSettings = settings
         restoredSettings.exposureEV = document.color.exposureEV
         restoredSettings.colorTemperature = document.color.temperature
@@ -402,7 +422,11 @@ extension AppModel {
             current: placementPose.resolved(in: anchor).floorPose,
             original: comparison.original?.resolved(in: anchor).floorPose,
             revision: comparison.revision?.resolved(in: anchor).floorPose)
-        let checkMM = zip(expected.points, resolved.points).map { simd_distance($0, $1) * 1000 }.max() ?? 0
+        let pairs = [(expected.current, resolved.current)]
+            + [(expected.original, resolved.original), (expected.revision, resolved.revision)].compactMap { pair in
+                pair.0.flatMap { saved in pair.1.map { (saved, $0) } }
+            }
+        let checkMM = pairs.map { simd_distance(SIMD2($0.x, $0.z), SIMD2($1.x, $1.z)) * Self.millimetersPerMeter }.max() ?? 0
         appLog(String(format: "layout: restored (saved %@) | baseline saved %.3f m now %.3f m (%+.1f cm) | anchor (%.3f, %.3f) "
                       + "yaw %.1f° | room %@ | window check %.1f mm | %@",
                       document.savedAt, document.marks.baselineM, frame.baselineM, document.baselineDifferenceCM(to: frame),
@@ -500,7 +524,7 @@ extension AppModel {
             startFloorMarks()
             for point in [SIMD2(pair[0], pair[1]), SIMD2(pair[2], pair[3])] {
                 guard let snapshot = floorLink.snapshot else { return }
-                let head = snapshot.headPosition ?? SIMD3(0, snapshot.floorY + 1.6, 0)
+                let head = snapshot.headPosition ?? SIMD3(0, snapshot.floorY + Self.testHeadHeightM, 0)
                 let target = SIMD3(point.x, snapshot.floorY, point.y)
                 addFloorMark(rayOrigin: head, rayDirection: target - head, input: "test", detail: "LS4D_MARKS", isEventRay: false)
             }
