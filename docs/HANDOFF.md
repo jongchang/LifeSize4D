@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-01 (이슈 #1·#2·#3 머지 뒤, 이슈 #4 프레임별 CSV — 브랜치 `feat/frame-csv`, PR #25)
+- 마지막 갱신: 2026-12-01 (이슈 #4 머지 뒤, 이슈 #10 추적 제한 시 배치 보류 — 브랜치 `fix/tracking-hold`, PR #34)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -27,6 +27,7 @@
 - **배치 편집·원안 ↔ 수정안(2026-11-30, 이슈 #2, PR #7 머지)**: 창에 Distance·X·Z(±1.5 m, 배치할 때 보던 방향 기준: X + = 오른쪽, Z + = 내 쪽)·Yaw(±180°) 슬라이더, Save original·Save revision·Original ↔ Revision 버튼. 전환은 배치값만 바꾼다(t·일시정지 그대로). 계산은 `Renderer/Sources/SplatCore/Placement.swift`(테스트 14개), 결정은 DESIGN.md 6절 '배치 편집과 원안 ↔ 수정안'. 27.2 시뮬레이터에서 시험 훅 `LS4D_COMPARE_TEST=4`로 4초마다 전환 5회: 창 표시값·`Showing:`이 바뀌고, 오브젝트가 x 0 ↔ 0.6 m로 옮겨지며, 전환 로그 → 새 배치 첫 프레임 16~71 ms, t는 이어짐(`docs/evidence/issue-2/`). **슬라이더·버튼을 손으로 눌러 보는 확인은 못 함**(시뮬레이터가 자동화 탭을 안 받음) → 기기 확인 순서 5번.
 - **촬영 모드 창(2026-11-30, 이슈 #3)**: 영상에 개발용 스위치 목록이 보이면 미완성처럼 읽혀서, 창에는 **Pause · t · 배치(Distance·X·Z·Yaw, Place in front of me, 원안/수정안) · 색감**만 두고 나머지(Immersive space 토글, 깊이 단계·가림·그림자·솔리드·격자·와이어프레임, Render quality, 상태 줄)는 접힌 **Debug** 안으로 옮김(기능 그대로). 27.2 시뮬레이터 캡처에서 창 높이 약 1,330 → 1,005 px(약 25% 짧음, 펼치면 약 1,415 px. 3840×2160 화면, 캡처를 확대해 눈으로 읽은 값 ±10 px) — `docs/evidence/issue-3/`. 폭은 520 pt 그대로(원안/수정안 버튼 3개가 한 줄에 들어가야 함). 시뮬레이터는 탭을 안 받으므로 펼친 모습은 `LS4D_SHOW_DEBUG=1`로 확인. 몰입 공간이 닫혀 있으면(Debug에서 끔, 또는 열기 실패) 창 맨 위에 **Open immersive space** 버튼이 보인다. **Debug를 손으로 펼치고 접는 확인은 못 함** → 기기 확인 순서 6번.
 - **프레임별 CSV(2026-12-01, 이슈 #4, PR #25)**: `LS4D_CSV=1`이면 앱 Documents에 `frames-<시작시각>-<번호>.csv` — drawable(= command buffer)마다 한 행: frameID·drawableIndex·target·commandBufferID·intervalMs·sortMs·encodeMs·gpuStartS·gpuEndS·splats·trackingState·t·thermalState. 첫 줄 `# build=…,depthPass=…,quality=…,foveation=…,layout=…,views=…,segment=…`. 깊이 단계나 (포비에이션 켬일 때) quality가 바뀌면 기록을 멈추고 45프레임 그대로면 새 파일, `LS4D_CSV_FRAMES=N`이면 파일마다 N프레임. 열 이름은 Codex의 `tools/analyze_frames.py`(PR #19)와 같고, 27.2 시뮬레이터 300프레임 CSV를 그 스크립트가 그대로 읽음(p50/p95 16.67 ms, GPU 행 300/300) — `docs/evidence/issue-4/`. 함께 **1.5초 로그의 간격 평균 분모를 고침**: 첫 구간 뒤에도 89로 나눠 60 Hz에서 16.85 ms로 나왔다(측정값 표의 예전 값). 결정: DESIGN.md 9절 '프레임별 CSV'. **기기 측정(깊이 단계 끔/켬 × 300 × 3)은 아직** → 기기 확인 순서 7번.
+- **추적이 제한될 때 배치 보류(2026-12-01, 이슈 #10, PR #34)**: 머리 추적을 `tracked / limited / noAnchor / notSupported`로 나눠, 배치(첫 배치·'Place in front of me')는 `tracked`(위치·방향 모두 추적)와 `notSupported`(world tracking 없음, 예전 동작)에서만 확정한다. 제한 중 요청은 보류하고 마지막 유효 배치를 유지, 회복되면 처리(로그 `placement: request held …` → `tracking: tracked` → `placement: tracking recovered …` → `placement: … (re-placed after tracking recovered)`). 가짜 바닥 높이도 추적된 머리 위치로만 정한다. 창의 'Place in front of me' 아래에 `Tracking: …` 줄. 판단은 `SplatCore/PlacementHold.swift`(테스트 9개), 앱 쪽은 `TrackingHold.swift`. 27.2 시뮬레이터에서 시험 경로 `LS4D_TRACKING_TEST=4`로 보류 → 회복 3주기(8·16·24초 = frame 481·960·1440에 다시 배치), 창 캡처 — `docs/evidence/issue-10/`. 결정: DESIGN.md 6절 '추적이 제한될 때'. **기기에서 카메라를 가려 재현하는 확인은 아직** → 기기 확인 순서 8번.
 - 코드 준비 끝, 기기 확인 대기: **G4**(방 메시 깊이 가림, 접촉 그림자, 손 가림). 가림·그림자 경로는 맥 하네스와 시뮬레이터에서 상자 대역으로 동작 확인.
 - 막힌 것: 없음.
 - **실행해 보지 못한 것**: 포비에이션 켬 상태의 `renderQuality`(기기 전용) / `surfaceClassification`(시뮬레이터는 평면 미지원) / 뷰 2개 layered 스테레오(맥 하네스 `--stereo`로만 확인) / 실제 ARKit 평면·방 메시·손 가림 / 90 Hz.
@@ -34,7 +35,7 @@
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `tools/verify.sh`(둘 다) 또는 `cd Renderer && swift test` → 38개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
+- 단위 테스트: `tools/verify.sh`(둘 다) 또는 `cd Renderer && swift test` → 47개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
@@ -56,7 +57,7 @@
   5. 끝: `xcrun simctl shutdown 2B382FBC-8B2B-4A4D-9CA7-042F3786B869`
   - 통과 모습: 방 안 격자 바닥 위에 펭귄이 바로 서서 나를 보고 움직임. 예: `out/g2s/sim25_final.png`
   - 프레임 CSV(이슈 #4): 3번 명령 앞에 `SIMCTL_CHILD_LS4D_CSV=1 SIMCTL_CHILD_LS4D_CSV_FRAMES=300`을 붙인다 → 콘솔 `frame CSV: on, …/Documents/frames-<시각>-<n>.csv`·`frame CSV: file 1 …`. 꺼내기: `cp "$(xcrun simctl get_app_container 5D3DDA04-E68B-4950-8467-59A644F3F467 com.example.LifeSize4D data)"/Documents/frames-*.csv out/issue4/` (시뮬레이터가 켜져 있을 때). 요약: PR #19가 머지되면 `python3 tools/analyze_frames.py --nominal-ms 16.67 out/issue4/frames-*.csv`(matplotlib 필요, 결과 `out/frame-analysis/`)
-  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
+  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
 
 ## 측정값
 | 항목 | 값 | 조건 |
@@ -105,6 +106,7 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
    - 꺼내기(맥 터미널, 저장소 폴더, 기기 연결 상태): `xcrun devicectl device copy from --device <기기 이름 또는 UDID> --domain-type appDataContainer --domain-identifier <번들 ID> --source Documents --destination out/device-csv` → `out/device-csv/`에 `frames-*.csv`. 번들 ID는 지금 `com.example.LifeSize4D`(사용자가 바꾸면 그 ID).
    - Xcode로 꺼내기(대안): Window → Devices and Simulators → 기기 선택 → Installed Apps에서 LifeSize4D 선택 → 아래 '⋯'(톱니) → Download Container… → 저장한 `.xcappdata`를 Finder에서 우클릭 → 패키지 내용 보기 → `AppData/Documents/frames-*.csv`. (Xcode 15~16에서 쓰던 메뉴 이름. 27.2에서 이름이 다르면 알려 달라 — 확인 안 됨)
    - 붙일 것: CSV 6개(또는 `out/device-csv/` 폴더째), 콘솔의 `frame CSV:` 줄과 `frame …` 줄 몇 개. 열 상태(`thermalState`)가 `serious` 이상이면 잠시 쉬었다가 다시.
+8. **추적이 제한될 때 배치 보류(이슈 #10)**: 펭귄이 보이는 상태에서 (a) 손바닥으로 기기 앞 카메라들을 2~3초 가리거나 아주 어두운 곳을 보게 한다 → 창의 `Tracking:` 줄이 `limited` 또는 `noAnchor`로 바뀌는가(Xcode 콘솔 `tracking: …`). (b) 가린 채로 'Place in front of me'를 누른다 → 펭귄이 그 자리에 그대로 있고 창에 `placement on hold`, 콘솔 `placement: request held …`. (c) 손을 떼고 다른 방향을 본다 → 회복되는 순간 지금 보는 방향 앞에 다시 놓이고 콘솔 `placement: tracking recovered …`·`… (re-placed after tracking recovered)`. 붙일 것: `tracking:`·`placement:` 줄 전부. 가려도 `tracked`에서 바뀌지 않으면 그대로 알려 준다(기기에서 제한 상태를 만드는 방법을 다시 찾는다). 앱을 처음 켤 때 추적이 늦게 잡히면 `Tracking: … placement on hold` 뒤 첫 배치가 되는 것도 정상.
 
 ## 함정·주의
 - json 카메라 그대로 보면 오브젝트가 거꾸로다. **축은 자산마다 다르다**(DESIGN.md 7절 표): 위는 cat_rotate만 −y, 정면은 +x / −x / +z / 비스듬함. 사이드카 없이 새 자산을 쓰지 말 것.
@@ -117,6 +119,11 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 - 27.2 시뮬레이터에서 `--console-pty`로 띄운 앱이 오류 없이 끝나면 앱 로그가 아니라 시스템 로그(`simctl spawn … log show`)에 원인이 있다.
 - penguin_walk는 t가 커질수록 최저점이 약 30 mm 올라간다(자산 특성, 다른 자산은 2~63 mm). 접지는 모든 t의 최저점 기준이라 t = 1 근처에서 살짝 떠 보일 수 있다.
 - `out/`·`build/`는 산출물이다(지워도 다시 만들 수 있음).
+
+## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #10 추적 제한 시 배치 보류
+- 새 파일: `Renderer/Sources/SplatCore/PlacementHold.swift`(`PlacementTracking`·`PlacementHold`), `Renderer/Tests/SplatCoreTests/PlacementHoldTests.swift`(9개), `App/LifeSize4D/TrackingHold.swift`(`DeviceAnchor` → 추적 상태, `PlacementTrackingMonitor`, `TrackingTestHook`, `TrackingStatusRow`)
+- 연결만: `FrameRenderer.swift`(배치 블록 — 판단기 호출, 바닥에는 추적된 머리만, `(re-placed …)` 꼬리표), `RenderSettings.swift`(`SharedRenderState.placementTracking`), `PlacementControls.swift`(`TrackingStatusRow()` 한 줄)
+- 문서 `docs/DESIGN.md`(6절), `docs/HANDOFF.md`, `CHANGELOG.md`, 증거 `docs/evidence/issue-10/`(창 캡처 2장, 콘솔 발췌). 원본 `out/issue10/`
 
 ## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #4 프레임별 CSV
 - 새 파일: `Renderer/Sources/SplatCore/FrameTelemetry.swift`(`FrameRunConditions`·`FrameRunInfo`·`FrameSample`·`FrameCSV`·`FrameIntervalStats`·`FrameCSVGate`), `Renderer/Tests/SplatCoreTests/FrameTelemetryTests.swift`(13개), `App/LifeSize4D/FrameRecorder.swift`(`LS4D_CSV`·`LS4D_CSV_FRAMES`, 직렬 큐 파일 쓰기, 빌드 시각·OS·기기·열 상태·추적 상태 이름)
