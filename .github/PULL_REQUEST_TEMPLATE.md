@@ -6,7 +6,7 @@ Closes #
 -
 
 ## 검증
-- [ ] `tools/verify.sh` 통과 (Renderer·ScenePath `swift test`)
+- [ ] `tools/verify.sh` 통과 (Renderer·ScenePath·SpaceModel `swift test`)
 - [ ] visionOS 시뮬레이터 빌드 통과 (`tools/verify.sh --sim`, 서명 없이)
 - [ ] Mac 하네스 비교 (해당 시): 무엇을 비교했고 결과
 - [ ] 기기 확인 (해당 시): 무엇을 봤고 결과 — 기기 빌드는 main에서만 한다
