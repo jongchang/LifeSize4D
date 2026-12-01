@@ -1,0 +1,9 @@
+[LifeSize4D] layer: layout cp_layer_renderer_layout(rawValue: 2) views 1 color 115 depth 252 foveation false
+[LifeSize4D] ARKit support: world=true plane=false mesh=false hand=false
+[LifeSize4D] frame CSV: on, <app data container>/Documents/frames-20261201-012440-<n>.csv, frames per file 300
+[LifeSize4D] frame CSV: file 1 frames-20261201-012440-1.csv depthPass false quality none
+[LifeSize4D] frame 90 | interval avg 17.04 ms max 33.33 ms | cpu sort 0.38 ms encode 0.22 ms | gpu 0.63 ms | splats 60091/60091 | t 0.51 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] frame 180 | interval avg 16.67 ms max 16.67 ms | cpu sort 0.39 ms encode 0.10 ms | gpu 0.18 ms | splats 60091/60091 | t 0.99 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] frame 270 | interval avg 16.67 ms max 16.67 ms | cpu sort 0.32 ms encode 0.06 ms | gpu 0.16 ms | splats 60091/60091 | t 0.49 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] frame 360 | interval avg 16.67 ms max 16.67 ms | cpu sort 0.31 ms encode 0.07 ms | gpu 0.15 ms | splats 60091/60091 | t 0.01 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off
+[LifeSize4D] frame 450 | interval avg 16.67 ms max 16.67 ms | cpu sort 0.31 ms encode 0.05 ms | gpu 0.14 ms | splats 60091/60091 | t 0.51 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off

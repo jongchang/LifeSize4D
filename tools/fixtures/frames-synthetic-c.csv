@@ -1,0 +1,12 @@
+# source=synthetic,condition=C,build=example,depthPass=true,depthCull=true,quality=1,foveation=true,layout=layered,views=2
+frameID,drawableIndex,target,commandBufferID,intervalMs,sortMs,encodeMs,gpuStartS,gpuEndS,splats,trackingState,t,thermalState
+0,0,projection,101,,0.4,0.2,10.000000,10.005000,60091,normal,0.00,nominal
+1,0,projection,102,11.1,0.4,0.2,10.020000,10.025120,60091,normal,0.10,nominal
+1,1,projection,102,11.1,0.4,0.2,10.020000,10.025120,60091,normal,0.10,nominal
+2,0,projection,103,11.1,0.4,0.2,,,60091,normal,0.20,nominal
+3,0,projection,104,11.1,0.4,0.2,10.060000,10.065360,60091,normal,0.30,nominal
+4,0,projection,105,12.0,0.4,0.2,10.080000,10.085480,60091,normal,0.40,nominal
+5,0,projection,106,11.0,0.4,0.2,10.100000,10.105600,60091,normal,0.50,nominal
+6,0,projection,107,11.2,0.4,0.2,10.120000,10.125720,60091,normal,0.60,nominal
+7,0,projection,108,12.2,0.4,0.2,10.140000,10.145840,60091,normal,0.70,nominal
+8,0,projection,109,11.1,0.4,0.2,10.160000,10.165960,60091,normal,0.80,nominal
