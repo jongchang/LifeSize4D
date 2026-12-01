@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-01 (이슈 #9 머지(PR #33) 뒤, 이슈 #5 깊이 단계 해석적 컬링 — 브랜치 `perf/depth-cull`, PR #37)
+- 마지막 갱신: 2026-12-01 (이슈 #9·#5 머지(PR #33·#37) 뒤, 이슈 #15 방 조명 자동 색 — 브랜치 `feat/auto-light`, PR #38)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -36,11 +36,12 @@
 - **원안 위치 반투명 잔상(2026-12-01, 이슈 #9, PR #33)**: 창의 배치 영역에 **Ghost at original** 토글(원안을 저장해야 켜짐). 켜면 저장한 원안 자리에 같은 자산을 같은 t·색감으로 **30% 레이어**로 그린다(원안을 보는 중이면 숨김). 처음 계획한 'splat 알파 ×0.3'은 잔상이 거의 불투명(쌓인 알파 중앙값 0.996)이라, 사람이 정한 대로 '잔상 splat을 먼저 그리고 화면 전체 ×0.3'으로 바꿨다 → 중앙값 0.300. 정렬은 한 번만 하고 CPU에서 [보통 | 레이어]로 나눈다(셰이더 분기는 잔상이 없을 때도 영상을 바이트 단위로 바꿔서 쓰지 않음). 잔상은 깊이를 쓰지 않고, 바닥 데칼은 잔상 아래에 깔린다. 끄면 바꾸기 전과 바이트 동일(하네스 5조건). 한계: 잔상은 늘 수정안 뒤에 깔린다(수정안이 더 뒤에 있으면 앞뒤가 틀림). 켜면 GPU +2.0 ms(맥 1920² × 2뷰). 결정: DESIGN.md 6절 '원안 잔상', 증거 `docs/evidence/issue-9/`. 27.2 시뮬레이터(`LS4D_TEST_BOX=1 LS4D_OFFSET_X=0.6 LS4D_COMPARE_TEST=4 LS4D_GHOST=1`)에서 4초마다 전환 6회: 수정안이면 `placement: … | ghost (0.00, -1.50)`·그린 splat 120,182개이고, 원안이면 `ghost off`·60,091개. 캡처에서 잔상 너머로 소파·바닥이 비친다(`docs/evidence/issue-9/sim27_ghost_crop.png`·`sim27_console.log`). 시뮬레이터 정렬 0.33 → 0.9~1.5 ms. **토글을 손으로 누르는 확인과 기기 사진은 아직** → 기기 확인 순서 13.
 - **실행해 보지 못한 것**: 포비에이션 켬 상태의 `renderQuality`(기기 전용) / `surfaceClassification`(시뮬레이터는 평면 미지원) / 뷰 2개 layered 스테레오(맥 하네스 `--stereo`로만 확인) / 실제 ARKit 평면·방 메시·손 가림 / 90 Hz.
 - **깊이 단계 해석적 컬링(2026-12-01, 이슈 #5, PR #37)**: 깊이 단계에서 α < τ인 splat은 버리고, 남는 쿼드를 r ≤ √ln(α/τ) + 0.05로 줄인다(색 경로 그대로). Debug **Depth pass culling**(깊이 단계가 켜졌을 때만) 또는 `LS4D_DEPTH_CULL=1`, 기본 꺼짐. 맥: GPU 4.70 → 3.30 ms(깊이 단계 2.04 → 0.64 ms). 색 바이트 동일, 깊이는 쓴 픽셀의 0.02~0.24%만 다름(임계값 반올림). 프레임 CSV 헤더 끝에 `depthCull`. 결정: DESIGN.md 5절 '해석적 컬링', 증거 `docs/evidence/issue-5/`. **기기 A/B/C 측정은 아직** → 기기 확인 순서 14.
+- **방 조명에 맞춘 자동 노출·색온도(2026-12-01, 이슈 #15, PR #38)**: 창의 색감 영역에 **Auto (room light)**(기본 끔). 켜면 그 순간의 방을 기준으로, 방 조명이 바뀐 만큼 EV([−2, +1])·색온도([−1, 1])를 수동 슬라이더 값에 더한다(1 s 평활). ARKit `EnvironmentLightEstimationProvider`의 환경 cube 텍스처를 GPU로 평균한다(입체각 가중). Debug 'Use this room as reference'로 기준을 다시 잡는다. 로그 `room light: mean P3 … | auto … EV`. 맥 단위 테스트 16개, 하네스는 main과 바이트 동일. 27.2 시뮬레이터(`LS4D_AUTO_LIGHT=1`): `ARKit support: … light=false`, 창에 'Room light estimation is not available here', 수동 슬라이더는 그대로(`docs/evidence/issue-15/`). 결정·가정: DESIGN.md 4절 '방 조명'. **실제 추정값·인증·텍스처는 기기에서만 확인 가능** → 기기 확인 순서 15.
 
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 75개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
+- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 91개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
@@ -66,7 +67,7 @@
   5. 끝: `xcrun simctl shutdown 2B382FBC-8B2B-4A4D-9CA7-042F3786B869`
   - 통과 모습: 방 안 격자 바닥 위에 펭귄이 바로 서서 나를 보고 움직임. 예: `out/g2s/sim25_final.png`
   - 프레임 CSV(이슈 #4): 3번 명령 앞에 `SIMCTL_CHILD_LS4D_CSV=1 SIMCTL_CHILD_LS4D_CSV_FRAMES=300`을 붙인다 → 콘솔 `frame CSV: on, …/Documents/frames-<시각>-<n>.csv`·`frame CSV: file 1 …`. 꺼내기: `cp "$(xcrun simctl get_app_container 5D3DDA04-E68B-4950-8467-59A644F3F467 com.example.LifeSize4D data)"/Documents/frames-*.csv out/issue4/` (시뮬레이터가 켜져 있을 때). 요약: PR #19가 머지되면 `python3 tools/analyze_frames.py --nominal-ms 16.67 out/issue4/frames-*.csv`(matplotlib 필요, 결과 `out/frame-analysis/`)
-  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_HAND_LOG=1`(손 관절 기록을 바로 시작, 이슈 #13), `LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_GHOST=1`('Ghost at original'을 켠 채로 시작, 원안 잔상), `LS4D_DEPTH_PASS=1`, `LS4D_DEPTH_CULL=1`(깊이 단계 컬링, 이슈 #5), `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
+  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_HAND_LOG=1`(손 관절 기록을 바로 시작, 이슈 #13), `LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_GHOST=1`('Ghost at original'을 켠 채로 시작, 원안 잔상), `LS4D_DEPTH_PASS=1`, `LS4D_DEPTH_CULL=1`(깊이 단계 컬링, 이슈 #5), `LS4D_AUTO_LIGHT=1`('Auto (room light)'를 켠 채로 시작, 이슈 #15), `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
 
 ## 측정값
 | 항목 | 값 | 조건 |
@@ -83,6 +84,7 @@
 | 파일 속 이동(한 주기, 1.0 m 기준) | penguin_walk 앞 +259 / 옆 −53 mm, flamingo +187, cat_rotate +214, seal +140, fluffy_fur +134, bear2 −105, bear +5, penguin_slide −15 | `--stride`, 61단계, 불투명도 ≥ 0.1 |
 | 웹 곡선 차이 | 편집기(자연 3차) vs 이동(균등 CR) 최대 57.6 mm / 4.5단위 경로(1단위 = 1 m로 볼 때). 우리 경로 → 웹 내보내기 → 웹 재생 최대 6.1 mm / 4.35 m | ScenePath 테스트 |
 | 색감 조절 | 기본값: 바꾸기 전과 PSNR inf(바이트 동일, t 0/0.25, gamma·linear·world). 조절값(0.5/+0.5/0.5): 알파·깊이 바이트 동일, 합성 결과 vs 선형 예측 87 dB. GPU 4.59 → 4.44 ms(기본) / 4.44 ms(조절) | 맥 하네스, 800² / 1920² × 2뷰 300프레임 |
+| 방 조명 자동 색(이슈 #15) | cube 평균: 균일색 오차 < 1e-5, 면 1~6 → 3.5, 입체각 가중·mip 선택 확인. 추정기: 1 τ 뒤 63%, 기준 대비 EV·색온도, 범위 제한. 기기 미측정 | 맥 `swift test`(AmbientLightTests 16개) |
 | 시뮬레이터(27.2) 프레임 CSV | 300프레임: 간격 p50 / p95 16.67 / 16.67 ms, 1.5배(25 ms) 넘는 간격 2개(시작 직후 33.3 ms), GPU p50 / p95 0.15 / 0.27 ms(의미 없음), 정렬 0.3~0.7 ms. 로그 평균 vs CSV 평균: 첫 구간 17.04 = 17.04 ms, 둘째 구간 16.667 ms(예전 식이면 16.854) | `LS4D_CSV=1 LS4D_CSV_FRAMES=300`, Debug, 깊이 단계 끔, `docs/evidence/issue-4/` |
 | 바닥 표시점 복원(시뮬레이터 27.2) | 저장 뒤 재실행, 표시점 20° 회전 + x 0.3 m: 현재·원안·수정안 자리 차 0.38 / 0.10 / 0.38 mm(로그 반올림 한계), yaw 차 0.00°, `window check 0.0 mm`. 1 cm 어긋난 재지정: 원점 1.1 cm·방향점 1.4 cm·축 0.19°·오브젝트 0.8 cm | 시험 훅 `LS4D_MARKS`, `docs/evidence/issue-11/` |
 | 원안 잔상(이슈 #9) | 끔: 바꾸기 전과 바이트 동일(5조건). 잔상 알파 중앙값: splat ×0.3 = 0.996, 레이어 ×0.3 = 0.300. GPU 4.68~4.75 ms(끔) → 6.65~6.70 ms(켬), 정렬 0.29~0.31 → 0.79~1.32 ms | 맥 하네스, 1920² × 2뷰 300프레임, 번갈아 3회 |
@@ -143,6 +145,7 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
    5. 붙일 것: `hand log:` 줄 전부. 행 수가 0에서 안 늘면 `ARKitSession.run failed`나 권한 줄을 붙인다(별도 세션 가정이 틀린 경우 — DESIGN.md 9절). 꺼내기(맥 터미널, 저장소 폴더, 기기 연결): `xcrun devicectl device copy from --device <기기 이름 또는 UDID> --domain-type appDataContainer --domain-identifier <번들 ID> --source Documents --destination out/device-hands` → `out/device-hands/hands-*.csv`.
 13. **원안 잔상(이슈 #9)**: 가구 뒤처럼 가려지는 자리에 놓고 'Save original' → X·Z로 옮겨 'Save revision' → **Ghost at original** 켜기. 볼 것: 원안 자리에 반투명 펭귄이 같은 동작(t)으로 보이는가, 가구 뒤면 잔상도 가구에 가려지는가, 'Original ↔ Revision'으로 원안을 보면 잔상이 사라지고 수정안으로 돌아오면 다시 나타나는가, 잔상 너머로 방이 비쳐 보이는가(30%가 사진에서 너무 옅거나 진하지 않은가), Debug에서 깊이 단계를 켜고 머리를 좌우로 움직일 때 잔상만 흔들리지 않는가(잔상은 깊이를 쓰지 않음). 붙일 것: `placement: … | ghost (x, z) yaw …` 줄, 켰을 때와 껐을 때의 `frame …` 줄(`cpu sort`·`gpu`). 찍을 것: 같은 자리에서 '수정안 + 잔상' 사진 1장(포트폴리오 핵심 컷).
 14. **깊이 단계 컬링(이슈 #5) — 깊이 끔 / 켬 / 켬 + 컬링 × 300프레임 × 3회**: 7번과 같이 `LS4D_CSV=1`, `LS4D_CSV_FRAMES=300`으로 실행하고, Debug에서 'Splat depth pass'와 'Depth pass culling'을 바꿔 가며 A(깊이 끔) → B(깊이 켬) → C(켬 + 컬링) 순서로 3번 돌린다(파일 9개). CSV 헤더 끝의 `depthCull=true|false`와 콘솔 `frame CSV: file N … depthPass … depthCull …`으로 구분된다. 볼 것: C에서 손을 펭귄 앞뒤로 움직일 때 손 가림이 B와 같아 보이는가(깊이는 같아야 함). 붙일 것: CSV 9개, `frame …` 줄 몇 개(`depthPass on, culled`).
+15. **방 조명 자동 색(이슈 #15)**: 밝은 방에서 펭귄을 보며 색감 슬라이더를 방에 맞춘 뒤 'Auto (room light)'를 켠다(창 문구가 'Adding +0.0 EV, temperature +0.00'). 그다음 (a) 방 불을 끄거나 줄이고, (b) 전구색 조명만 켠다. 볼 것: 펭귄이 몇 초 안에 방과 함께 어두워지거나 따뜻해지는가, 너무 많이·적게 바뀌지 않는가, 흔들리지 않는가. 'Auto'를 끄면 슬라이더 값으로 돌아오는가. 처음에 창 문구가 'not available'이면 `ARKit support:` 줄의 `light=` 값과 `ARKit:` 오류 줄을 붙여 준다. 붙일 것: 밝을 때·어두울 때 같은 자리 사진 2장(Auto 켬), 콘솔 `room light: …` 줄 몇 개(밝을 때·어두울 때).
 
 ## 함정·주의
 - json 카메라 그대로 보면 오브젝트가 거꾸로다. **축은 자산마다 다르다**(DESIGN.md 7절 표): 위는 cat_rotate만 −y, 정면은 +x / −x / +z / 비스듬함. 사이드카 없이 새 자산을 쓰지 말 것.
@@ -158,6 +161,10 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 - 시뮬레이터 카메라(머리 (0,0,0), 정면)는 약 3 m 안쪽 바닥을 못 본다 → 바닥 점·격자를 보려면 표시점·오브젝트를 3 m 넘게 둔다(이슈 #11).
 - 창의 Debug를 펼치면 창이 시뮬레이터 화면보다 길어진다(아래 'Hand joint log'의 상태 줄이 잘림, 이슈 #13). 기기에서는 창을 옮겨 본다.
 
+## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #15 방 조명 자동 색
+- 새 파일: `Renderer/Sources/SplatCore/AmbientLight.swift`(`AmbientLightReading`·`AutoLightCorrection`·`AmbientLightEstimator`·`EnvironmentCubeAverager`), `Renderer/Tests/SplatCoreTests/AmbientLightTests.swift`(15개), `App/LifeSize4D/RoomLight.swift`(`RoomLightTracker`)
+- `Shaders/SplatShaders.metal`(`averageEnvironmentCube` 커널만 추가), `App/LifeSize4D/WorldSensing.swift`(공급자, `onEnvironmentProbe`), `RenderSettings.swift`(`isAutoLightEnabled`, `LS4D_AUTO_LIGHT`, SharedRenderState의 추정기), `LifeSize4DApp.swift`(켤 때 기준), `FrameRenderer.swift`(연결, 색 합산), `ControlView.swift`(`AutoLightRow`), `DebugControls.swift`(기준 버튼)
+- 문서 `docs/DESIGN.md`(4절 '방 조명', 12절), `docs/HANDOFF.md`, `CHANGELOG.md`
 ## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #5 깊이 단계 해석적 컬링
 - `Renderer/Sources/SplatCore/Shaders/SplatShaders.metal`(function constant `kIsDepthCullEnabled`, `kDepthCullMargin`), `SplatRenderer.swift`(깊이 파이프라인 끔·켬, `isDepthCullEnabled`, `depthCullQuadRadius`), `FrameTelemetry.swift`(`FrameRunConditions.isDepthCullEnabled`, 헤더 `depthCull`)
 - `Renderer/Sources/SplatHarness/main.swift`(`--depth-cull`, 원시 깊이 `_depth.f32`), 테스트 `DepthCullTests.swift`(3개)·`FrameTelemetryTests`(1개)

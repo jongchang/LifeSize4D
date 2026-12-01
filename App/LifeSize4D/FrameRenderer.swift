@@ -37,6 +37,8 @@ final class FrameRenderer: @unchecked Sendable {
     private let commandQueue: MTLCommandQueue
     private let splatRenderer: SplatRenderer
     private let extras: SceneExtrasRenderer
+    /// Room-light readings from the environment probes (issue #15); applied while 'Auto (room light)' is on.
+    private let roomLight: RoomLightTracker
     private let world: WorldSensing
 
     private let asset: SplatvAsset
@@ -102,6 +104,8 @@ final class FrameRenderer: @unchecked Sendable {
         splatRenderer = try SplatRenderer(device: device, configuration: config)
         splatRenderer.colorMode = .linear   // DESIGN.md section 4
         extras = try SceneExtrasRenderer(splatRenderer: splatRenderer)
+        roomLight = try RoomLightTracker(splatRenderer: splatRenderer, state: state)
+        world.onEnvironmentProbe = { [roomLight] anchor in roomLight.handle(anchor) }
 
         // TODO(opus): asset picker and multiple objects (G5). One bundled asset for now.
         guard let url = Bundle.main.url(forResource: "penguin_walk", withExtension: "splatv") else {
@@ -307,13 +311,17 @@ final class FrameRenderer: @unchecked Sendable {
                   floorY: floor.y, floorSource: floor.source.rawValue, anchor: placementAnchor, placement: place, t: t,
                   assetName: asset.name, realHeightM: realHeightM))
         let grounded = grounding.groundedTransform(realHeightM: realHeightM)
+        // Manual color, plus the room-light correction while 'Auto (room light)' is on (issue #15); the ghost uses
+        // the same color.
+        let colorAdjustment = settings.isAutoLightEnabled
+            ? settings.colorAdjustment(adding: state.roomLightCorrection) : settings.colorAdjustment
         let solidOpacity = asset.hasUniformTrbf && settings.solidTemporalOpacity
         splatRenderer.updateObject(Self.placedObjectIndex, model: place.transform(floorY: floor.y) * grounded, time: t,
-                                   solidOpacity: solidOpacity, colorAdjustment: settings.colorAdjustment)
+                                   solidOpacity: solidOpacity, colorAdjustment: colorAdjustment)
         // Same asset, t and color at the original placement, composited at PlacementComparison.ghostOpacity under
         // everything else (encodeTranslucentLayer below); opacity 0 = off (not evaluated, sorted or drawn).
         splatRenderer.updateObject(Self.ghostObjectIndex, model: ghostPlace.map { $0.transform(floorY: floor.y) * grounded },
-                                   time: t, solidOpacity: solidOpacity, colorAdjustment: settings.colorAdjustment,
+                                   time: t, solidOpacity: solidOpacity, colorAdjustment: colorAdjustment,
                                    opacity: ghostPlace != nil ? PlacementComparison.ghostOpacity : 0)
         splatRenderer.lowPassPx2 = settings.lowPassPx2
         splatRenderer.depthAlphaThreshold = settings.depthAlphaThreshold

@@ -35,7 +35,13 @@ final class AppModel {
     var showImmersiveSpace = false
     var immersiveSpaceIsShown = false
     var isFirstLaunch = true
-    var settings = RenderSettings.fromEnvironment() { didSet { renderState.settings = settings } }
+    var settings = RenderSettings.fromEnvironment() {
+        didSet {
+            renderState.settings = settings
+            // The room at the moment 'Auto (room light)' is turned on is the reference (issue #15).
+            if settings.isAutoLightEnabled, !oldValue.isAutoLightEnabled { renderState.useCurrentRoomLightAsReference() }
+        }
+    }
     var isPaused = false { didSet { renderState.isPaused = isPaused } }
     /// Placement window values (PlacementControls.swift). Editing them after a save or switch makes an unsaved edit.
     var placementPose = PlacementPose.fromEnvironment() {

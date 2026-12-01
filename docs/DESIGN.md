@@ -55,6 +55,13 @@
 - **검토한 대안**: (1) 풀스크린 후처리 패스 — 중간 타깃과 1920² × 2뷰 추가 패스가 필요하고, 접촉 그림자·격자까지 같이 바뀐다. (2) CPU에서 파일 색(8비트)을 다시 써서 올리기 — 버퍼 재업로드, 8비트 양자화, 슬라이더를 끌 때마다 6만 개 갱신. (3) 3×3 색 행렬 유니폼 — 더 일반적이지만 36 B 이상이라 구조체가 커진다(지금 필요한 것은 세 손잡이뿐).
 - **가정**: 색온도 범위 ±0.5 stop(R/B 비 최대 2배, 대략 3,500 K 백열등 쪽까지)이 실제 방 조명에 충분하다 — 기기에서 맞춰 보고 모자라면 `temperatureStops`(Swift `ColorAdjustment`와 셰이더 `kTemperatureStops`를 함께) 키운다. `[0, 1]` 자름은 사전곱 'over'가 성립하게(rgb ≤ 1) 하고, `rgba16Float` 드로어블에서 1을 넘는 값이 EDR로 더 밝게 보이는 일을 막는다(EDR 동작 자체는 확인 안 함). 감마 모드(하네스 기본, 웹 방식)에서는 sRGB 값에 그대로 적용된다 — 앱은 선형 모드만 쓴다.
 
+### 방 조명에 맞춘 자동 노출·색온도 (2026-12-01, 이슈 #15)
+- **결정**: ARKit `EnvironmentLightEstimationProvider`(visionOS 2.0+, `isSupported`일 때만)의 `EnvironmentProbeAnchor.environmentTexture`(cube, 선형 HDR, Display P3 — SDK `environment_light_estimation.h` 76~92행)를 GPU에서 평균한다. 6면, 면 크기 16에 가까운 mip, 입체각 가중 `1/(1+u²+v²)^1.5`(`averageEnvironmentCube`, 스레드그룹 하나). 평균을 선형 sRGB로 바꾸고 `cameraScaleReference`를 곱해 휘도 L과 R/B 비를 얻는다. **창의 'Auto (room light)'를 켠 순간의 방을 기준**으로, 자동 EV = log2(L / L기준)([−2, +1]), 자동 색온도 = log2((R/B) / (R/B)기준) / (2 × 0.5)([−1, 1], `temperature`가 R/B 비를 2^t로 바꾸므로)를 수동 값에 더한다(노출은 EV끼리, 색온도는 더한 뒤 [−1, 1]로 자름, 채도는 수동만). 시간 평활은 로그 공간 지수 평활(시간 상수 1 s)로 한다. 기본은 끔이고, Debug 'Use this room as reference'로 기준을 다시 잡는다.
+- **이유**: (1) 절대값이 아니라 **기준 대비**로 정한 까닭: `cameraScaleReference`의 단위와 '어느 밝기에서 촬영 색이 맞는가'를 알 수 없고, 프로브 색이 이미 화이트밸런스된 값인지도 문서에 없다. 기준 방에서는 사람이 슬라이더로 맞추고, 자동은 거기서 달라진 만큼만 따라가게 하면 어느 쪽이든 틀리지 않는다. (2) 빛 2배 = +1 EV(비율 1:1): 반사 물체는 조도에 비례해 밝아진다. (3) 평균은 '전체 노출·화이트밸런스' 맞춤이 범위이므로 방향을 버린다(방향성 조명·재조명은 범위 밖). (4) 프로브가 오지 않아도 토글을 켠 그 순간에 기준이 잡히도록, 자동이 꺼져 있어도 프로브를 읽어 둔다(16² × 6 텍셀 축소 한 번, 최소 0.25 s 간격).
+- **검토한 대안**: (a) 절대 기준(L기준 상수) — 근거가 없는 숫자가 하나 생기고 방에 따라 크게 틀릴 수 있어 기각. (b) 카메라 프레임(`CameraFrameProvider`)의 평균 — 엔터프라이즈 권한이 필요하고 노출이 자동이라 기각. (c) 프로브를 CPU로 읽기 — private 저장일 수 있고(확인 안 됨) GPU 축소가 간단하다. (d) 수동 값을 자동으로 덮어쓰기 — 이슈가 '합산'을 요구하고, 사람이 맞춘 값을 잃는다.
+- **확인한 것**: 맥 단위 테스트 16개(색역 밖의 주황빛은 값을 버리지 않고 따뜻한 쪽 한계로). 합성 cube 텍스처로 균일색 평균, 면 값 1~6 → 3.5(면마다 입체각이 같음), 면 가운데만 밝을 때 텍셀 비율보다 큰 값(입체각 가중 — 가중을 빼면 실패), mip 선택. 추정기의 기준·평활(1 τ 뒤 63%)·범위·되돌아간 시간, 수동과 합산(자동 0이면 수동과 같은 값). 하네스 5조건은 main과 바이트 동일(셰이더 라이브러리에 커널만 추가). 27.2 시뮬레이터에서는 `isSupported` false(`light=false`) → 토글 비활성 문구, 수동만. GPU 축소가 실패하면(command buffer status) 값을 쓰지 않고, 스레드 수가 커널과 다르면 커널이 가중치 0을 돌려 값이 없다.
+- **가정(기기 확인)**: `environmentTexture`가 `shaderRead`로 읽힌다. Display P3는 D65 백색이다. 프로브 갱신 주기와 `cameraScaleReference`가 방 밝기 변화를 따라간다. world sensing 외의 인증은 필요 없다(런타임에 확인하고, 다르면 시작하지 않고 로그를 남김). 
+
 ## 5. 깊이 — 한 패스 안에서 4단계
 역방향 Z, clearDepth 0. 한 `MTLRenderCommandEncoder` 안에서 순서대로:
 1. **방 메시(기기 전용)**: 깊이만 쓰기(colorWriteMask 없음). 실제 가구가 가상 오브젝트를 가리게 하는 가림막.
@@ -257,6 +264,7 @@
 | 색감 조절: 기본값 = 바꾸기 전, 알파·깊이 불변 | 하네스 `--exposure/--temperature/--saturation` + `tools/compare.py` | 기본값 PSNR inf, 조절값 알파·깊이 바이트 동일, `docs/evidence/color-adjust/` |
 | 원안 잔상: 끄면 바꾸기 전과 같음, 레이어 = 0.3 × 잔상, 깊이 안 씀 | 하네스 `--ghost-x/--ghost-z/--ghost-opacity` + `cmp`, 1-splat GPU 테스트 4개 | 5조건 바이트 동일, 잔상 알파 중앙값 0.300, `docs/evidence/issue-9/` |
 | 깊이 단계 해석적 컬링: 색 동일, 깊이 같음, 비용 | 하네스 `--depth-cull` + 원시 깊이 `_depth.f32` 비교, `--bench`, 1-splat GPU 테스트(`DepthCullTests`) | 색 바이트 동일, 깊이 13~42 px만 다름(반올림), GPU 4.70 → 3.30 ms, `docs/evidence/issue-5/` |
+| 방 조명 자동 색: cube 평균·추정기·합산 | `cd Renderer && swift test`(`AmbientLightTests` 16개), 하네스 5조건 `cmp`, 27.2 시뮬레이터 | 통과, 바이트 동일, 시뮬레이터는 지원 안 됨 → 수동만. 기기에서만 실제 추정값 |
 | 스테레오(2층 타깃 + 정점 증폭) | `SplatHarness --stereo` | 시차 25.8 px(기대 23~25 px, 방향 맞음), `out/g3/world_stereo_LR.png` |
 | 가림막·그림자·격자 | `SplatHarness --world --extras`, 시뮬레이터 `LS4D_TEST_BOX=1` | `out/g3/world_extras_t025_over_white.png`, `out/g2s/sim25_box_zoom.png` |
 | 앱 프레임 루프 | 2.5 시뮬레이터 시험 실행 | `out/g2s/sim25_final.png`, 콘솔 로그 |
