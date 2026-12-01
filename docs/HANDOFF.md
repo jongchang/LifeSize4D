@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-01 (이슈 #39 앞 건 — 복원하면 보류된 배치 요청을 버림, 브랜치 `fix/restore-drops-held-placement`. 그 전: #9·#5·#15 머지(PR #33·#37·#38). 다음: 아래 '기기 확인 순서' 13~15를 main에서)
+- 마지막 갱신: 2026-12-01 (이슈 #41 — 추적 제한 중 화면 배치 유지와 #39 복원 순서 검증, PR #45. 다음: 아래 '기기 확인 순서' 13~15를 main에서)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -42,7 +42,7 @@
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 95개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
+- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 98개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
@@ -122,6 +122,8 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
    - Xcode로 꺼내기(대안): Window → Devices and Simulators → 기기 선택 → Installed Apps에서 LifeSize4D 선택 → 아래 '⋯'(톱니) → Download Container… → 저장한 `.xcappdata`를 Finder에서 우클릭 → 패키지 내용 보기 → `AppData/Documents/frames-*.csv`. (Xcode 15~16에서 쓰던 메뉴 이름. 27.2에서 이름이 다르면 알려 달라 — 확인 안 됨)
    - 붙일 것: CSV 6개(또는 `out/device-csv/` 폴더째), 콘솔의 `frame CSV:` 줄과 `frame …` 줄 몇 개. 열 상태(`thermalState`)가 `serious` 이상이면 잠시 쉬었다가 다시.
 8. **추적이 제한될 때 배치 보류(이슈 #10)**: 펭귄이 보이는 상태에서 (a) 손바닥으로 기기 앞 카메라들을 2~3초 가리거나 아주 어두운 곳을 보게 한다 → 창의 `Tracking:` 줄이 `limited` 또는 `noAnchor`로 바뀌는가(Xcode 콘솔 `tracking: …`). (b) 가린 채로 'Place in front of me'를 누른다 → 펭귄이 그 자리에 그대로 있고 창에 `placement on hold`, 콘솔 `placement: request held …`. (c) 손을 떼고 다른 방향을 본다 → 회복되는 순간 지금 보는 방향 앞에 다시 놓이고 콘솔 `placement: tracking recovered …`·`… (re-placed after tracking recovered)`. 붙일 것: `tracking:`·`placement:` 줄 전부. 가려도 `tracked`에서 바뀌지 않으면 그대로 알려 준다(기기에서 제한 상태를 만드는 방법을 다시 찾는다). 앱을 처음 켤 때 추적이 늦게 잡히면 `Tracking: … placement on hold` 뒤 첫 배치가 되는 것도 정상.
+   - **창 값·바닥 높이 보류(이슈 #41)**. 제한 중 거리·X/Z·yaw를 바꾸거나 원안·수정안을 전환한다. 본체와 잔상의 월드 위치·향은 유지되고 회복되는 첫 프레임에 최신 배치가 적용되어야 한다. 바닥 높이의 센서 갱신도 회복 시 함께 반영한다. **붙일 것**은 제한 시작부터 회복 첫 배치까지의 `tracking:`·`placement:` 줄과 제한 중 바꾼 창 값이다.
+   - **복원·저장(이슈 #39·#41)**. 11번에서 표시점을 미리 잡은 뒤, 제한 중 Place → Restore와 Restore → Place를 각각 시도한다. 첫 순서는 기존 보류 요청이 지워지고 회복 때 복원 위치가 표시된다. 둘째 순서는 새 요청이 보류됐다가 처리된다. 복원 접수 뒤 제한 중에도 Save를 눌러 저장할 수 있다. **붙일 것**은 두 순서의 `tracking:`·`placement:`·`layout: restored` 줄과 Save 뒤 `layout: saved` 줄 또는 창의 저장 상태다.
 9. **배치 최소 앞 거리(이슈 #22)**: Distance를 0.5 m로 두고 Z(toward you +)를 끝까지(+1.50) 당긴다 → 펭귄이 0.5 m 앞에서 멈추고(발밑·뒤로 가지 않음) Z 아래에 `Too close: stays 0.50 m in front`. Z를 0으로 돌리면 문구가 사라지는가(창 높이는 그대로). 붙일 것: `placement:` 줄(object 좌표, 묶였으면 끝에 `(front clamped to 0.50 m)`).
 10. **#23 재현 — 시스템이 몰입 공간을 닫은 뒤 다시 열기(코드는 아직 안 고침)**: 목적은 '앱 밖의 동작으로 몰입 공간이 닫혔을 때 창이 그걸 알고 다시 열 수 있는가'를 확인하는 것.
    1. 앱을 켜서 펭귄이 보이는 상태, 창의 Debug는 접힌 채(창 맨 위에 'Open immersive space' 버튼이 **없어야** 정상).
