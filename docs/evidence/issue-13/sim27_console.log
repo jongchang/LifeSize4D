@@ -1,0 +1,6 @@
+# 27.2 simulator, LS4D_HAND_LOG=1 LS4D_SHOW_DEBUG=1 (dedicated simulator LifeSize4D-AVP-floor)
+[LifeSize4D] hand log: starting (LS4D_HAND_LOG=1)
+[LifeSize4D] hand log: joint order matches the CSV columns (27 joints)
+[LifeSize4D] hand log: HandTrackingProvider.isSupported = false, not recording
+[LifeSize4D] immersive space opened
+[LifeSize4D] ARKit support: world=true plane=false mesh=false hand=false

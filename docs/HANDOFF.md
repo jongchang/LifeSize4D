@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-01 (이슈 #10 머지(PR #34) 뒤, 이슈 #22 배치 최소 앞 거리 + #23 재현 절차 — 브랜치 `fix/placement-min-distance`, PR #35)
+- 마지막 갱신: 2026-12-01 (이슈 #13 손 관절 기록 — 브랜치 `feat/hand-joint-log`, PR #40. #11은 PR #36에서 따로 진행)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -29,6 +29,7 @@
 - **프레임별 CSV(2026-12-01, 이슈 #4, PR #25)**: `LS4D_CSV=1`이면 앱 Documents에 `frames-<시작시각>-<번호>.csv` — drawable(= command buffer)마다 한 행: frameID·drawableIndex·target·commandBufferID·intervalMs·sortMs·encodeMs·gpuStartS·gpuEndS·splats·trackingState·t·thermalState. 첫 줄 `# build=…,depthPass=…,quality=…,foveation=…,layout=…,views=…,segment=…`. 깊이 단계나 (포비에이션 켬일 때) quality가 바뀌면 기록을 멈추고 45프레임 그대로면 새 파일, `LS4D_CSV_FRAMES=N`이면 파일마다 N프레임. 열 이름은 Codex의 `tools/analyze_frames.py`(PR #19)와 같고, 27.2 시뮬레이터 300프레임 CSV를 그 스크립트가 그대로 읽음(p50/p95 16.67 ms, GPU 행 300/300) — `docs/evidence/issue-4/`. 함께 **1.5초 로그의 간격 평균 분모를 고침**: 첫 구간 뒤에도 89로 나눠 60 Hz에서 16.85 ms로 나왔다(측정값 표의 예전 값). 결정: DESIGN.md 9절 '프레임별 CSV'. **기기 측정(깊이 단계 끔/켬 × 300 × 3)은 아직** → 기기 확인 순서 7번.
 - **추적이 제한될 때 배치 보류(2026-12-01, 이슈 #10, PR #34)**: 머리 추적을 `tracked / limited / noAnchor / notSupported`로 나눠, 배치(첫 배치·'Place in front of me')는 `tracked`(위치·방향 모두 추적)와 `notSupported`(world tracking 없음, 예전 동작)에서만 확정한다. 제한 중 요청은 보류하고 마지막 유효 배치를 유지, 회복되면 처리(로그 `placement: request held …` → `tracking: tracked` → `placement: tracking recovered …` → `placement: … (re-placed after tracking recovered)`). 가짜 바닥 높이도 추적된 머리 위치로만 정한다. 창의 'Place in front of me' 아래에 `Tracking: …` 줄. 판단은 `SplatCore/PlacementHold.swift`(테스트 9개), 앱 쪽은 `TrackingHold.swift`. 27.2 시뮬레이터에서 시험 경로 `LS4D_TRACKING_TEST=4`로 보류 → 회복 3주기(8·16·24초 = frame 481·960·1440에 다시 배치), 창 캡처 — `docs/evidence/issue-10/`. 결정: DESIGN.md 6절 '추적이 제한될 때'. **기기에서 카메라를 가려 재현하는 확인은 아직** → 기기 확인 순서 8번.
 - **배치 최소 앞 거리(2026-12-01, 이슈 #22, PR #35)**: 전에는 Distance만 ≥ 0.1 m로 보정한 뒤 Z를 빼서, 창에서 고를 수 있는 값만으로 오브젝트가 발밑(Distance 1.5 · Z +1.5)이나 1 m 뒤(0.5 · +1.5)에 놓였다. **사용자 결정(2026-12-01): 앞에만 두고 최종 앞 거리(Distance − Z)를 0.5 m(Distance 슬라이더 최솟값) 이상으로 묶는다.** X·Yaw는 묶지 않는다. 묶이면 창의 Z 아래에 `Too close: stays 0.50 m in front`. 계산은 `SplatCore/Placement.swift`(`forwardDistanceM`·`isForwardDistanceClamped`), 테스트 5개(원점·회전 anchor × Distance·Z·X 끝값, 다시 놓기). 순수 계산이라 시뮬레이터 실행은 생략. 기기 확인 9번. 같은 PR에 **이슈 #23(시스템이 몰입 공간을 닫은 뒤 다시 열기) 기기 재현 절차** — 기기 확인 10번, 코드는 재현 뒤.
+- **손 관절 기록(2026-12-01, 이슈 #13 선택, PR #40)**: 창 Debug 안 **Hand joint log** — 조명·반지·소매 태그, Start/Stop, 행 수. Start하면 기록하는 동안만 쓰는 `ARKitSession` + `HandTrackingProvider`로 손 업데이트마다 `Documents/hands-<시각>-<태그>.csv` 한 행(손 앵커 방 자세 + 관절 27개 앵커 좌표·추적 여부, 119열). 서식 `SplatCore/HandJointTelemetry.swift`(테스트 6개), 결정: DESIGN.md 9절 '손 관절 기록'. 27.2 시뮬레이터: `JointName.allCases` 27개 이름·순서가 CSV 열과 일치, 손 추적 미지원이라 기록 안 함 — `docs/evidence/issue-13/`. **실제 기록은 기기에서만** → 기기 확인 순서 12번.
 - 코드 준비 끝, 기기 확인 대기: **G4**(방 메시 깊이 가림, 접촉 그림자, 손 가림). 가림·그림자 경로는 맥 하네스와 시뮬레이터에서 상자 대역으로 동작 확인.
 - 막힌 것: 없음.
 - **실행해 보지 못한 것**: 포비에이션 켬 상태의 `renderQuality`(기기 전용) / `surfaceClassification`(시뮬레이터는 평면 미지원) / 뷰 2개 layered 스테레오(맥 하네스 `--stereo`로만 확인) / 실제 ARKit 평면·방 메시·손 가림 / 90 Hz.
@@ -58,7 +59,7 @@
   5. 끝: `xcrun simctl shutdown 2B382FBC-8B2B-4A4D-9CA7-042F3786B869`
   - 통과 모습: 방 안 격자 바닥 위에 펭귄이 바로 서서 나를 보고 움직임. 예: `out/g2s/sim25_final.png`
   - 프레임 CSV(이슈 #4): 3번 명령 앞에 `SIMCTL_CHILD_LS4D_CSV=1 SIMCTL_CHILD_LS4D_CSV_FRAMES=300`을 붙인다 → 콘솔 `frame CSV: on, …/Documents/frames-<시각>-<n>.csv`·`frame CSV: file 1 …`. 꺼내기: `cp "$(xcrun simctl get_app_container 5D3DDA04-E68B-4950-8467-59A644F3F467 com.example.LifeSize4D data)"/Documents/frames-*.csv out/issue4/` (시뮬레이터가 켜져 있을 때). 요약: PR #19가 머지되면 `python3 tools/analyze_frames.py --nominal-ms 16.67 out/issue4/frames-*.csv`(matplotlib 필요, 결과 `out/frame-analysis/`)
-  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
+  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_HAND_LOG=1`(손 관절 기록을 바로 시작, 이슈 #13), `LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_DEPTH_PASS=1`, `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
 
 ## 측정값
 | 항목 | 값 | 조건 |
@@ -116,6 +117,13 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
    4. 다시 열기: 버튼이 보이면 한 번 누른다. 안 보이면 Debug의 'Immersive space'를 껐다 켠다. 펭귄이 다시 나오는가, 몇 번 눌러야 했는가.
    5. 붙일 것: 2단계 동작마다 Xcode 콘솔의 `layer invalidated, render loop ends` · `immersive space opened` · `immersive space failed to open` 줄(있는 것만, 시각 포함), 3단계 창 사진 한 장, 4단계 결과. 이 결과로 #23의 고칠 방법(몰입 공간 쪽 `onDisappear`·`scenePhase`로 `showImmersiveSpace`를 맞출지)을 정한다.
 
+12. **손 관절 기록(이슈 #13, 선택 — 시간이 남을 때)**: 몰입 공간이 열린 상태(펭귄이 보임)에서 창 Debug를 펼쳐 아래 'Hand joint log'.
+   1. 조건 태그를 지금 상태로 고른다: Lighting(bright = 평소 방 조명 / dim = 조명을 줄인 방), Ring(반지 낌 여부), Sleeve(bare = 손목 드러남 / sleeve = 소매가 손목을 덮음).
+   2. 'Start' → 처음이면 손 추적 권한 창에서 허용. 콘솔 `hand log: joint order matches …`·`hand log: recording hands-<시각>-<태그>.csv`. 창의 행 수가 1초마다 늘어야 한다(양손이 보이면 초당 약 180행 예상).
+   3. 1~2분 동안 손을 앞에 두고 엄지를 검지 옆면에 대고 문지르기·두드리기 같은 작은 동작을 섞는다(동작 메모를 시각과 함께 적어 두면 나중에 맞추기 쉽다). → 'Stop' → 콘솔 `hand log: stopped, N rows …`.
+   4. 조건을 바꿔 반복(가능한 만큼: bright/dim × 반지 × 소매).
+   5. 붙일 것: `hand log:` 줄 전부. 행 수가 0에서 안 늘면 `ARKitSession.run failed`나 권한 줄을 붙인다(별도 세션 가정이 틀린 경우 — DESIGN.md 9절). 꺼내기(맥 터미널, 저장소 폴더, 기기 연결): `xcrun devicectl device copy from --device <기기 이름 또는 UDID> --domain-type appDataContainer --domain-identifier <번들 ID> --source Documents --destination out/device-hands` → `out/device-hands/hands-*.csv`.
+
 ## 함정·주의
 - json 카메라 그대로 보면 오브젝트가 거꾸로다. **축은 자산마다 다르다**(DESIGN.md 7절 표): 위는 cat_rotate만 −y, 정면은 +x / −x / +z / 비스듬함. 사이드카 없이 새 자산을 쓰지 말 것.
 - 모든 동물 자산의 trbf_center = trbf_scale = 0.5(SPEC의 '0~0.5'와 다름) → 웹 식 그대로면 t 양 끝에서 전체가 0.37배로 흐려진다. 앱 기본은 솔리드 모드(DESIGN.md 8절). G1 비교는 솔리드 없이.
@@ -127,6 +135,12 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 - 27.2 시뮬레이터에서 `--console-pty`로 띄운 앱이 오류 없이 끝나면 앱 로그가 아니라 시스템 로그(`simctl spawn … log show`)에 원인이 있다.
 - penguin_walk는 t가 커질수록 최저점이 약 30 mm 올라간다(자산 특성, 다른 자산은 2~63 mm). 접지는 모든 t의 최저점 기준이라 t = 1 근처에서 살짝 떠 보일 수 있다.
 - `out/`·`build/`는 산출물이다(지워도 다시 만들 수 있음).
+- 창의 Debug를 펼치면 창이 시뮬레이터 화면보다 길어진다(아래 'Hand joint log'의 상태 줄이 잘림, 이슈 #13). 기기에서는 창을 옮겨 본다.
+
+## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #13 손 관절 기록
+- 새 파일: `Renderer/Sources/SplatCore/HandJointTelemetry.swift`(`HandRecordingConditions`·`HandJointSample`·`HandJointCSV`), `Renderer/Tests/SplatCoreTests/HandJointTelemetryTests.swift`(6개), `App/LifeSize4D/HandRecorder.swift`(`HandRecorder`·`HandCSVWriter`), `App/LifeSize4D/HandRecordingControls.swift`
+- 연결만: `LifeSize4DApp.swift`(`AppModel.handRecorder`), `DebugControls.swift`(섹션, `LS4D_HAND_LOG` 자동 시작)
+- 문서 `docs/DESIGN.md`(9·11·12절), `docs/HANDOFF.md`(기기 확인 12번), `CHANGELOG.md`, 증거 `docs/evidence/issue-13/`. 원본 `out/issue13/`
 
 ## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #10 추적 제한 시 배치 보류
 - 새 파일: `Renderer/Sources/SplatCore/PlacementHold.swift`(`PlacementTracking`·`PlacementHold`), `Renderer/Tests/SplatCoreTests/PlacementHoldTests.swift`(9개), `App/LifeSize4D/TrackingHold.swift`(`DeviceAnchor` → 추적 상태, `PlacementTrackingMonitor`, `TrackingTestHook`, `TrackingStatusRow`)
