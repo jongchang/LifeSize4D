@@ -28,10 +28,17 @@ struct PlacementControlsView: View {
                           step: Self.offsetStepM, valueText: String(format: "%+.2f m", model.placementPose.offsetXM))
             LabeledSlider(title: "Z (toward you +)", value: $model.placementPose.offsetZM, range: offsetRange,
                           step: Self.offsetStepM, valueText: String(format: "%+.2f m", model.placementPose.offsetZM))
+            // Issue #22: Distance − Z is kept at least minimumDistanceM, so pulling Z further has no effect. The line
+            // is always laid out (hidden when not clamped) so the window does not resize during a Z drag.
+            Text(String(format: "Too close: stays %.2f m in front", PlacementPose.minimumDistanceM))
+                .font(.caption)
+                .opacity(model.placementPose.isForwardDistanceClamped ? 1 : 0)
+                .accessibilityHidden(!model.placementPose.isForwardDistanceClamped)
             LabeledSlider(title: "Yaw", value: $model.placementPose.yawDegrees,
                           range: -PlacementPose.yawLimitDegrees...PlacementPose.yawLimitDegrees, step: Self.yawStepDegrees,
                           valueText: String(format: "%+.0f°", model.placementPose.yawDegrees))
             Button("Place in front of me") { appModel.renderState.requestPlacement() }
+            TrackingStatusRow()
             PlacementCompareButtonsRow()
             // Translucent copy at the saved original while the revision or an edit is shown (issue #9).
             Toggle("Ghost at original", isOn: $model.isOriginalGhostEnabled)

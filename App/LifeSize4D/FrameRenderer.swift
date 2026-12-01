@@ -49,6 +49,8 @@ final class FrameRenderer: @unchecked Sendable {
     /// (SharedRenderState.requestPlacement).
     /// TODO(opus): move/rotate with hands (G5, Packages/ScenePath FloorDrag / TwoHandTransform).
     private var placementAnchor: PlacementAnchor?
+    /// Holds placement while head tracking is limited (issue #10, TrackingHold.swift).
+    private var placementTracking = PlacementTrackingMonitor()
     /// Used until the first head pose arrives: 1.5 m ahead of the world origin, facing it.
     private static let fallbackPlacement = FloorPlacement(x: 0, z: -PlacementPose.defaultDistanceM, yaw: 0)
     /// Renderer objects: the placed object (the window values) and the translucent ghost of the saved original
@@ -169,6 +171,7 @@ final class FrameRenderer: @unchecked Sendable {
         while true {
             if layerRenderer.state == .invalidated {
                 appLog("layer invalidated, render loop ends")
+                state.placementTracking = PlacementTrackingStatus()   // the window must not show a stale state
                 world.stop()
                 return
             } else if layerRenderer.state == .paused {
@@ -186,6 +189,15 @@ final class FrameRenderer: @unchecked Sendable {
             return frame.queryDrawables()
         } else {
             return frame.queryDrawable().map { [$0] } ?? []
+        }
+    }
+
+    /// " (re-placed)" after "Place in front of me" (also when it was held for tracking), as before issue #10.
+    private static func placeLogSuffix(_ reason: PlacementHold.PlaceReason?) -> String {
+        switch reason {
+        case .requested: return " (re-placed)"
+        case .heldRequest: return " (re-placed after tracking recovered)"
+        case .first, nil: return ""
         }
     }
 
@@ -245,12 +257,15 @@ final class FrameRenderer: @unchecked Sendable {
 
         // Placement: the window values (distance, X/Z offsets, yaw) relative to the head pose captured at the
         // first valid pose or on request, on the floor. Only the placement changes here; playback is untouched.
-        let floor = world.floorY(headPosition: deviceAnchor != nil ? head : nil)
-        let canPlace = deviceAnchor != nil || !world.support.worldTracking
-        let placeRequested = state.takePlacementRequest()
+        // Issue #10: only a fully tracked head pose places the object or sets the fake floor; a request made
+        // while tracking is limited is held until it recovers.
+        let tracking = placementTracking.step(deviceAnchor: deviceAnchor,
+                                              isWorldTrackingSupported: world.support.worldTracking,
+                                              requested: state.takePlacementRequest(), time: presentation, state: state)
+        let floor = world.floorY(headPosition: tracking.tracking == .tracked ? head : nil)
         let placement = state.placement
         var reanchored = false
-        if canPlace, placementAnchor == nil || placeRequested {
+        if tracking.placeReason != nil {
             let anchor = PlacementAnchor(headTransform: headTransform)
             placementAnchor = anchor
             reanchored = true
@@ -277,7 +292,7 @@ final class FrameRenderer: @unchecked Sendable {
                               placement.variantName, place.x, floor.y, place.z, place.yawDegreesWrapped,
                               placement.pose.logDescription, ghostText ?? "off", head.x, head.y, head.z, floor.y,
                               floor.source.rawValue, deviceAnchor.map { "tracked=\($0.isTracked)" } ?? "nil", frameCount, t,
-                              playback.isPaused ? "true" : "false", placeRequested ? " (re-placed)" : ""))
+                              playback.isPaused ? "true" : "false", Self.placeLogSuffix(tracking.placeReason)))
             }
         }
         let grounded = grounding.groundedTransform(realHeightM: realHeightM)
