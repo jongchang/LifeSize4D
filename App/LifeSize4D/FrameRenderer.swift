@@ -263,7 +263,7 @@ final class FrameRenderer: @unchecked Sendable {
                                               isWorldTrackingSupported: world.support.worldTracking,
                                               requested: state.takePlacementRequest(), time: presentation, state: state)
         let floor = world.floorY(headPosition: tracking.tracking == .tracked ? head : nil)
-        let placement = state.placement
+        var placement = state.placement
         var reanchored = false
         if tracking.placeReason != nil {
             let anchor = PlacementAnchor(headTransform: headTransform)
@@ -274,6 +274,12 @@ final class FrameRenderer: @unchecked Sendable {
                 appLog("test box occluder enabled (LS4D_TEST_BOX=1)")
             }
             testBoxPlacement = placement.pose.base.resolved(in: anchor)
+        }
+        // Floor marks (issue #11, FloorRegistrationModel.swift): a restored layout replaces the anchor.
+        if let restored = state.floorRegistration.takeAnchorRequest() {
+            placementAnchor = restored.anchor
+            placement = restored.placement
+            reanchored = true
         }
         var place = Self.fallbackPlacement
         var ghostPlace: FloorPlacement?
@@ -295,6 +301,10 @@ final class FrameRenderer: @unchecked Sendable {
                               playback.isPaused ? "true" : "false", Self.placeLogSuffix(tracking.placeReason)))
             }
         }
+        let floorMarkDecals = state.floorRegistration.publish(
+            .init(headTransform: deviceAnchor?.originFromAnchorTransform, isTracked: tracking.tracking.canAnchorPlacement,
+                  floorY: floor.y, floorSource: floor.source.rawValue, anchor: placementAnchor, placement: place, t: t,
+                  assetName: asset.name, realHeightM: realHeightM))
         let grounded = grounding.groundedTransform(realHeightM: realHeightM)
         let solidOpacity = asset.hasUniformTrbf && settings.solidTemporalOpacity
         splatRenderer.updateObject(Self.placedObjectIndex, model: place.transform(floorY: floor.y) * grounded, time: t,
@@ -392,6 +402,7 @@ final class FrameRenderer: @unchecked Sendable {
                     let radius = max(grounding.footprintRMS * grounding.scale(realHeightM: realHeightM) * 2, 0.05)
                     decals.append(.contactShadow(center: SIMD3(centroid.x, floor.y, centroid.z), radius: radius))
                 }
+                decals.append(contentsOf: floorMarkDecals)
                 extras.encodeDecals(decals, encoder: encoder, frame: splatFrame,
                                     shouldDrawUnderExistingColor: splatFrame.translucentLayerOpacity != nil)
                 splatRenderer.encodeDraw(encoder: encoder, frame: splatFrame, writeDepth: settings.splatDepthPass)

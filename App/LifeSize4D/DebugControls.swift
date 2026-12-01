@@ -12,12 +12,15 @@ struct DebugSection: View {
     static let showDebugEnvironmentKey = "LS4D_SHOW_DEBUG"
     static var startsExpanded: Bool { ProcessInfo.processInfo.environment[showDebugEnvironmentKey] == "1" }
 
+    @Environment(AppModel.self) private var appModel
     @State private var isExpanded = DebugSection.startsExpanded
 
     var body: some View {
         DisclosureGroup("Debug", isExpanded: $isExpanded) {
             DebugSwitchesView()
         }
+        // Here and not in the folded content, so LS4D_HAND_LOG=1 starts even with Debug closed (issue #13).
+        .task { await appModel.handRecorder.startIfRequested() }
     }
 }
 
@@ -41,6 +44,8 @@ struct DebugSwitchesView: View {
             Toggle("Room mesh wireframe", isOn: $model.settings.showRoomMeshWireframe)
             RenderQualityRow()
             StatusLine()
+            Divider()
+            HandRecordingControls()
         }
     }
 }
