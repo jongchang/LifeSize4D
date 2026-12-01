@@ -282,8 +282,8 @@ final class FrameRenderer: @unchecked Sendable {
             }
             testBoxPlacement = placement.pose.base.resolved(in: anchor)
         }
-        // Floor marks (issue #11, FloorRegistrationModel.swift): a restored layout replaces the anchor.
-        if canApplyPlacement, let restored = state.floorRegistration.takeAnchorRequest() {
+        // A layout anchor comes from world-space floor marks, so accepting it does not need head tracking.
+        if let restored = state.floorRegistration.takeAnchorRequest() {
             placementAnchor = restored.anchor
             placement = restored.placement
             reanchored = true
