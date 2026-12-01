@@ -12,12 +12,15 @@ struct DebugSection: View {
     static let showDebugEnvironmentKey = "LS4D_SHOW_DEBUG"
     static var startsExpanded: Bool { ProcessInfo.processInfo.environment[showDebugEnvironmentKey] == "1" }
 
+    @Environment(AppModel.self) private var appModel
     @State private var isExpanded = DebugSection.startsExpanded
 
     var body: some View {
         DisclosureGroup("Debug", isExpanded: $isExpanded) {
             DebugSwitchesView()
         }
+        // Here and not in the folded content, so LS4D_HAND_LOG=1 starts even with Debug closed (issue #13).
+        .task { await appModel.handRecorder.startIfRequested() }
     }
 }
 
@@ -34,13 +37,22 @@ struct DebugSwitchesView: View {
         VStack(alignment: .leading, spacing: Self.rowSpacing) {
             Toggle("Immersive space", isOn: $model.showImmersiveSpace)
             Toggle("Splat depth pass (reprojection, hand occlusion)", isOn: $model.settings.splatDepthPass)
+            Toggle("Depth pass culling (same depth, fewer pixels)", isOn: $model.settings.isDepthCullEnabled)
+                .disabled(!model.settings.splatDepthPass)
             Toggle("Room mesh occlusion", isOn: $model.settings.roomMeshOcclusion)
             Toggle("Contact shadow", isOn: $model.settings.contactShadow)
             Toggle("Solid (no fade at clip ends)", isOn: $model.settings.solidTemporalOpacity)
             Toggle("Floor grid", isOn: $model.settings.showFloorGrid)
             Toggle("Room mesh wireframe", isOn: $model.settings.showRoomMeshWireframe)
+            // Room light (issue #15): the current room becomes the one 'Auto (room light)' adds nothing in.
+            Button("Use this room as reference") {
+                appModel.renderState.useCurrentRoomLightAsReference()
+                appLog("room light: reference set from the window")
+            }
             RenderQualityRow()
             StatusLine()
+            Divider()
+            HandRecordingControls()
         }
     }
 }

@@ -124,6 +124,16 @@ struct SplatVertexOut {
     float4 color;               // rgb (not premultiplied), a
 };
 
+// Depth pass culling (issue #5), fixed per pipeline (SplatRenderer.depthCullConstantIndex): true only for the
+// depth pipeline used with SplatRenderer.isDepthCullEnabled. The color pipeline and the plain depth pipeline are
+// built with false, so their code is the same as without this block.
+constant bool kIsDepthCullEnabled [[function_constant(0)]];
+// Extra quad radius, in the quad coordinate (r) units, kept around the analytic disc so that rounding never drops a
+// fragment the plain depth pass would keep. Set from SplatRenderer.depthCullMargin, so there is one value.
+constant float kDepthCullMargin [[function_constant(1)]];
+// Half-size of the splat quad in quad coordinates (the corners below), SplatRenderer.plainQuadRadius.
+constant float kQuadRadius = 2.0;
+
 static inline float3 srgbToLinear(float3 c) {
     float3 lo = c / 12.92;
     float3 hi = pow((c + 0.055) / 1.055, float3(2.4));
@@ -166,6 +176,8 @@ vertex SplatVertexOut splatVertex(uint vertexID [[vertex_id]],
     if (splatSlot >= frame.drawCount) { return out; }
     EvalSplat e = evalSplats[sortedIndices[splatSlot]];
     if (e.alpha <= 0.0) { return out; }
+    // The depth pass keeps B = exp(-r^2) a >= tau: nothing at all when a < tau.
+    if (kIsDepthCullEnabled && e.alpha < frame.depthAlphaThreshold) { return out; }
 
     ViewUniforms view = frame.views[min(uint(ampID), 1u)];
     ObjectUniforms obj = objects[e.objectIndex];
@@ -208,6 +220,12 @@ vertex SplatVertexOut splatVertex(uint vertexID [[vertex_id]],
 
     const float2 corners[4] = { float2(-2.0, -2.0), float2(2.0, -2.0), float2(-2.0, 2.0), float2(2.0, 2.0) };
     float2 corner = corners[vertexID & 3u];
+    if (kIsDepthCullEnabled) {
+        // Kept fragments lie in r^2 <= ln(a / tau) (r <= 1.03 at tau = 0.35): shrink the quad from r = 2 to that disc
+        // plus a margin. The corner coordinate scales with the quad, so r and B of each pixel stay the same.
+        float radius = min(kQuadRadius, sqrt(log(e.alpha / frame.depthAlphaThreshold)) + kDepthCullMargin);
+        corner *= radius / kQuadRadius;
+    }
 
     float3 rgb = float3(float(e.rgb & 0xffu), float((e.rgb >> 8) & 0xffu), float((e.rgb >> 16) & 0xffu)) / 255.0;
     if (frame.colorMode == 1u) { rgb = srgbToLinear(rgb); }
@@ -238,6 +256,74 @@ fragment float4 splatDepthFragment(SplatVertexOut in [[stage_in]],
     float B = exp(A) * in.color.a;
     if (A < -4.0 || B < frame.depthAlphaThreshold) { discard_fragment(); }
     return float4(0.0);
+}
+
+// MARK: - Translucent layer (issue #9)
+//
+// The sorted list is split on the CPU into [other objects | layer], each part still back to front, and the
+// layer's part is drawn first into the target cleared to transparent black, blended with the same
+// premultiplied "over" as all splats, so the target holds the layer L (premultiplied rgb, alpha). A full-screen
+// pass then multiplies the whole target by the layer opacity o with the blend state (source factor zero,
+// destination factor = blend color o): the target becomes o * L, the layer composited at opacity o. Everything
+// drawn afterwards goes over (or, for floor decals, under) it.
+
+struct FullscreenVertexOut {
+    float4 position [[position]];
+};
+
+// One triangle that covers the viewport (clip space -1..3). With vertex amplification it is drawn once per view.
+vertex FullscreenVertexOut fullscreenVertex(uint vertexID [[vertex_id]])
+{
+    float2 uv = float2(float((vertexID << 1u) & 2u), float(vertexID & 2u));
+    FullscreenVertexOut out;
+    out.position = float4(uv * 2.0 - 1.0, 0.0, 1.0);
+    return out;
+}
+
+// The output is ignored (source blend factor zero); the blend state does the multiply.
+fragment float4 scaleTargetFragment()
+{
+    return float4(0.0);
+}
+
+// MARK: - Room light (issue #15)
+
+// Threads of the one threadgroup (EnvironmentCubeAverager.threadCount in AmbientLight.swift).
+constant uint kEnvironmentAverageThreads = 256;
+
+// Solid-angle weighted mean of the six faces of an environment cube at mip level `lod`. Each thread sums a strided
+// share of the texels, then a tree reduction in threadgroup memory. out[0] = (sum of rgb * w, sum of w).
+kernel void averageEnvironmentCube(texturecube<float, access::read> cube [[texture(0)]],
+                                   device float4 *out [[buffer(0)]],
+                                   constant uint &lod [[buffer(1)]],
+                                   uint tid [[thread_index_in_threadgroup]],
+                                   uint threadCount [[threads_per_threadgroup]])
+{
+    // The reduction below needs exactly kEnvironmentAverageThreads threads: anything else gives weight 0 (no mean).
+    if (threadCount != kEnvironmentAverageThreads) {
+        if (tid == 0u) { out[0] = float4(0.0); }
+        return;
+    }
+    threadgroup float4 partial[kEnvironmentAverageThreads];
+    uint size = cube.get_width(lod);
+    uint perFace = size * size;
+    float4 sum = float4(0.0);
+    for (uint i = tid; i < 6u * perFace; i += kEnvironmentAverageThreads) {
+        uint face = i / perFace;
+        uint texel = i - face * perFace;
+        uint2 xy = uint2(texel % size, texel / size);
+        float2 uv = (float2(xy) + 0.5) / float(size) * 2.0 - 1.0;
+        // Solid angle of a texel at (u, v) on a unit cube face, up to the common factor (2 / size)^2.
+        float w = 1.0 / pow(1.0 + dot(uv, uv), 1.5);
+        sum += float4(cube.read(xy, face, lod).rgb * w, w);
+    }
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint stride = kEnvironmentAverageThreads / 2u; stride > 0u; stride /= 2u) {
+        if (tid < stride) { partial[tid] += partial[tid + stride]; }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    if (tid == 0u) { out[0] = partial[0]; }
 }
 
 // MARK: - Scene extras: real-world occluders (room mesh), floor decals (contact shadow, debug grid)
