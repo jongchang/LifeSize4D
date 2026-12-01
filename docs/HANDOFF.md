@@ -32,12 +32,12 @@
 - 코드 준비 끝, 기기 확인 대기: **G4**(방 메시 깊이 가림, 접촉 그림자, 손 가림). 가림·그림자 경로는 맥 하네스와 시뮬레이터에서 상자 대역으로 동작 확인.
 - 막힌 것: 없음.
 - **실행해 보지 못한 것**: 포비에이션 켬 상태의 `renderQuality`(기기 전용) / `surfaceClassification`(시뮬레이터는 평면 미지원) / 뷰 2개 layered 스테레오(맥 하네스 `--stereo`로만 확인) / 실제 ARKit 평면·방 메시·손 가림 / 90 Hz.
-- **방 조명에 맞춘 자동 노출·색온도(2026-12-01, 이슈 #15, PR #38)**: 창의 색감 영역에 **Auto (room light)**(기본 끔). 켜면 그 순간의 방을 기준으로, 방 조명이 바뀐 만큼 EV([−2, +1])·색온도([−1, 1])를 수동 슬라이더 값에 더한다(1 s 평활). ARKit `EnvironmentLightEstimationProvider`의 환경 cube 텍스처를 GPU로 평균한다(입체각 가중). Debug 'Use this room as reference'로 기준을 다시 잡는다. 로그 `room light: mean P3 … | auto … EV`. 맥 단위 테스트 15개, 하네스는 main과 바이트 동일. 결정·가정: DESIGN.md 4절 '방 조명'. **실제 추정값·인증·텍스처는 기기에서만 확인 가능** → 기기 확인 순서 11.
+- **방 조명에 맞춘 자동 노출·색온도(2026-12-01, 이슈 #15, PR #38)**: 창의 색감 영역에 **Auto (room light)**(기본 끔). 켜면 그 순간의 방을 기준으로, 방 조명이 바뀐 만큼 EV([−2, +1])·색온도([−1, 1])를 수동 슬라이더 값에 더한다(1 s 평활). ARKit `EnvironmentLightEstimationProvider`의 환경 cube 텍스처를 GPU로 평균한다(입체각 가중). Debug 'Use this room as reference'로 기준을 다시 잡는다. 로그 `room light: mean P3 … | auto … EV`. 맥 단위 테스트 16개, 하네스는 main과 바이트 동일. 27.2 시뮬레이터(`LS4D_AUTO_LIGHT=1`): `ARKit support: … light=false`, 창에 'Room light estimation is not available here', 수동 슬라이더는 그대로(`docs/evidence/issue-15/`). 결정·가정: DESIGN.md 4절 '방 조명'. **실제 추정값·인증·텍스처는 기기에서만 확인 가능** → 기기 확인 순서 11.
 
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `tools/verify.sh`(둘 다) 또는 `cd Renderer && swift test` → 67개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
+- 단위 테스트: `tools/verify.sh`(둘 다) 또는 `cd Renderer && swift test` → 68개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
@@ -76,7 +76,7 @@
 | 파일 속 이동(한 주기, 1.0 m 기준) | penguin_walk 앞 +259 / 옆 −53 mm, flamingo +187, cat_rotate +214, seal +140, fluffy_fur +134, bear2 −105, bear +5, penguin_slide −15 | `--stride`, 61단계, 불투명도 ≥ 0.1 |
 | 웹 곡선 차이 | 편집기(자연 3차) vs 이동(균등 CR) 최대 57.6 mm / 4.5단위 경로(1단위 = 1 m로 볼 때). 우리 경로 → 웹 내보내기 → 웹 재생 최대 6.1 mm / 4.35 m | ScenePath 테스트 |
 | 색감 조절 | 기본값: 바꾸기 전과 PSNR inf(바이트 동일, t 0/0.25, gamma·linear·world). 조절값(0.5/+0.5/0.5): 알파·깊이 바이트 동일, 합성 결과 vs 선형 예측 87 dB. GPU 4.59 → 4.44 ms(기본) / 4.44 ms(조절) | 맥 하네스, 800² / 1920² × 2뷰 300프레임 |
-| 방 조명 자동 색(이슈 #15) | cube 평균: 균일색 오차 < 1e-5, 면 1~6 → 3.5, 입체각 가중·mip 선택 확인. 추정기: 1 τ 뒤 63%, 기준 대비 EV·색온도, 범위 제한. 기기 미측정 | 맥 `swift test`(AmbientLightTests 15개) |
+| 방 조명 자동 색(이슈 #15) | cube 평균: 균일색 오차 < 1e-5, 면 1~6 → 3.5, 입체각 가중·mip 선택 확인. 추정기: 1 τ 뒤 63%, 기준 대비 EV·색온도, 범위 제한. 기기 미측정 | 맥 `swift test`(AmbientLightTests 16개) |
 | 시뮬레이터(27.2) 프레임 CSV | 300프레임: 간격 p50 / p95 16.67 / 16.67 ms, 1.5배(25 ms) 넘는 간격 2개(시작 직후 33.3 ms), GPU p50 / p95 0.15 / 0.27 ms(의미 없음), 정렬 0.3~0.7 ms. 로그 평균 vs CSV 평균: 첫 구간 17.04 = 17.04 ms, 둘째 구간 16.667 ms(예전 식이면 16.854) | `LS4D_CSV=1 LS4D_CSV_FRAMES=300`, Debug, 깊이 단계 끔, `docs/evidence/issue-4/` |
 | 기기(M2) | 미측정 | — |
 
