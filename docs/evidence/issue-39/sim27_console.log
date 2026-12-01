@@ -1,0 +1,12 @@
+# 27.2 simulator (dedicated LifeSize4D-AVP-floor): LS4D_DISTANCE=3 LS4D_TRACKING_TEST=4 LS4D_MARKS='-0.034333,-0.947811,1.354702,-1.458700' LS4D_MARKS_ACTION=restore@5
+# Tracking is forced limited from 4 s to 8 s with one placement request; the restore lands inside that window.
+[LifeSize4D] floor marks test: 1 registration(s), then restore@5
+[LifeSize4D] tracking: tracked
+[LifeSize4D] placement: variant edit | object (0.00, -1.60, -3.00) yaw 0.0° | distance 3.00 m, offset x +0.00 z +0.00 m, yaw +0° | ghost off | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 0 t 0.000 paused false
+[LifeSize4D] registration: attempt 1 (test) | origin (-0.034, -1.600, -0.948) direction (1.355, -1.459) | baseline 1.480 m yaw 20.2° | floor y -1.600 (fakeBelowHead) | vs saved baseline +0.0 cm
+[LifeSize4D] tracking: limited — placement on hold
+[LifeSize4D] placement: request held (tracking limited), keeping the last placement
+[LifeSize4D] layout: restored (saved 2026-12-01T00:34:08Z) | baseline saved 1.480 m now 1.480 m (+0.0 cm) | anchor (0.300, 0.000) yaw -160.0° | room current (-0.162, -3.024) yaw 50.0°, original (-0.726, -2.819) yaw 20.0°, revision (-0.162, -3.024) yaw 50.0° | window check 0.0 mm | shown revision | t 0.356 paused false | color +0.0 EV +0.00 ×1.00
+[LifeSize4D] placement: held request dropped, the restored layout stays (tracking limited)
+[LifeSize4D] placement: variant revision | object (-0.16, -1.60, -3.02) yaw 50.0° | distance 3.00 m, offset x +0.60 z +0.00 m, yaw +30° | ghost off | head (0.00, 0.00, 0.00) | floor y -1.600 (fakeBelowHead) | deviceAnchor tracked=true | frame 310 t 0.361 paused false
+[LifeSize4D] tracking: tracked
