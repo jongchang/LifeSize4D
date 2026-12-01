@@ -1,0 +1,5 @@
+expected = run-1 room values moved by the same rigid motion as the marks (20°, +0.3 m x)
+current  expected (-0.1622, -3.0243) yaw 50.00°  restored (-0.162, -3.024) yaw 50.0°  |Δ| 0.38 mm, Δyaw +0.00°
+original expected (-0.7261, -2.8191) yaw 20.00°  restored (-0.726, -2.819) yaw 20.0°  |Δ| 0.10 mm, Δyaw +0.00°
+revision expected (-0.1622, -3.0243) yaw 50.00°  restored (-0.162, -3.024) yaw 50.0°  |Δ| 0.38 mm, Δyaw +0.00°
+saved file local current: {'x': 0.59673643, 'yaw': 0.52022034, 'z': -1.9929954} anchor: {'x': -0.01339519, 'yaw': 3.138214, 'z': 1.0049605} window shown: revision
