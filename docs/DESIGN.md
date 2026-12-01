@@ -10,7 +10,8 @@
 - `App/` — visionOS 앱(Xcode 프로젝트). `SplatCore`를 로컬 패키지로 쓴다. 앱과 하네스가 **같은 셰이더 파일·같은 Swift 렌더 코드**를 쓴다.
 - `tools/ref_render.py` — 웹 셰이더 식을 그대로 옮긴 CPU 기준 렌더러(numpy). `tools/compare.py`(PSNR + 나란히 놓은 그림), `tools/g1_check.sh`(G1 한 번에 재현).
 - `Renderer/Tests/SplatCoreTests` — `swift test`(합성 `.splatv`로 읽기·정렬·접지·축·재생 확인).
-- `Packages/ScenePath/` — G5·G6 상호작용 계산과 장면·경로 파일 형식(순수 Swift, 렌더러와 무관, 2026-11-18). 결정·측정은 그 폴더의 README.md와 `docs/INTERACTION.md`. 앱에는 아직 연결 안 함.
+- `Packages/ScenePath/` — G5·G6 상호작용 계산과 장면·경로 파일 형식(순수 Swift, 렌더러와 무관, 2026-11-18). 결정·측정은 그 폴더의 README.md와 `docs/INTERACTION.md`. 앱은 아직 직접 쓰지 않는다(SpaceModel을 통해 `intersectFloor`만 씀).
+- `Packages/SpaceModel/` — 바닥 표시점 두 개로 정하는 로컬 좌표계, 지정 상태 기계, 편차 기록, 저장 파일 형식(순수 Swift, ScenePath에 의존, 2026-12-01, 이슈 #11). 6절 '바닥 표시점'.
 - 셰이더는 `Renderer/Sources/SplatCore/Shaders/SplatShaders.metal` 하나이고, 실행 중 `MTLDevice.makeLibrary(source:)`로 컴파일한다. 이유: `swift build`는 `.metal`을 컴파일하지 않는다 → 하네스와 앱이 같은 원본·같은 경로를 쓰게 하려면 소스 컴파일이 가장 단순. 비용은 시작할 때 1회(9절).
 
 ## 1. 렌더 경로 — Compositor Services(혼합 몰입) + Metal 직접 렌더
@@ -95,6 +96,17 @@
 - **이유**: 전에는 Distance만 ≥ 0.1 m로 보정한 뒤 Z를 빼서, 창이 허용하는 값만으로 최종 앞 거리가 −1.0 ~ +4.5 m였다 — Distance 1.5 · Z +1.5는 발밑(0, 0), 0.5 · +1.5는 1 m 뒤(Codex 리뷰, 이슈 #22 재현). Distance만으로 0.5 m보다 가까이 둘 수 없는데 Z로는 가능한 것도 어긋난다. 0.1 m는 사실상 몸 안이다.
 - **검토한 대안**: (a) 뒤쪽 배치를 허용하고 UI·주석에 명시 — 사용자가 기각(가림을 피해 옮기는 용도에서 뒤로 가는 것은 실수에 가깝다). (b) 같은 방식, 최소 0.1 m 유지 — 기각(위 이유). (c) Z 슬라이더 범위를 Distance에 따라 줄이기 — 슬라이더 범위가 끄는 중에 바뀌어 손에 걸리는 값이 튀므로 기각, 대신 문구로 알림.
 - **가정**: 0.5 m 앞이면 몸과 겹쳐 보이지 않는다(오브젝트 발자국 반지름은 자산마다 다르고, 큰 자산은 0.5 m에서도 몸에 걸칠 수 있다 — 기기 확인 9번에서 펭귄으로만 확인 예정).
+
+### 바닥 표시점 두 개로 기준 좌표 — 저장 · 다시 열기 (2026-12-01, 이슈 #11)
+- **결정**: '물리 기준점 기반 로컬 좌표계 정합'(SLAM이 아님). 바닥 테이프 표시점 A(원점)·B(방향점) → 좌표계: 원점 A, +x = 수평 (B − A) 방향, +y 위, +z = x × y. 저장 파일 `Documents/layout.lifesize4d.json`(`lifesize4d_layout` v1)의 위치는 모두 이 좌표계 기준이다: 자산 ID·realHeightM, 배치 기준 자세(`PlacementAnchor` → 로컬 x·z·yaw), 창 값(current·original·revision, shown), 그 값이 놓는 자리(로컬 x·z·yaw), t·일시정지, 색감 3값. 다시 연 뒤 A·B를 지정하고 'Restore layout' → 기준 자세를 새 좌표계로 방에 놓고 창 값을 그대로 되돌린다 → 슬라이더·원안 ↔ 수정안이 저장 때와 같다. 계산·형식은 새 패키지 `Packages/SpaceModel`(순수 Swift, 테스트 27개), 연결은 `App/LifeSize4D/FloorRegistrationModel.swift`·`FloorRegistrationControls.swift`, 원안·수정안 재구성은 `SplatCore/PlacementRestore.swift`(테스트 6개).
+- **입력**(창의 스위치): (a) **Pinch** — `LayerRenderer.onSpatialEvent`(메인 액터, SDK 27.2 `_CompositorServices_SwiftUI`), 핀치마다 첫 `.active` 이벤트의 `selectionRay`(visionOS 1.0+)와 바닥의 교점. 광선이 없으면 손 위치(`inputDevicePose`)에서 수직 아래. (b) **Head ray + 'Mark here'** — 머리 −z 광선의 교점에 흰 조준점, 머리로 맞춘 뒤 눈으로 버튼을 보고 핀치. 교점은 ScenePath `intersectFloor`(8° 미만 스침·20 m 넘음 거부). 추적이 `tracked`가 아니면 지정을 거부(#10). 두 점이 0.3 m 미만이면 거부, 1.0 m 미만이면 로그에 경고.
+- **기록**: 지정마다 `registration:` 로그 + `Documents/registration.csv` 한 행 — 같은 실행 안에서 직전 지정 대비 원점·방향점 편차(cm), 축 각(°), 기준선 차(cm), 그 차이로 지금 오브젝트가 움직일 거리(cm). 저장 파일이 있으면 저장 때 기준선과의 차(세션이 달라도 같아야 하는 불변량). Pinch면 광선 원점 ↔ 머리 거리(cm).
+- **바닥 점**: A 빨강·B 초록(지름 8 cm), 오브젝트 배치점 청록(5 cm, 줄자로 잴 기준), 조준점 흰색. 기존 바닥 데칼(shadow 모드는 rgb를 그대로 쓴다). 'Show marks on the floor'로 끈다.
+- **이유**: 앱을 다시 열면 ARKit 월드 원점이 바뀌어 머리 기준 배치가 다른 자리에 놓인다. 바닥의 두 점은 방에 고정되어 있고 사람이 다시 찾을 수 있으며, 두 점이면 바닥 위 강체 변환(x·z·yaw)이 정해진다(높이는 그때의 바닥에서 다시 얻는다). 창 값과 기준 자세를 함께 저장하면 편집 상태(슬라이더, 원안 ↔ 수정안)가 그대로 돌아오고, 같은 파일의 좌표계 기준 x·z·yaw와 비교해 배치 규칙이 바뀌었는지(#22 같은 변경) 복원 로그의 `window check … mm`로 드러난다.
+- **오차 모델**: 표시점마다 오차 e(독립), 기준선 L, 원점에서 r 떨어진 오브젝트의 오차 ≈ e + r·√2·e/L(원점 이동 + 축 회전, `FrameDeviation.predictedObjectErrorM`). e 1 cm, L 1.5 m, r 2 m → 2.9 cm. 시선 정확도가 1°라면(가정) 서서 1~2 m 앞 표시점을 볼 때 교점 오차 e ≈ 3~4 cm(약 2 m × tan 1° / sin 60°) → 같은 조건에서 7~9 cm. 머리 광선은 조준점이 보여 e ≈ 1 cm로 예상 → 약 3 cm. 그래서 기준선 1.5 m 이상, 오브젝트는 두 점 근처, 측정은 편차가 작은 입력으로 한다.
+- **검토한 대안**: (a) ARKit 월드 앵커 저장·자동 복원 — 이슈 범위 밖(다음 단계 후보). (b) 표시점 하나 + 머리 방향으로 yaw — 머리 방향 오차가 그대로 축 오차라 기각. (c) 셋 이상 + 최소제곱 — 바닥 위 강체 변환은 두 점이면 정해지고 지정 시간이 늘어 보류(편차가 크면 같은 점 여러 번 평균이 먼저). (d) ScenePath `SceneDocument` v1 재사용 — 원안·수정안, 창 기준 자세, 색감 자리가 없어 앱 기능 하나 때문에 ScenePath 스키마를 바꿔야 해서 따로 둠. G5에서 여러 오브젝트를 저장할 때 합칠지 다시 본다. (e) 좌표계 기준 x·z·yaw만 저장하고 창 값을 역산 — Distance·Z 나누기가 정해지지 않고 슬라이더 범위를 넘을 수 있어 기각.
+- **가정(확인 안 됨)**: ① `selectionRay`가 ARKit 월드(device anchor와 같은) 좌표다 — `ray origin to head`가 수 cm(눈 ↔ 기기 원점)이면 맞다. ② 간접 핀치의 첫 `.active` 이벤트에 광선이 있다. ③ 바닥 높이가 세션마다 같다(x·z만 쓰므로 높이 차는 그릴 높이에만 영향). ④ 시뮬레이터에서 마우스 클릭이 간접 핀치가 된다(INTERACTION 0절, 자동화로는 확인 불가).
+- **시뮬레이터 확인**(27.2, 이 작업 전용 기기 `LifeSize4D-AVP-floor`): 시험 훅 `LS4D_MARKS`(머리에서 바닥점을 지나는 광선을 Pinch와 같은 함수에 넣음)·`LS4D_MARKS_ACTION`. ① 저장: 1 cm 어긋난 두 번째 지정 → 원점 1.1 cm·방향점 1.4 cm·축 +0.19°·오브젝트 0.8 cm. ② 앱을 다시 실행하고 표시점을 20° 회전 + x 0.3 m로 옮겨 복원 → 현재·원안·수정안 자리가 같은 강체 변환의 기대값과 0.38 mm 이내(로그 소수 셋째 자리 반올림 한계), yaw 차 0.00°, `window check 0.0 mm`, 창 값 Distance 3.00·X +0.60·Yaw +30°·'Showing: revision'·t 0.356 복원. ③ 먼 표시점으로 빨강·초록 점이 그 자리에 그려짐. 색감 복원은 시험 훅이 없어 저장 파일 값으로만 확인(기본값) — `docs/evidence/issue-11/`.
 
 ## 7. 축 — G1에서 확정 (2026-11-17)
 - **결정**: `.splatv` 오브젝트 파일 좌표는 **위 = +y, 정면(부리 방향) = +x**, 오른손 좌표계. 정준 좌표(+y 위, +z 정면)로 가는 `A`는 y축 둘레 회전(반사 없음): 정준 x = −파일 z, 정준 y = 파일 y, 정준 z = 파일 x. 코드: `AxisConvention.splatvDefault`(`Renderer/Sources/SplatCore/Grounding.swift`), 사이드카 `upAxis`·`forward`로 자산별 덮어쓰기.
@@ -211,7 +223,8 @@
 7. 한 번의 정렬을 두 눈이 공유해도 눈에 띄는 오류가 없다.
 8. 27.x 런타임·기기에서 `queryDrawables`가 드로어블 1개(layered, 뷰 2개)를 준다. 여러 개를 주면 드로어블마다 다시 정렬한다(코드는 대응, 실행 안 해 봄).
 9. 시뮬레이터에서 정렬 시간이 실행 초반 0.31 ms(하네스와 같음 → 패키지의 `-O`는 적용된 것으로 판단)에서 1.1~1.9 ms로 올라간다. 시뮬레이터와 CPU를 나눠 쓰기 때문으로 본다(가정). 기기에서 `cpu sort` 값을 보고 1 ms를 넘으면 원인을 다시 본다.
-10. 손 관절 기록용 별도 `ARKitSession`을 `WorldSensing`의 세션과 동시에 돌릴 수 있다(이슈 #13, 9절 '손 관절 기록').
+10. 공간 이벤트의 `selectionRay`가 ARKit 월드 좌표이고 간접 핀치의 첫 이벤트에 있다(이슈 #11, 6절 '바닥 표시점'). 기기에서 `ray origin to head`로 확인.
+11. 손 관절 기록용 별도 `ARKitSession`을 `WorldSensing`의 세션과 동시에 돌릴 수 있다(이슈 #13, 9절 '손 관절 기록').
 
 ## 12. 검증 수단 요약
 | 무엇을 | 어떻게 | 결과 |
@@ -225,5 +238,7 @@
 | 26+ 분기(`queryDrawables`, layered 1층) | 27.2 시뮬레이터 실행 | `out/g2s27/shot1.png`, `console_sim27.log` |
 | 프레임별 CSV: 서식·간격 평균 분모·파일 나누기 | `cd Renderer && swift test`(`FrameTelemetryTests`) | 13개 통과 |
 | 프레임별 CSV: 앱에서 생성, 분석 스크립트로 읽기 | 27.2 시뮬레이터 `LS4D_CSV=1 LS4D_CSV_FRAMES=300` + PR #19 `tools/analyze_frames.py` | 300행 × 13열, GPU 300/300, p50/p95 16.67 ms, `docs/evidence/issue-4/` |
+| 바닥 표시점 좌표계·지정·편차·저장 형식 | `cd Packages/SpaceModel && swift test` | 27개 통과(같은 표시점의 강체 이동 → 같은 물리 자리) |
+| 표시점 저장 → 재실행 → 옮긴 표시점으로 복원 | 27.2 시뮬레이터 `LS4D_MARKS`·`LS4D_MARKS_ACTION` | 기대값과 0.38 mm 이내, `docs/evidence/issue-11/` |
 | 손 관절 CSV 서식·관절 순서 | `cd Renderer && swift test`(`HandJointTelemetryTests`) + 27.2 시뮬레이터 `LS4D_HAND_LOG=1`(`JointName.allCases` 비교) | 6개 통과, 27개 이름·순서 일치, `docs/evidence/issue-13/` |
 | 기기에서만 | HANDOFF '기기 확인 순서' | 대기 |
