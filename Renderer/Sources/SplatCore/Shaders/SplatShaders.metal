@@ -240,6 +240,40 @@ fragment float4 splatDepthFragment(SplatVertexOut in [[stage_in]],
     return float4(0.0);
 }
 
+// MARK: - Room light (issue #15)
+
+// Threads of the one threadgroup (EnvironmentCubeAverager.threadCount in AmbientLight.swift).
+constant uint kEnvironmentAverageThreads = 256;
+
+// Solid-angle weighted mean of the six faces of an environment cube at mip level `lod`. Each thread sums a strided
+// share of the texels, then a tree reduction in threadgroup memory. out[0] = (sum of rgb * w, sum of w).
+kernel void averageEnvironmentCube(texturecube<float, access::read> cube [[texture(0)]],
+                                   device float4 *out [[buffer(0)]],
+                                   constant uint &lod [[buffer(1)]],
+                                   uint tid [[thread_index_in_threadgroup]])
+{
+    threadgroup float4 partial[kEnvironmentAverageThreads];
+    uint size = cube.get_width(lod);
+    uint perFace = size * size;
+    float4 sum = float4(0.0);
+    for (uint i = tid; i < 6u * perFace; i += kEnvironmentAverageThreads) {
+        uint face = i / perFace;
+        uint texel = i - face * perFace;
+        uint2 xy = uint2(texel % size, texel / size);
+        float2 uv = (float2(xy) + 0.5) / float(size) * 2.0 - 1.0;
+        // Solid angle of a texel at (u, v) on a unit cube face, up to the common factor (2 / size)^2.
+        float w = 1.0 / pow(1.0 + dot(uv, uv), 1.5);
+        sum += float4(cube.read(xy, face, lod).rgb * w, w);
+    }
+    partial[tid] = sum;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint stride = kEnvironmentAverageThreads / 2u; stride > 0u; stride /= 2u) {
+        if (tid < stride) { partial[tid] += partial[tid + stride]; }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    if (tid == 0u) { out[0] = partial[0]; }
+}
+
 // MARK: - Scene extras: real-world occluders (room mesh), floor decals (contact shadow, debug grid)
 
 struct OccluderUniforms {
