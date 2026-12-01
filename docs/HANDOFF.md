@@ -32,6 +32,7 @@
 - 코드 준비 끝, 기기 확인 대기: **G4**(방 메시 깊이 가림, 접촉 그림자, 손 가림). 가림·그림자 경로는 맥 하네스와 시뮬레이터에서 상자 대역으로 동작 확인.
 - 막힌 것: 없음.
 - **실행해 보지 못한 것**: 포비에이션 켬 상태의 `renderQuality`(기기 전용) / `surfaceClassification`(시뮬레이터는 평면 미지원) / 뷰 2개 layered 스테레오(맥 하네스 `--stereo`로만 확인) / 실제 ARKit 평면·방 메시·손 가림 / 90 Hz.
+- **진행 중 — 주변 조명에 맞춘 자동 밝기·색(이슈 #15, 브랜치 `feat/auto-light`, Draft PR에 체크리스트)**: `EnvironmentLightEstimationProvider`(visionOS 2+)의 환경 cube 텍스처 평균을 Metal compute로 구해, 기준 방 대비 노출(EV)·색온도를 자동으로 더한다(시간 평활, 수동 값과 합산). 'Auto (room light)' 기본 끔, 지원 안 되면 수동만. 이어받을 때는 PR 본문 체크리스트에서 첫 빈 칸부터.
 
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
