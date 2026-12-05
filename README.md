@@ -4,13 +4,25 @@ LifeSize4D brings 4D Gaussian Splatting (`.splatv`) assets from a 2D web viewer 
 
 [![실제 거실에 1:1 크기로 선 4DGS 펭귄(발은 앞 탁자에 가려짐) — Apple Vision Pro 실기 캡처](docs/media/hero_penguin_room.jpg)](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)
 
-<sub>실제 거실에 실제 크기(`realHeightM` 1.0 m)로 세운 4DGS 펭귄(`penguin_walk`, 60,091 splats). 발은 앞 탁자에 가려져 있다. Apple Vision Pro 실기 화면 캡처, 기기 확인(2026-12-01~02) 중. ▶ 데모 영상: [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0) — `represent_1.mp4`(메인, 24초) · `represent_2.mp4`(서브, 44초)</sub>
+<sub>실제 거실에 실제 크기(`realHeightM` 1.0 m)로 세운 4DGS 펭귄(`penguin_walk`, 60,091 splats). 발은 앞 탁자에 가려져 있습니다. Apple Vision Pro 실기 화면 캡처, 기기 확인(2026-12-01~02) 중. ▶ 데모 영상: 아래 [데모 영상](#데모-영상)에서 바로 재생(원본 4K는 [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0))</sub>
 
 **팀 프로젝트 「Dynamic Scene Creator」에서 2D 모니터(웹 뷰어)로 보던 4D Gaussian Splatting(`.splatv`)을 Apple Vision Pro로 옮겨, 실제 장소에 실제 크기(1:1)로 띄웠을 때 눈앞에 있는 것처럼 보이게 하려고 무엇을 시험·구현했는가를 정리한 visionOS 프로젝트입니다.**
 
 > 현재 상태: **v1.0.0 기기 검증판**(2026-12-05, [Release와 데모 영상](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)). Apple Vision Pro(M2, `RealityDevice14,1`, visionOS 27.0.1)에서 2026-12-01~02 실기 확인을 마쳤습니다(기기 반납 2026-12-02). 실측 데이터·그래프는 [docs/evidence/device-2026-12-01/](docs/evidence/device-2026-12-01/)에, 항목별 기기 확인 상태(완료·건너뜀·미확인)는 [docs/HANDOFF.md](docs/HANDOFF.md)에 정리되어 있습니다.
 >
 > 반납 뒤에는 실기에서 찾은 문제를 고쳤습니다: splat 깊이 단계 기본 켬, 흐린 테두리·잔상 픽셀에도 깊이를 남기는 Edge depth, 추적 회복 직후 바닥 높이 튐 보류, Head ray 핀치 확정 등. 이 변경은 단위 테스트·Mac 하네스·visionOS 시뮬레이터까지 확인했고, **기기에서의 효과는 아직 확인하지 못했습니다**(HANDOFF '기기 미확인 목록'). 변경 목록은 [CHANGELOG.md](CHANGELOG.md).
+
+### 데모 영상
+
+https://github.com/user-attachments/assets/ee3c10fe-e79f-4174-b3af-d2bae666aec0
+
+<sub>**메인(24초)** — 실제 거실 바닥에 실제 크기로 선 펭귄이 걷는 모습. 가구·탁자 옆에서의 크기와 접지, 창의 색감·Floor marks 화면이 함께 나옵니다.</sub>
+
+https://github.com/user-attachments/assets/a0a366f2-211b-46d3-aaf1-e1c4a4933b8d
+
+<sub>**서브(44초)** — 창으로 배치·색감을 조절하고, 손을 펭귄 가까이 가져갔을 때의 손 가림과 아주 가까이서 본 스플랫의 모습입니다.</sub>
+
+<sub>둘 다 2026-12-01~02 Apple Vision Pro 실기 화면 녹화입니다. 반납 전 빌드로 찍어서 반납 뒤 고친 것(#49~#52)은 나오지 않습니다. README에서 바로 재생되도록 H.264로 줄인 판(1080p·720p, 소리 없음)이고, 원본(3840×2160)은 [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)의 `represent_1.mp4`·`represent_2.mp4`입니다.</sub>
 
 ---
 
@@ -57,12 +69,12 @@ Xcode 27.2 SDK 확인 기준 RealityKit `GaussianSplatResource`는 `position · 
 | :---: | :---: |
 | ![가림 끔: 의자 뒤에 있는 펭귄이 등받이 앞에 그려진 Vision Pro 실기 캡처](docs/media/occlusion_off_chair.jpg) | ![가림 켬: 펭귄 몸이 의자 등받이 뒤로 가려진 Vision Pro 실기 캡처](docs/media/occlusion_on_chair.jpg) |
 
-<sub>**과제 1. 가림** — 같은 자리에서 'Room mesh occlusion'만 바꾼 실기 캡처(2026-12-01~02, 의자 부분만 잘라 냄). 끄면 실제로는 의자 뒤에 있는 펭귄이 등받이 앞에 그려져 합성한 것처럼 떠 보이고, 켜면 몸이 등받이 뒤로 들어가 방 안에 있는 것처럼 보인다.<br>
-**이 사진에 남은 한계**: ① 두 장 모두 몸 가장자리 일부가 사각형으로 깎여 있다. 깊이가 없는 흐린 픽셀을 시스템 합성기가 블록 단위로 버린 현상으로 본다(추론, [DESIGN.md](docs/DESIGN.md) 5절 '색이 칠해진 픽셀의 깊이'). 반납 뒤 Edge depth(#50)로 고쳤지만 기기에서는 확인하지 못했다. ② '켬'에서 발은 의자 좌석 뒤쪽 위에 그대로 그려진다. 좌석 쪽 방 메시 가림이 맞지 않은 것으로 보인다(추론, 방 메시 경계 오차 — 위 표 1행).</sub>
+<sub>**과제 1. 가림** — 같은 자리에서 'Room mesh occlusion'만 바꾼 실기 캡처(2026-12-01~02, 의자 부분만 잘라 냄). 끄면 실제로는 의자 뒤에 있는 펭귄이 등받이 앞에 그려져 합성한 것처럼 떠 보이고, 켜면 몸이 등받이 뒤로 들어가 방 안에 있는 것처럼 보입니다.<br>
+**이 사진에 남은 한계**: ① 두 장 모두 몸 가장자리 일부가 사각형으로 깎여 있습니다. 깊이가 없는 흐린 픽셀을 시스템 합성기가 블록 단위로 버린 현상으로 봅니다(추론, [DESIGN.md](docs/DESIGN.md) 5절 '색이 칠해진 픽셀의 깊이'). 반납 뒤 Edge depth(#50)로 고쳤지만 기기에서는 확인하지 못했습니다. ② '켬'에서 발은 의자 좌석 뒤쪽 위에 그대로 그려집니다. 좌석 쪽 방 메시 가림이 맞지 않은 것으로 보입니다(추론, 방 메시 경계 오차 — 위 표 1행).</sub>
 
 ![러그 위에 발을 딛고 선 펭귄을 45도 옆에서 본 Vision Pro 실기 캡처](docs/media/grounding_side45.jpg)
 
-<sub>**과제 2. 접지** — 러그 위에 발을 딛고 선 펭귄을 45° 옆에서 본 실기 캡처(2026-12-01~02, 위쪽 창 부분만 잘라 냄). 옆 의자·탁자와 크기를 비교할 수 있다. 접촉 그림자는 기기에서도 켬·끔 차이가 작았고, 이 사진에서도 거의 보이지 않는다.</sub>
+<sub>**과제 2. 접지** — 러그 위에 발을 딛고 선 펭귄을 45° 옆에서 본 실기 캡처(2026-12-01~02, 위쪽 창 부분만 잘라 냄). 옆 의자·탁자와 크기를 비교할 수 있습니다. 접촉 그림자는 기기에서도 켬·끔 차이가 작았고, 이 사진에서도 거의 보이지 않습니다.</sub>
 
 ### 보조 기능 (비교 · 촬영 · 계측 · 미연결 모듈)
 - **배치 미세 이동과 `Original ↔ Revision` 전환**(`Placement.swift`, 이슈 #2·#22): 시험·촬영 중 가구 앞뒤 위치를 옮겨 비교하기 위한 보조 기능입니다(머리 포즈 기준 Distance·X·Z·Yaw 조절, 최종 앞 거리 `Distance − Z ≥ 0.5 m` 유지, `t`·일시정지 연속 유지). 시뮬레이터 전환 **16~71 ms**([docs/evidence/issue-2/](docs/evidence/issue-2/)).
@@ -74,7 +86,7 @@ Xcode 27.2 SDK 확인 기준 RealityKit `GaussianSplatResource`는 `position · 
 
 ## 검증 증거와 데이터 그래프
 
-대용량 실기 사진·영상(`out/captures/` 107개)과 전체 콘솔 로그는 git에 포함하지 않으며(로컬 보관), 대표 데모 영상 2개(`represent_1.mp4` 메인 24초, `represent_2.mp4` 서브 44초, 반납 전 빌드로 실기 녹화)는 [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)에 첨부했습니다. 저장소에는 작은 요약·CSV 사본·데이터 그래프·시뮬레이터 증거를 남깁니다.
+대용량 실기 사진·영상(`out/captures/` 107개)과 전체 콘솔 로그는 git에 포함하지 않으며(로컬 보관), 대표 데모 영상 2개(`represent_1.mp4` 메인 24초, `represent_2.mp4` 서브 44초, 반납 전 빌드로 실기 녹화)는 위 [데모 영상](#데모-영상)에서 줄인 판으로 바로 재생되고, 원본은 [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)에 첨부했습니다. 저장소에는 작은 요약·CSV 사본·데이터 그래프·시뮬레이터 증거를 남깁니다.
 
 - **Vision Pro 기기 실측 요약 및 그래프 (2026-12-01~02)**: [docs/evidence/device-2026-12-01/](docs/evidence/device-2026-12-01/)
   - 90 Hz 프레임·GPU 시간표 및 그래프: `frames_summary.md`, `frame_timings.png`, `abc_comparison.png`
