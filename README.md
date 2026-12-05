@@ -51,6 +51,19 @@ Xcode 27.2 SDK 확인 기준 RealityKit `GaussianSplatResource`는 `position · 
 | **6. 추적 보류** | 머리 추적이 `tracked`가 아닐 때 새 배치를 보류하고 마지막 유효 배치(X/Z·yaw·바닥 높이)를 유지(`PlacementHold.swift`, `TrackingHold.swift`) | 기기 카메라 가림 8회 모두 `noAnchor`(`limited` 0회), 8회 모두 펭귄 `(1.68, −0.77)` m · `yaw −90.5°` 유지. **첫 회복 직후 바닥 높이가 `0.669 m`로 튀어 약 1.2 s(109프레임) 동안 떠 있다가 `0.001 m`로 복귀**(나머지 7회 ±3 cm)한 현상을 로그로 포착 | [issue-10/](docs/evidence/issue-10/) · [issue-39/](docs/evidence/issue-39/) · [device-2026-12-01/](docs/evidence/device-2026-12-01/) |
 | **7. 두 점 정합** | 바닥 테이프 표시점 A(원점)·B(방향점)로 로컬 좌표계를 만들어 `layout.lifesize4d.json` 저장 및 재실행 후 복원(`Packages/SpaceModel`, **물리 기준점 정합이며 SLAM이 아님**) | 시뮬레이터 재실행 복원 기대값 대비 **0.38 mm 이내**. 기기 `registration.csv`(12행): 같은 실행 재지정 5회 오브젝트 차 **2.32~2.92 cm**(원점 2.30~2.71 cm, 방향점 3.64~8.21 cm, 축 −1.58°~+0.91°), 재실행 첫 지정 기준선 차 6회 **−3.53~+2.78 cm**, 복원 육안 확인(`window check 0.0 mm`, 줄자 실측은 생략) | [issue-11/](docs/evidence/issue-11/) · [device-2026-12-01/](docs/evidence/device-2026-12-01/) |
 
+#### 사진으로 보기 — 가림(과제 1)과 접지(과제 2)
+
+| 가림 끔 | 가림 켬 |
+| :---: | :---: |
+| ![가림 끔: 의자 뒤에 있는 펭귄이 등받이 앞에 그려진 Vision Pro 실기 캡처](docs/media/occlusion_off_chair.jpg) | ![가림 켬: 펭귄 몸이 의자 등받이 뒤로 가려진 Vision Pro 실기 캡처](docs/media/occlusion_on_chair.jpg) |
+
+<sub>**과제 1. 가림** — 같은 자리에서 'Room mesh occlusion'만 바꾼 실기 캡처(2026-12-01~02, 의자 부분만 잘라 냄). 끄면 실제로는 의자 뒤에 있는 펭귄이 등받이 앞에 그려져 합성한 것처럼 떠 보이고, 켜면 몸이 등받이 뒤로 들어가 방 안에 있는 것처럼 보인다.<br>
+**이 사진에 남은 한계**: ① 두 장 모두 몸 가장자리 일부가 사각형으로 깎여 있다. 깊이가 없는 흐린 픽셀을 시스템 합성기가 블록 단위로 버린 현상으로 본다(추론, [DESIGN.md](docs/DESIGN.md) 5절 '색이 칠해진 픽셀의 깊이'). 반납 뒤 Edge depth(#50)로 고쳤지만 기기에서는 확인하지 못했다. ② '켬'에서 발은 의자 좌석 뒤쪽 위에 그대로 그려진다. 좌석 쪽 방 메시 가림이 맞지 않은 것으로 보인다(추론, 방 메시 경계 오차 — 위 표 1행).</sub>
+
+![러그 위에 발을 딛고 선 펭귄을 45도 옆에서 본 Vision Pro 실기 캡처](docs/media/grounding_side45.jpg)
+
+<sub>**과제 2. 접지** — 러그 위에 발을 딛고 선 펭귄을 45° 옆에서 본 실기 캡처(2026-12-01~02, 위쪽 창 부분만 잘라 냄). 옆 의자·탁자와 크기를 비교할 수 있다. 접촉 그림자는 기기에서도 켬·끔 차이가 작았고, 이 사진에서도 거의 보이지 않는다.</sub>
+
 ### 보조 기능 (비교 · 촬영 · 계측 · 미연결 모듈)
 - **배치 미세 이동과 `Original ↔ Revision` 전환**(`Placement.swift`, 이슈 #2·#22): 시험·촬영 중 가구 앞뒤 위치를 옮겨 비교하기 위한 보조 기능입니다(머리 포즈 기준 Distance·X·Z·Yaw 조절, 최종 앞 거리 `Distance − Z ≥ 0.5 m` 유지, `t`·일시정지 연속 유지). 시뮬레이터 전환 **16~71 ms**([docs/evidence/issue-2/](docs/evidence/issue-2/)).
 - **원안 반투명 잔상 (`Ghost at original`)**(이슈 #9): 한 화면에 이전 자리와 옮긴 자리를 겹쳐 보기 위한 보조 기능입니다(정렬 결과 CPU 분할 + 풀스크린 ×0.3 곱하기 레이어, 잔상 레이어는 깊이 미기록(1.0.0부터 Edge depth가 켜진 패스에서는 깊이가 비어 있는 잔상 픽셀에 잔상 무게중심 깊이를 채움), 끄면 바이트 동일, 하네스 잔상 알파 중앙값 **0.300** · GPU **6.65~6.70 ms**, 기기 반투명 표시 확인 — [docs/evidence/issue-9/](docs/evidence/issue-9/)).

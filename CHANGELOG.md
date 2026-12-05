@@ -7,6 +7,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 
 ### Added
 - README 맨 위에 대표 사진 `docs/media/hero_penguin_room.jpg`(Vision Pro 실기 캡처 `r1_hero_1`을 sRGB로 변환해 1600×900 JPEG로 줄임. 색 프로필·주석·EXIF 같은 메타데이터 세그먼트 없음)과 데모 영상(v1.0.0 Release) 링크(이슈 #72)
+- README '7대 실공간 과제' 아래에 실기 사진: 과제 1 가림 끔/켬 한 쌍(의자 부분, `docs/media/occlusion_off_chair.jpg`·`occlusion_on_chair.jpg`)과 과제 2 접지 45° 사진(`docs/media/grounding_side45.jpg`). 사진에 보이는 한계(사각으로 깎인 가장자리, 좌석 위에 그려진 발, 약한 접촉 그림자)를 설명에 함께 적음(이슈 #72)
 
 ### Changed
 - README·HANDOFF에서 [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)와 첨부 데모 영상 2개로 링크한다('첨부 예정' 문구 정리, 이슈 #70)
