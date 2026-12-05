@@ -107,6 +107,33 @@ public final class SplatRenderer {
         if case .failed(let reason) = edgeDepthStatus { return reason }
         return nil
     }
+
+    /// Why a pass ran without edge depth although it was enabled and supported (no fill in that pass).
+    public enum EdgeDepthSkipReason: String, Equatable, Sendable {
+        case noDepthTexture = "the pass has no depth texture"
+        case stencilAllocationFailed = "the stencil texture could not be allocated"
+    }
+
+    /// Passes `configureEdgeDepth` saw with edge depth enabled and supported, since the last `takeEdgeDepthUsage()`.
+    /// Lets the caller tell "on" from "on, but some passes drew without it" (the toggle alone cannot).
+    public struct EdgeDepthUsage: Equatable, Sendable {
+        public var activePasses = 0
+        public var skippedPasses = 0
+        public var lastSkipReason: EdgeDepthSkipReason?
+
+        public init() {}
+    }
+
+    /// Edge-depth passes counted since the last `takeEdgeDepthUsage()`.
+    public private(set) var edgeDepthUsage = EdgeDepthUsage()
+
+    /// Returns the edge-depth passes counted so far and starts a new count (call once per log window).
+    public func takeEdgeDepthUsage() -> EdgeDepthUsage {
+        let usage = edgeDepthUsage
+        edgeDepthUsage = EdgeDepthUsage()
+        return usage
+    }
+
     public private(set) var objects: [SplatObject] = []
     public private(set) var totalSplatCount = 0
 
@@ -444,20 +471,35 @@ public final class SplatRenderer {
     /// Attaches the edge-depth stencil to `pass` and marks `frame` when edge depth is enabled and supported. Call after
     /// setting the depth attachment and before making the encoder; every encode call for this pass (here and in
     /// `SceneExtrasRenderer`) then uses the matching pipelines. Without this call, or with edge depth off, the pass is
-    /// the plain one (no stencil), exactly as before edge depth existed.
+    /// the plain one (no stencil), exactly as before edge depth existed. An enabled, supported pass that cannot get its
+    /// stencil stays plain too and is counted in `edgeDepthUsage` with the reason.
     public func configureEdgeDepth(pass: MTLRenderPassDescriptor, frame: inout Frame) {
         frame.isEdgeDepthActive = false
-        guard isEdgeDepthEnabled, edgeDepthResources() != nil, let depth = pass.depthAttachment.texture,
-              let stencil = edgeDepthStencilTexture(matching: depth) else { return }
+        guard isEdgeDepthEnabled, edgeDepthResources() != nil else { return }
+        guard let depth = pass.depthAttachment.texture else {
+            countSkippedEdgeDepthPass(.noDepthTexture)
+            return
+        }
+        guard let stencil = edgeDepthStencilTexture(matching: depth) else {
+            countSkippedEdgeDepthPass(.stencilAllocationFailed)
+            return
+        }
         pass.stencilAttachment.texture = stencil
         pass.stencilAttachment.loadAction = .clear
         pass.stencilAttachment.clearStencil = 0
         pass.stencilAttachment.storeAction = .dontCare
         frame.isEdgeDepthActive = true
+        edgeDepthUsage.activePasses += 1
+    }
+
+    private func countSkippedEdgeDepthPass(_ reason: EdgeDepthSkipReason) {
+        edgeDepthUsage.skippedPasses += 1
+        edgeDepthUsage.lastSkipReason = reason
     }
 
     /// A stencil texture shaped like `depth` (size, layers, samples). Memoryless where the device allows it (the stencil
-    /// lives only in tile memory during the pass), private otherwise. Cached per shape.
+    /// lives only in tile memory during the pass), private otherwise. Cached per shape; a failed allocation is not
+    /// cached, so the next pass tries again.
     private func edgeDepthStencilTexture(matching depth: MTLTexture) -> MTLTexture? {
         let key = EdgeDepthStencilKey(width: depth.width, height: depth.height, arrayLength: depth.arrayLength,
                                       sampleCount: depth.sampleCount, textureType: depth.textureType.rawValue)

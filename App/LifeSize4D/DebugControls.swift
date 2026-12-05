@@ -59,27 +59,37 @@ struct DebugSwitchesView: View {
 }
 
 /// 'Edge depth' (issue #50): gives the faint rim and the ghost a depth so the compositor keeps them. Disabled with a
-/// note where the GPU cannot run it; the renderer finds that out when it starts, so the row checks once a second.
+/// note where the GPU cannot run it, and noted while it is on but some passes draw without it (for example the stencil
+/// could not be allocated). The renderer finds both out while drawing, so the row checks once a second.
 struct EdgeDepthRow: View {
     private static let refreshInterval: Duration = .seconds(1)
     private static let rowSpacing: CGFloat = 4
 
     @Environment(AppModel.self) private var appModel
     @State private var isSupported: Bool?
+    @State private var skipReason: String?
+
+    /// The caption under the toggle, or nil when edge depth runs as set.
+    private var note: String? {
+        if isSupported == false { return "Not supported here (see the edge depth log line)" }
+        if let skipReason { return "On, but some passes drew without it: \(skipReason)" }
+        return nil
+    }
 
     var body: some View {
         @Bindable var model = appModel
         VStack(alignment: .leading, spacing: Self.rowSpacing) {
             Toggle("Edge depth (faint rim, ghost)", isOn: $model.settings.isEdgeDepthEnabled)
                 .disabled(isSupported == false)
-            if isSupported == false {
-                Text("Not supported here (see the edge depth log line)")
+            if let note {
+                Text(note)
                     .font(.caption)
             }
         }
         .task {
             while !Task.isCancelled {
                 isSupported = appModel.renderState.isEdgeDepthSupported
+                skipReason = appModel.renderState.edgeDepthSkipReason
                 try? await Task.sleep(for: Self.refreshInterval)
             }
         }

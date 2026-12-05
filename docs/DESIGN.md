@@ -124,6 +124,13 @@
   - 맥(Apple silicon)은 같은 조합을 API 검증을 켠 채 통과했다.
   - SDK의 `cp_drawable_render_context` 스텐실(visionOS 26+)도 깊이와 따로 형식을 정한다. 이것으로 미루어 기기(Apple GPU)는 받는다고 본다(가정).
   - 안전장치: 스텐실 파이프라인은 **처음 켜서 쓸 때** 만든다. 그래서 `LS4D_EDGE_DEPTH=0`이나 Debug에서 끄면 이 경로를 아예 타지 않는다.
+- **켰는데 채우지 못한 패스(Codex 리뷰, PR #58)**: 켜져 있고 지원되는데도 패스가 스텐실을 얻지 못하면(memoryless·private 할당이 둘 다 실패, 또는 깊이 텍스처 없음) 그 패스는 채움 없이 끔과 같은 경로로 그린다.
+  - 전에는 로그가 토글 값만 보고 `edgeDepth on`을 찍었다. 그래서 기기에서 블록 깨짐을 다시 볼 때 '켜져서 돌았는데 안 됨'과 '대체 경로로 그림'을 구분할 수 없었다.
+  - 이제 `SplatRenderer.edgeDepthUsage`가 로그 구간마다 채운 패스와 건너뛴 패스를 이유와 함께 센다.
+    - 1.5초 로그: `edgeDepth on, skipped N/M passes (<이유>)`.
+    - 이유가 처음 생길 때 한 줄: `edge depth: pass skipped (<이유>), drawing it without the fill`.
+    - Debug 'Edge depth' 아래에 'On, but some passes drew without it: <이유>'.
+  - 할당 실패는 캐시하지 않고 다음 패스에서 다시 시도한다(일시적인 메모리 부족이면 돌아온다).
 - **가정·기기 미확인**:
   - ① 기기에서 실제 블록 깨짐이 사라지는가.
   - ② 기기 Metal이 별도 `stencil8` + memoryless + rasterization rate map + layered 양안 조합을 받는가.

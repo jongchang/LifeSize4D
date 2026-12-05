@@ -137,6 +137,36 @@ final class EdgeDepthTests: XCTestCase {
         renderer.configureEdgeDepth(pass: pass, frame: &frame)
         XCTAssertNil(pass.stencilAttachment.texture)
         XCTAssertFalse(frame.isEdgeDepthActive)
+        XCTAssertEqual(renderer.edgeDepthUsage, SplatRenderer.EdgeDepthUsage(), "off is not counted as skipped")
+        commandBuffer.commit()
+    }
+
+    /// An enabled, supported pass that cannot get its stencil draws plain and is counted with the reason, so the app
+    /// log does not call it "on" (Codex review of PR #58). A failed stencil allocation cannot be forced on a Mac; a
+    /// pass without a depth texture takes the same path.
+    func testSkippedPassIsCountedWithItsReason() throws {
+        let device = try metalDevice()
+        let renderer = try makeRenderer(device: device, objects: [SplatObject(asset: try makeAsset([TestSplat(p: .zero)]))])
+        renderer.isEdgeDepthEnabled = true
+        let commandBuffer = try XCTUnwrap(device.makeCommandQueue()?.makeCommandBuffer())
+        var frame = try XCTUnwrap(renderer.prepareFrame(commandBuffer: commandBuffer, eyeWorld: SIMD3(0, 0, 1)))
+
+        let withoutDepth = MTLRenderPassDescriptor()
+        renderer.configureEdgeDepth(pass: withoutDepth, frame: &frame)
+        XCTAssertFalse(frame.isEdgeDepthActive)
+        XCTAssertNil(withoutDepth.stencilAttachment.texture)
+
+        let withDepth = MTLRenderPassDescriptor()
+        withDepth.depthAttachment.texture = try makeTarget(device: device, format: .depth32Float)
+        renderer.configureEdgeDepth(pass: withDepth, frame: &frame)
+        XCTAssertTrue(frame.isEdgeDepthActive)
+
+        var expected = SplatRenderer.EdgeDepthUsage()
+        expected.activePasses = 1
+        expected.skippedPasses = 1
+        expected.lastSkipReason = .noDepthTexture
+        XCTAssertEqual(renderer.takeEdgeDepthUsage(), expected)
+        XCTAssertEqual(renderer.edgeDepthUsage, SplatRenderer.EdgeDepthUsage(), "taking the usage starts a new count")
         commandBuffer.commit()
     }
 }

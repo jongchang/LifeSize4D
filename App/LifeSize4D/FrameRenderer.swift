@@ -82,6 +82,8 @@ final class FrameRenderer: @unchecked Sendable {
     private var statEncodeMs = 0.0
     private var lastPresentation: TimeInterval?
     private var statIntervals = FrameIntervalStats()
+    /// The last reason an edge-depth pass was skipped that has its own log line (issue #50 review).
+    private var loggedEdgeDepthSkipReason: SplatRenderer.EdgeDepthSkipReason?
     private let gpuLock = NSLock()
     private var statGpuMs = 0.0
     private var statGpuFrames = 0
@@ -393,6 +395,7 @@ final class FrameRenderer: @unchecked Sendable {
                 if layered { pass.renderTargetArrayLength = drawable.views.count }
                 // Edge depth (issue #50): a memoryless stencil, shaped like the depth texture, marks what has depth.
                 splatRenderer.configureEdgeDepth(pass: pass, frame: &splatFrame)
+                logEdgeDepthSkip()
 
                 guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { continue }
                 encoder.label = "LifeSize4D pass \(passIndex)"
@@ -479,7 +482,7 @@ final class FrameRenderer: @unchecked Sendable {
                               world.meshAnchorCount, head.x, head.y, head.z,
                               deviceAnchor.map { $0.isTracked ? "tracked" : "untracked" } ?? "no-anchor",
                               settings.splatDepthPass ? (settings.isDepthCullEnabled ? "on, culled" : "on") : "off",
-                              !splatRenderer.isEdgeDepthSupported ? "unsupported" : (settings.isEdgeDepthEnabled ? "on" : "off"))
+                              edgeDepthLogText(isEnabled: settings.isEdgeDepthEnabled))
             appLog(line)
             state.status = line
             publishEdgeDepthSupport()
@@ -495,5 +498,24 @@ final class FrameRenderer: @unchecked Sendable {
         state.isEdgeDepthSupported = isSupported
         appLog(isSupported ? "edge depth: available"
                : "edge depth: not supported (\(splatRenderer.edgeDepthUnsupportedReason ?? "unknown")), drawing without it")
+    }
+
+    /// One log line when an enabled, supported edge-depth pass first draws without its fill for a given reason (for
+    /// example the stencil allocation failed), so the device log tells the fallback from edge depth that ran.
+    private func logEdgeDepthSkip() {
+        guard let reason = splatRenderer.edgeDepthUsage.lastSkipReason, reason != loggedEdgeDepthSkipReason else { return }
+        loggedEdgeDepthSkipReason = reason
+        appLog("edge depth: pass skipped (\(reason.rawValue)), drawing it without the fill")
+    }
+
+    /// The `edgeDepth` field of the frame log line: unsupported, off, on, or on with the passes of this window that ran
+    /// without the fill. Starts a new count and tells the window the latest skip reason (nil when none).
+    private func edgeDepthLogText(isEnabled: Bool) -> String {
+        let usage = splatRenderer.takeEdgeDepthUsage()
+        state.edgeDepthSkipReason = usage.skippedPasses > 0 ? usage.lastSkipReason?.rawValue : nil
+        guard splatRenderer.isEdgeDepthSupported else { return "unsupported" }
+        guard isEnabled else { return "off" }
+        guard usage.skippedPasses > 0, let reason = usage.lastSkipReason else { return "on" }
+        return "on, skipped \(usage.skippedPasses)/\(usage.activePasses + usage.skippedPasses) passes (\(reason.rawValue))"
     }
 }

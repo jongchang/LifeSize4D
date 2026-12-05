@@ -102,6 +102,7 @@ final class SharedRenderState: @unchecked Sendable {
     private var _placement = PlacementState(pose: PlacementPose(), variant: nil)
     private var _placementTracking = PlacementTrackingStatus()
     private var _isEdgeDepthSupported: Bool?
+    private var _edgeDepthSkipReason: String?
     /// Floor marks: render-thread snapshot, restored anchor, dots to draw (issue #11, FloorRegistrationModel.swift).
     let floorRegistration = FloorRegistrationLink()
     private var _roomLight = AmbientLightEstimator()
@@ -155,6 +156,12 @@ final class SharedRenderState: @unchecked Sendable {
     var isEdgeDepthSupported: Bool? {
         get { lock.withLock { _isEdgeDepthSupported } }
         set { lock.withLock { _isEdgeDepthSupported = newValue } }
+    }
+
+    /// Why some edge-depth passes of the last log window drew without the fill (issue #50). Nil when none did.
+    var edgeDepthSkipReason: String? {
+        get { lock.withLock { _edgeDepthSkipReason } }
+        set { lock.withLock { _edgeDepthSkipReason = newValue } }
     }
 
     // MARK: - Room light (issue #15)

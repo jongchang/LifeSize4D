@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-05 (이슈 #50 — 색이 칠해진 픽셀에는 깊이를 남김. 기기는 2026-12-02 반납(D84) → 검증은 단위 테스트·Mac 하네스·`tools/verify.sh --sim`까지, 기기에서만 보이는 것은 '기기 미확인'. 3차 이슈 #49~#56)
+- 마지막 갱신: 2026-12-05 (이슈 #50 — 색이 칠해진 픽셀에는 깊이를 남김, Codex 리뷰 반영: 채우지 못한 패스를 로그에 표시. 기기는 2026-12-02 반납(D84) → 검증은 단위 테스트·Mac 하네스·`tools/verify.sh --sim`까지, 기기에서만 보이는 것은 '기기 미확인'. 3차 이슈 #49~#56)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -47,17 +47,18 @@
     - 켜면 '색 있는데 깊이 0' 0 px이다(켜기 전 잔상 조건 52%). 원래 깊이는 바뀌지 않았다.
     - 색은 데칼 6 px만 half 한 단계 다르고 나머지는 같다.
   - 비용(맥 1920² × 2뷰): GPU +0.02~0.07 ms, 잔상이 있으면 +0.17~0.20 ms.
-  - 단위 테스트 7개(`EdgeDepthTests`), 검사 스크립트 `tools/check_depth_coverage.py`(테스트 6개). 결정은 DESIGN.md 5절 '색이 칠해진 픽셀의 깊이', 증거는 `docs/evidence/issue-50/`.
+  - 1.5초 로그의 `edgeDepth`는 실제로 채운 패스를 본다. 켰는데 스텐실을 얻지 못한 패스가 있으면 `edgeDepth on, skipped N/M passes (<이유>)`와 `edge depth: pass skipped …` 한 줄, Debug에 'On, but some passes drew without it'(Codex 리뷰 반영).
+  - 단위 테스트 8개(`EdgeDepthTests`), 검사 스크립트 `tools/check_depth_coverage.py`(테스트 6개). 결정은 DESIGN.md 5절 '색이 칠해진 픽셀의 깊이', 증거는 `docs/evidence/issue-50/`.
   - **27.2 시뮬레이터에서는 지원 안 됨**: 시뮬레이터 Metal이 depth32Float + 별도 stencil8 파이프라인을 단언으로 중단시킨다. 그래서 끔과 같은 경로로 그리고, Debug에 'Not supported here', 로그 `edge depth: not supported …`가 나온다. 앱은 정상 재생한다.
   - **기기 미확인**:
-    - 실제 블록 깨짐이 사라지는지.
+    - 실제 블록 깨짐이 사라지는지. 붙일 것: 같은 시각의 1.5초 로그 `edgeDepth …` 필드(`on`인지, `on, skipped …`인지).
     - 기기 Metal이 별도 stencil8 + memoryless + rate map + layered를 받는지(스텐실 파이프라인은 처음 켤 때 만든다. 문제가 생기면 Debug에서 끄거나 `LS4D_EDGE_DEPTH=0`).
     - 흐린 테두리가 손을 가리는 범위가 조금 커진 것이 보이는지.
 
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 105개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
+- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 106개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
