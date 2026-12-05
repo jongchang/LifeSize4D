@@ -71,6 +71,9 @@
   - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_HAND_LOG=1`(손 관절 기록을 바로 시작, 이슈 #13), `LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_GHOST=1`('Ghost at original'을 켠 채로 시작, 원안 잔상), `LS4D_DEPTH_PASS=1`, `LS4D_DEPTH_CULL=1`(깊이 단계 컬링, 이슈 #5), `LS4D_AUTO_LIGHT=1`('Auto (room light)'를 켠 채로 시작, 이슈 #15), `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
 
 ## 측정값
+
+- **정합 분석(#66)**. `tools/analyze_registration.py`에 두 열짜리 줄자 CSV를 넘기면 두 번째 열을 오차(cm)로 집계한다. 누락되거나 잘못된 오차는 파일과 줄 번호로 안내한다. 줄자로 잰 값만 `--tape-file`에 넣고, 미측정이면 이 옵션을 생략한다.
+
 | 항목 | 값 | 조건 |
 | --- | --- | --- |
 | PSNR 기준 vs Metal | 62.1 / 67.6 / 68.6 dB (t 0 / 0.25 / 0.5), 솔리드 모드 t 0: 68.7 dB | 맥 M3 Pro, penguin_walk 60,091개, 800² |

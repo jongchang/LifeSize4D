@@ -91,6 +91,39 @@ class AnalyzeRegistrationTests(unittest.TestCase):
             ws_file.write_text("# space-separated\n1.5 2.0 1.0\n2.5 1.5\n", encoding="utf-8")
             self.assertEqual(ar.read_tape_file(ws_file), [1.5, 2.0, 1.0, 2.5, 1.5])
 
+    def test_tape_file_keeps_one_and_two_column_measurements_in_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tape_file = Path(tmp) / "tape.csv"
+            for text in ("error_cm\n2.5\n0\n0.75\n", "10,2.5\n20,0\n30,0.75\n",
+                         "trial;errorCm\n10;2.5\n20;0\n30;0.75\n"):
+                with self.subTest(text=text):
+                    tape_file.write_text(text, encoding="utf-8")
+                    self.assertEqual(ar.read_tape_file(tape_file), [2.5, 0.0, 0.75])
+
+    def test_two_column_tape_file_rejects_missing_or_invalid_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tape_file = Path(tmp) / "tape.csv"
+            for invalid_row in ("2,", "2, ", "2", "2,NaN", "2,n/a", "2,-0.5", "2,1.0,3.0"):
+                with self.subTest(row=invalid_row):
+                    tape_file.write_text(f"trial,errorCm\n1,1.5\n{invalid_row}\n3,0.5\n", encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, r"tape\.csv:3:"):
+                        ar.read_tape_file(tape_file)
+
+            tape_file.write_text("1,1.5\n2,\n3,0.5\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, r"tape\.csv:2:"):
+                ar.read_tape_file(tape_file)
+
+    def test_repeatability_tables_have_matching_column_counts(self):
+        fixture = TOOLS_DIR / "fixtures" / "registration-synthetic.csv"
+        rows = ar.read_registration_csv(fixture)
+        lines = ar.render_summary([fixture], rows, ar.build_groups(rows), [], "unspecified").splitlines()
+        for prefix, columns in (("| Group |", 13), ("| Input |", 9)):
+            with self.subTest(table=prefix):
+                start = next(i for i, line in enumerate(lines) if line.startswith(prefix))
+                self.assertIn("abs(dYaw)", lines[start])
+                for line in lines[start:start + 3]:
+                    self.assertEqual(line.count("|"), columns + 1, line)
+
     def test_short_baseline_and_ray_origin_warnings(self):
         with tempfile.TemporaryDirectory() as tmp:
             csv_path = Path(tmp) / "warn.csv"
