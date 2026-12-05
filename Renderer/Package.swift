@@ -13,7 +13,7 @@ let package = Package(
     targets: [
         .target(
             name: "SplatCore",
-            resources: [.copy("Shaders/SplatShaders.metal")],
+            resources: [.copy("Shaders/SplatShaders.metal"), .copy("Shaders/EdgeDepthShaders.metal")],
             // Hot loops (sort keys, grounding) must be optimized even in Debug app builds.
             swiftSettings: [.unsafeFlags(["-O"])]
         ),

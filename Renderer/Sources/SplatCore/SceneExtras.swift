@@ -70,14 +70,27 @@ private struct DecalUniforms {
 
 /// Draws occluders and floor decals into the same render pass as the splats.
 /// Order inside the pass (DESIGN.md section 5): occluders (depth only) -> translucent splat layer, if any (issue #9) ->
-/// occluder wireframe (debug) -> decals -> splat color -> splat depth.
+/// occluder wireframe (debug) -> decals -> splat color -> splat depth -> edge depth (issue #50). In a pass with edge depth
+/// (`SplatRenderer.configureEdgeDepth`) the pipelines declare its stencil attachment and the occluders mark the stencil.
 public final class SceneExtrasRenderer {
+    private struct OccluderPipelineKey: Hashable {
+        let stride: Int
+        let hasStencil: Bool
+    }
+
+    /// Decal pipelines for one kind of pass (plain, or with the edge-depth stencil, issue #50).
+    private struct DecalPipelines {
+        let over: MTLRenderPipelineState
+        /// Same decals blended "under" what the target already holds (the translucent layer).
+        let under: MTLRenderPipelineState
+    }
+
     private let splatRenderer: SplatRenderer
     private let device: MTLDevice
-    private var occluderPipelines: [Int: (depthOnly: MTLRenderPipelineState, debug: MTLRenderPipelineState)] = [:]
-    private let decalPipeline: MTLRenderPipelineState
-    /// Same decals blended "under" what the target already holds (the translucent layer).
-    private let decalUnderPipeline: MTLRenderPipelineState
+    private var occluderPipelines: [OccluderPipelineKey: (depthOnly: MTLRenderPipelineState, debug: MTLRenderPipelineState)] = [:]
+    private let plainDecalPipelines: DecalPipelines
+    /// Built the first time a pass with edge depth draws decals.
+    private var edgeDepthDecalPipelines: DecalPipelines?
     private let occluderDepthState: MTLDepthStencilState
     private let testOnlyDepthState: MTLDepthStencilState
 
@@ -90,32 +103,7 @@ public final class SceneExtrasRenderer {
     public init(splatRenderer: SplatRenderer) throws {
         self.splatRenderer = splatRenderer
         self.device = splatRenderer.device
-        let config = splatRenderer.configuration
-        let library = splatRenderer.library
-
-        let d = MTLRenderPipelineDescriptor()
-        d.label = "floor decal"
-        d.vertexFunction = library.makeFunction(name: "decalVertex")
-        d.fragmentFunction = library.makeFunction(name: "decalFragment")
-        d.rasterSampleCount = config.sampleCount
-        d.depthAttachmentPixelFormat = config.depthFormat
-        d.maxVertexAmplificationCount = config.viewCount
-        d.inputPrimitiveTopology = .triangle
-        let c = d.colorAttachments[0]!
-        c.pixelFormat = config.colorFormat
-        c.isBlendingEnabled = true
-        c.sourceRGBBlendFactor = .one
-        c.sourceAlphaBlendFactor = .one
-        c.destinationRGBBlendFactor = .oneMinusSourceAlpha
-        c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-        decalPipeline = try device.makeRenderPipelineState(descriptor: d)
-        // Premultiplied "under": dst + (1 - dstA) * src, so what is already in the target stays in front.
-        d.label = "floor decal under"
-        c.sourceRGBBlendFactor = .oneMinusDestinationAlpha
-        c.sourceAlphaBlendFactor = .oneMinusDestinationAlpha
-        c.destinationRGBBlendFactor = .one
-        c.destinationAlphaBlendFactor = .one
-        decalUnderPipeline = try device.makeRenderPipelineState(descriptor: d)
+        plainDecalPipelines = try SceneExtrasRenderer.makeDecalPipelines(splatRenderer: splatRenderer, stencilFormat: .invalid)
 
         let write = MTLDepthStencilDescriptor()
         write.depthCompareFunction = .greater   // reverse-Z
@@ -127,8 +115,38 @@ public final class SceneExtrasRenderer {
         testOnlyDepthState = device.makeDepthStencilState(descriptor: test)!
     }
 
-    private func occluderPipeline(stride: Int) throws -> (depthOnly: MTLRenderPipelineState, debug: MTLRenderPipelineState) {
-        if let p = occluderPipelines[stride] { return p }
+    private static func makeDecalPipelines(splatRenderer: SplatRenderer, stencilFormat: MTLPixelFormat) throws -> DecalPipelines {
+        let config = splatRenderer.configuration
+        let library = splatRenderer.library
+        let d = MTLRenderPipelineDescriptor()
+        d.label = "floor decal"
+        d.vertexFunction = library.makeFunction(name: "decalVertex")
+        d.fragmentFunction = library.makeFunction(name: "decalFragment")
+        d.rasterSampleCount = config.sampleCount
+        d.depthAttachmentPixelFormat = config.depthFormat
+        d.stencilAttachmentPixelFormat = stencilFormat
+        d.maxVertexAmplificationCount = config.viewCount
+        d.inputPrimitiveTopology = .triangle
+        let c = d.colorAttachments[0]!
+        c.pixelFormat = config.colorFormat
+        c.isBlendingEnabled = true
+        c.sourceRGBBlendFactor = .one
+        c.sourceAlphaBlendFactor = .one
+        c.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        let over = try splatRenderer.device.makeRenderPipelineState(descriptor: d)
+        // Premultiplied "under": dst + (1 - dstA) * src, so what is already in the target stays in front.
+        d.label = "floor decal under"
+        c.sourceRGBBlendFactor = .oneMinusDestinationAlpha
+        c.sourceAlphaBlendFactor = .oneMinusDestinationAlpha
+        c.destinationRGBBlendFactor = .one
+        c.destinationAlphaBlendFactor = .one
+        return DecalPipelines(over: over, under: try splatRenderer.device.makeRenderPipelineState(descriptor: d))
+    }
+
+    private func occluderPipeline(stride: Int, hasStencil: Bool) throws -> (depthOnly: MTLRenderPipelineState, debug: MTLRenderPipelineState) {
+        let key = OccluderPipelineKey(stride: stride, hasStencil: hasStencil)
+        if let p = occluderPipelines[key] { return p }
         let config = splatRenderer.configuration
         let library = splatRenderer.library
         let vertexDescriptor = MTLVertexDescriptor()
@@ -146,6 +164,7 @@ public final class SceneExtrasRenderer {
             d.vertexDescriptor = vertexDescriptor
             d.rasterSampleCount = config.sampleCount
             d.depthAttachmentPixelFormat = config.depthFormat
+            d.stencilAttachmentPixelFormat = hasStencil ? SplatRenderer.edgeDepthStencilFormat : .invalid
             d.maxVertexAmplificationCount = config.viewCount
             d.inputPrimitiveTopology = .triangle
             let c = d.colorAttachments[0]!
@@ -162,7 +181,7 @@ public final class SceneExtrasRenderer {
             return try device.makeRenderPipelineState(descriptor: d)
         }
         let p = (depthOnly: try make(debug: false), debug: try make(debug: true))
-        occluderPipelines[stride] = p
+        occluderPipelines[key] = p
         return p
     }
 
@@ -184,10 +203,20 @@ public final class SceneExtrasRenderer {
         encoder.pushDebugGroup(isWireframe ? "Occluder wireframe" : "Occluders")
         encoder.setCullMode(.none)
         encoder.setVertexBuffer(splatRenderer.frameUniformBuffer(for: frame), offset: 0, index: 0)
-        encoder.setDepthStencilState(isWireframe ? testOnlyDepthState : occluderDepthState)
+        if isWireframe {
+            encoder.setDepthStencilState(testOnlyDepthState)
+        } else if frame.isEdgeDepthActive, let markState = splatRenderer.edgeDepthDepthWriteMarkState {
+            // Edge depth (issue #50): pixels the room mesh writes depth to are never filled.
+            encoder.setDepthStencilState(markState)
+            SplatRenderer.setDepthWrittenStencilReference(encoder: encoder)
+        } else {
+            encoder.setDepthStencilState(occluderDepthState)
+        }
         encoder.setTriangleFillMode(isWireframe ? .lines : .fill)
         for mesh in meshes where mesh.indexCount > 0 {
-            guard let pipelines = try? occluderPipeline(stride: mesh.vertexStride) else { continue }
+            guard let pipelines = try? occluderPipeline(stride: mesh.vertexStride, hasStencil: frame.isEdgeDepthActive) else {
+                continue
+            }
             encoder.setRenderPipelineState(isWireframe ? pipelines.debug : pipelines.depthOnly)
             // The debug wireframe is drawn without bias so it shows where the mesh really is.
             var u = OccluderUniforms(model: mesh.transform, params: SIMD4(isWireframe ? -0.002 : occluderBiasM, 0, 0, 0),
@@ -212,7 +241,8 @@ public final class SceneExtrasRenderer {
         guard !decals.isEmpty else { return }
         encoder.pushDebugGroup("Floor decals")
         encoder.setCullMode(.none)
-        encoder.setRenderPipelineState(shouldDrawUnderExistingColor ? decalUnderPipeline : decalPipeline)
+        guard let pipelines = decalPipelines(for: frame) else { encoder.popDebugGroup(); return }
+        encoder.setRenderPipelineState(shouldDrawUnderExistingColor ? pipelines.under : pipelines.over)
         encoder.setDepthStencilState(testOnlyDepthState)
         encoder.setVertexBuffer(splatRenderer.frameUniformBuffer(for: frame), offset: 0, index: 0)
         // "Under" puts each new decal behind the previous ones, so draw them in reverse to keep the same stacking.
@@ -225,6 +255,17 @@ public final class SceneExtrasRenderer {
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         }
         encoder.popDebugGroup()
+    }
+
+    /// The decal pipelines for the pass `frame` is drawn into (nil only if the edge-depth set fails to build, which the
+    /// splat renderer's own edge-depth pipelines would have hit first).
+    private func decalPipelines(for frame: SplatRenderer.Frame) -> DecalPipelines? {
+        guard frame.isEdgeDepthActive else { return plainDecalPipelines }
+        if edgeDepthDecalPipelines == nil {
+            edgeDepthDecalPipelines = try? SceneExtrasRenderer.makeDecalPipelines(
+                splatRenderer: splatRenderer, stencilFormat: SplatRenderer.edgeDepthStencilFormat)
+        }
+        return edgeDepthDecalPipelines
     }
 
     /// An axis-aligned box as an occluder (harness test and simulator stand-in for furniture).

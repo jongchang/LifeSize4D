@@ -6,6 +6,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ## [Unreleased]
 
 ### Added
+- Head ray 바닥 표시점은 몰입 공간 핀치로도 확정한다. 창의 'Mark here'도 같은 조준점을 쓴다(이슈 #52).
 - 바닥 표시점 정합(이슈 #11): 바닥 테이프 표시점 두 개로 로컬 좌표계를 정하고 배치(원안·수정안 포함)·t·색감을 그 좌표계 기준으로 `Documents/layout.lifesize4d.json`에 저장, 다시 연 뒤 같은 점을 지정하면 같은 물리 자리에 복원. 입력은 핀치(`selectionRay`)와 머리 광선 + 'Mark here' 스위치, 지정마다 편차를 로그와 `Documents/registration.csv`에. 창에 접힌 'Floor marks', 바닥에 표시점·배치점. 계산·형식은 새 패키지 `Packages/SpaceModel`(테스트 27개), 시험 훅 `LS4D_MARKS`·`LS4D_MARKS_ACTION`
 - 손 관절 기록(이슈 #13): 창 Debug 안 'Hand joint log'에서 조명·반지·소매 태그를 고르고 Start/Stop, 손 업데이트마다 양손 관절 27개(손 앵커 좌표 + 앵커 방 자세, 119열)를 `Documents/hands-<시각>-<태그>.csv`에. 손 추적은 기록하는 동안만 켜는 별도 세션. 서식 `SplatCore/HandJointTelemetry.swift`(테스트 6개), 시험 훅 `LS4D_HAND_LOG=1`
 - 프레임별 CSV(이슈 #4): `LS4D_CSV=1`이면 앱 Documents에 drawable마다 한 행(frameID · 간격 · 정렬 · 인코딩 · GPU 시작/끝 · splat 수 · 추적 상태 · t · 열 상태)과 실행 조건 헤더(빌드 시각 · 깊이 단계 · quality · 포비에이션 · layout · views). 깊이 단계나 quality가 바뀌면 새 파일, `LS4D_CSV_FRAMES=N`이면 파일마다 N프레임. 서식은 `SplatCore/FrameTelemetry.swift`(테스트 13개)
@@ -16,6 +17,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - 원안 위치 반투명 잔상(이슈 #9): 창의 배치 영역에 'Ghost at original' 토글(원안을 저장해야 켜짐). 저장한 원안 자리에 같은 자산을 같은 t·색감으로 30% 레이어로 그리고, 원안을 보는 중이면 숨김. 렌더러에 오브젝트 전체 불투명도 `SplatObject.opacity`(0 = 생략, 0~1 = 반투명 레이어: 정렬 결과를 CPU에서 나눠 레이어를 먼저 그리고 화면 전체를 ×opacity), 레이어가 있으면 바닥 데칼은 'under' 블렌드. 잔상은 깊이를 쓰지 않음. 하네스 `--ghost-x`·`--ghost-z`·`--ghost-opacity`, 시험용 환경 변수 `LS4D_GHOST=1`, `placement:` 로그에 `ghost (x, z) yaw … | off`. 끄면 바꾸기 전과 바이트까지 같은 영상
 
 ### Changed
+- splat 깊이 단계 기본값을 켬으로(이슈 #49, D84). 기기 프레임 CSV에서 켜도 90 Hz 유지(간격 p95 11.11 ms, GPU p95 끔 7.5~7.6 / 켬 7.9~8.9 ms). 끄면 방 메시가 없는 곳에서 합성기가 깊이 0 픽셀을 블록으로 버린다. `LS4D_DEPTH_PASS=0`·Debug 토글로 끌 수 있음. DESIGN.md 9절의 ×3~4 보수 가정을 기기 실측으로 교체
 - 'Restore layout'(이슈 #11)이 추적 제한 중 보류된 'Place in front of me'(#10)를 지운다(이슈 #39, 사용자 결정) — 회복해도 복원한 자리에서 다시 놓지 않음, 로그 `placement: held request dropped …`. 시험 훅 `LS4D_MARKS_ACTION=restore@<초>`
 - 촬영 모드 창(이슈 #3): 창에는 Pause · t · 배치 · 원안/수정안 · 색감만 보이고, 개발용 스위치(Immersive space, 깊이 단계·가림·그림자·솔리드·격자·와이어프레임, Render quality, 상태 줄)는 접힌 'Debug' 안으로 옮김(기능 그대로). 몰입 공간이 닫혀 있을 때만 창 위에 'Open immersive space' 버튼. 시험용 환경 변수 `LS4D_SHOW_DEBUG=1`이면 펼친 채로 시작
 - `CLAUDE.md` 기기 상태: '개발 준비 안 됨'(2026-11-17) → 준비됨, 반납 2026-12-02 오전
@@ -27,11 +29,14 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 
 ### Fixed
 - 추적 회복 직후 10cm를 넘는 바닥 높이 변화는 안정될 때까지 보류한다. 첫 평면과 작은 높이 변화는 바로 적용한다(이슈 #51).
+- 흐린 테두리·잔상이 깊이 0으로 남아 합성기가 블록으로 버리던 문제(이슈 #50, 기기 결과 2-4절): 'Edge depth'(기본 켬, Debug 토글, `LS4D_EDGE_DEPTH=0`, 하네스 `--edge-depth`)가 패스 끝에서 알파 > 1/255인데 깊이가 없는 픽셀에 오브젝트(잔상은 잔상) 무게중심의 시점 깊이를 쓴다. 이미 깊이가 있는 픽셀은 memoryless stencil8로 표시해 그대로 둔다. 끄면 바꾸기 전과 바이트 동일(하네스 7조건 39개 파일), 켜면 '색 있는데 깊이 0' 0 px, 맥 GPU +0.02~0.2 ms. 시뮬레이터는 지원 안 됨(끔과 같은 경로). 켰는데 스텐실을 얻지 못해 채우지 못한 패스는 로그 `edgeDepth on, skipped N/M passes (<이유>)`와 Debug 문구로 드러난다. 검사 스크립트 `tools/check_depth_coverage.py`
 - 추적 제한·앵커 누락 중 창 값, 원안·수정안 전환, 감지한 바닥 높이가 바뀌어도 마지막으로 렌더한 배치를 유지한다. 추적이 돌아오면 최신 배치를 적용한다. 바닥 표시점 기반 복원은 즉시 접수하며 복원 뒤 새 배치 요청은 회복 시 처리한다(이슈 #41).
 - 추적이 제한될 때(이슈 #10) 배치가 엉뚱한 자리로 잡히고 그때 누른 'Place in front of me'가 사라지던 문제: 머리 위치·방향이 모두 추적될 때만 배치하고, 제한 중 요청은 보류했다가 회복되면 처리. 창에 추적 상태 줄, 로그에 보류·회복. 시뮬레이터 시험 경로 `LS4D_TRACKING_TEST=<초>`
+- 추적 제한 중 복원한 위치가 화면에 반영되기를 기다리는 동안 안내를 표시한다. 회복 뒤 복원과 새 Place 중 실제로 적용된 배치를 알린다(이슈 #48).
 - 배치 X/Z 편집으로 오브젝트가 발밑이나 뒤에 놓이던 문제(이슈 #22): 최종 앞 거리(Distance − Z)를 0.5 m 이상으로 묶고(전에는 Distance만 0.1 m), 묶이면 창에 'Too close'
 - 1.5초 프레임 로그의 간격 평균이 첫 구간 뒤에도 프레임 − 1(89)로 나눠 1.1% 크게 나오던 문제(60 Hz에서 16.85 ms → 16.67 ms): 실제로 잰 간격 수로 나눔
 - 레이어가 일시정지됐다 돌아온 첫 프레임의 간격이 정지 시간 전체로 잡혀 로그의 max를 부풀리던 문제: 정지 뒤 첫 프레임은 간격 없음으로
+- 바닥 등록 CSV의 열이 바뀌면 기존 파일을 보존하고 현재 헤더의 `registration-<시각>.csv`에 이어 쓴다(이슈 #39).
 
 ## [0.1.0] - 2026-11-30
 

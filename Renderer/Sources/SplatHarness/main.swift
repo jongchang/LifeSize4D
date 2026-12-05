@@ -20,6 +20,8 @@
 //   --bench <frames>      time sort / encode / GPU over an animated sequence
 //   --no-depth            skip the depth pass
 //   --depth-cull          cull the depth pass analytically (issue #5): same depth, fewer fragments
+//   --edge-depth          give every pixel with color (alpha > 1/255) a depth: object centroid depth where nothing wrote
+//                         depth (issue #50). Off by default, so the output is the same as before
 //   --solid               ignore the temporal opacity (what the app does for assets with uniform trbf)
 //   --extras              with --world: fake floor grid, contact shadow and a test box occluder (G3s/G4 paths)
 //   --exposure <x>        color adjustment: brightness multiplier (default 1)
@@ -57,6 +59,7 @@ struct Options {
     var bench = 0
     var depth = true
     var isDepthCullEnabled = false
+    var isEdgeDepthEnabled = false
     var extras = false
     var solid = false
     var colorAdjustment = ColorAdjustment.neutral
@@ -94,6 +97,7 @@ func parseOptions() -> Options {
         case "--bench": o.bench = Int(value(a))!
         case "--no-depth": o.depth = false
         case "--depth-cull": o.isDepthCullEnabled = true
+        case "--edge-depth": o.isEdgeDepthEnabled = true
         case "--extras": o.extras = true
         case "--solid": o.solid = true
         case "--exposure": o.colorAdjustment.exposure = Float(value(a))!
@@ -228,6 +232,10 @@ let renderer = try SplatRenderer(device: device, configuration: config)
 print(String(format: "device %@, shader compile + pipelines %.0f ms", device.name, Date().timeIntervalSince(compileStart) * 1000))
 renderer.colorMode = options.color
 renderer.isDepthCullEnabled = options.isDepthCullEnabled
+renderer.isEdgeDepthEnabled = options.isEdgeDepthEnabled
+if options.isEdgeDepthEnabled, !renderer.isEdgeDepthSupported {
+    print("edge depth: not supported on this device (\(renderer.edgeDepthUnsupportedReason ?? "unknown")), drawing without it")
+}
 
 // Scene and camera.
 let size = SIMD2<Float>(Float(options.size), Float(options.size))
@@ -303,7 +311,7 @@ func renderFrame(t: Float) -> FrameTimes {
     let start = DispatchTime.now().uptimeNanoseconds
     for index in renderer.objects.indices { renderer.updateObject(index, time: t) }
     let commandBuffer = queue.makeCommandBuffer()!
-    guard let frame = renderer.prepareFrame(commandBuffer: commandBuffer, eyeWorld: eyeWorld) else { return times }
+    guard var frame = renderer.prepareFrame(commandBuffer: commandBuffer, eyeWorld: eyeWorld) else { return times }
     let pass = MTLRenderPassDescriptor()
     pass.colorAttachments[0].texture = colorTexture
     pass.colorAttachments[0].loadAction = .clear
@@ -314,6 +322,7 @@ func renderFrame(t: Float) -> FrameTimes {
     pass.depthAttachment.clearDepth = 0
     pass.depthAttachment.storeAction = .store
     if options.stereo { pass.renderTargetArrayLength = 2 }
+    renderer.configureEdgeDepth(pass: pass, frame: &frame)
     let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass)!
     let viewport = MTLViewport(originX: 0, originY: 0, width: Double(options.size), height: Double(options.size), znear: 0, zfar: 1)
     if options.stereo {
@@ -323,7 +332,7 @@ func renderFrame(t: Float) -> FrameTimes {
     } else {
         encoder.setViewport(viewport)
     }
-    // Same order as the app (FrameRenderer): occluders -> translucent layer -> decals -> splats.
+    // Same order as the app (FrameRenderer): occluders -> translucent layer -> decals -> splats -> edge depth.
     let hasExtras = options.extras && options.world
     if hasExtras { extras.encodeOccluders(occluders, encoder: encoder, frame: frame) }
     renderer.encodeTranslucentLayer(encoder: encoder, frame: frame)
@@ -335,6 +344,7 @@ func renderFrame(t: Float) -> FrameTimes {
                             encoder: encoder, frame: frame, shouldDrawUnderExistingColor: frame.translucentLayerOpacity != nil)
     }
     renderer.encodeDraw(encoder: encoder, frame: frame, writeDepth: options.depth)
+    renderer.encodeEdgeDepth(encoder: encoder, frame: frame)
     encoder.endEncoding()
     renderer.updateViews(views, frame: frame)
     times.encodeMs = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6 - frame.sortMilliseconds
@@ -414,8 +424,10 @@ if options.bench > 0 {
         worst.gpuMs = max(worst.gpuMs, times.gpuMs)
     }
     let n = Double(options.bench)
-    print(String(format: "bench %d frames, %d splats, %dx%d x %d view(s), depth pass %@", options.bench, renderer.totalSplatCount,
-                 options.size, options.size, viewCount, options.depth ? (options.isDepthCullEnabled ? "on, culled" : "on") : "off"))
+    print(String(format: "bench %d frames, %d splats, %dx%d x %d view(s), depth pass %@, edge depth %@", options.bench,
+                 renderer.totalSplatCount, options.size, options.size, viewCount,
+                 options.depth ? (options.isDepthCullEnabled ? "on, culled" : "on") : "off",
+                 options.isEdgeDepthEnabled && renderer.isEdgeDepthSupported ? "on" : "off"))
     print(String(format: "  cpu sort   avg %.3f ms  max %.3f ms", sum.sortMs / n, worst.sortMs))
     print(String(format: "  cpu encode avg %.3f ms  max %.3f ms", sum.encodeMs / n, worst.encodeMs))
     print(String(format: "  gpu        avg %.3f ms  max %.3f ms", sum.gpuMs / n, worst.gpuMs))
