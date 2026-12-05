@@ -1,12 +1,14 @@
 import Foundation
 import SplatCore
 
-/// Switches that trade quality for frame time (DESIGN.md section 9). The device is an M2 Vision Pro,
-/// so the defaults are conservative; turn things on one at a time while watching the frame log.
+/// Switches that trade quality for frame time (DESIGN.md section 9). The device is an M2 Vision Pro; the defaults
+/// follow the device frame CSVs of 2026-12-01 (90 Hz held with every switch on).
 struct RenderSettings: Sendable {
-    /// Splat depth pass (DESIGN.md section 5, step 4). About 43% of the GPU time on the Mac benchmark.
-    /// Off: reprojection and hand occlusion only see the room-mesh depth.
-    var splatDepthPass = false
+    /// Splat depth pass (DESIGN.md section 5, step 4). About 43% of the GPU time on the Mac benchmark, but on the
+    /// device GPU p95 is 7.5-7.6 ms off and 7.9-8.9 ms on, inside the 11.1 ms frame (DESIGN.md section 9). Off:
+    /// reprojection and hand occlusion only see the room-mesh depth, and the compositor drops the object in square
+    /// blocks where no room mesh is behind it (glass, far away, mesh holes). On by default; `LS4D_DEPTH_PASS=0` turns it off.
+    var splatDepthPass = true
     /// Depth pass culling (issue #5, DESIGN.md section 5): same depth with fewer fragments. Only matters with
     /// `splatDepthPass`; a switch so the device can compare depth pass with and without it in one run.
     var isDepthCullEnabled = false
@@ -71,7 +73,7 @@ struct RenderSettings: Sendable {
     }
 
     /// Launch-time overrides for testing without touching the UI, e.g. in the simulator:
-    /// `SIMCTL_CHILD_LS4D_DEPTH_PASS=1 xcrun simctl launch booted com.example.LifeSize4D`
+    /// `SIMCTL_CHILD_LS4D_DEPTH_PASS=0 xcrun simctl launch booted com.example.LifeSize4D`
     /// (simctl strips the SIMCTL_CHILD_ prefix). In Xcode: scheme > Run > Arguments > Environment Variables.
     static func fromEnvironment() -> RenderSettings {
         var s = RenderSettings()

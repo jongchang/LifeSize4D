@@ -1,11 +1,11 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-05 (이슈 #50 — 색이 칠해진 픽셀에는 깊이를 남김, Codex 리뷰 반영: 채우지 못한 패스를 로그에 표시. 기기는 2026-12-02 반납(D84) → 검증은 단위 테스트·Mac 하네스·`tools/verify.sh --sim`까지, 기기에서만 보이는 것은 '기기 미확인'. 3차 이슈 #49~#56)
+- 마지막 갱신: 2026-12-05 (이슈 #49 — splat 깊이 단계 기본 켬 · 이슈 #50 — 색이 칠해진 픽셀에는 깊이를 남김, Codex 리뷰 반영: 채우지 못한 패스를 로그에 표시. 기기는 2026-12-02 반납(D84) → 검증은 단위 테스트·Mac 하네스·`tools/verify.sh --sim`까지, 기기에서만 보이는 것은 '기기 미확인'. 3차 이슈 #49~#56)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
 - Vision Pro: **준비됨** (2026-11-18 사용자 알림 — 서명·번들 ID는 사용자가 한다). 단 사용자가 이동 중이라 **몇 시간 동안은 기기 연동이 어려움** → 그동안은 기기 없이 되는 일. 기기를 쓸 수 있게 되면 아래 '기기 확인 순서' G2부터.
-- 기기 모델: MQL83LL/A(2024 첫 모델), **M2 8코어 CPU · 10코어 GPU, 16 GB** → 예산은 DESIGN.md 9절(보수적, 맥 수치의 3~4배로 가정).
+- 기기 모델: MQL83LL/A(2024 첫 모델), **M2 8코어 CPU · 10코어 GPU, 16 GB** → 예산은 DESIGN.md 9절(처음엔 맥 수치의 3~4배로 가정 → 2026-12-01 기기 실측으로 교체, 9절 '기기 실측').
 
 ## 사용자 작업 (Claude가 고치지 않는 것: 서명·기기·런타임)
 - ~~visionOS 27.x 시뮬레이터 런타임 설치~~ → 완료(27.2, 2026-11-18 확인).
@@ -39,6 +39,7 @@
 - **깊이 단계 해석적 컬링(2026-12-01, 이슈 #5, PR #37)**: 깊이 단계에서 α < τ인 splat은 버리고, 남는 쿼드를 r ≤ √ln(α/τ) + 0.05로 줄인다(색 경로 그대로). Debug **Depth pass culling**(깊이 단계가 켜졌을 때만) 또는 `LS4D_DEPTH_CULL=1`, 기본 꺼짐. 맥: GPU 4.70 → 3.30 ms(깊이 단계 2.04 → 0.64 ms). 색 바이트 동일, 깊이는 쓴 픽셀의 0.02~0.24%만 다름(임계값 반올림). 프레임 CSV 헤더 끝에 `depthCull`. 결정: DESIGN.md 5절 '해석적 컬링', 증거 `docs/evidence/issue-5/`. **기기 A/B/C 측정은 아직** → 기기 확인 순서 14.
 - **방 조명에 맞춘 자동 노출·색온도(2026-12-01, 이슈 #15, PR #38)**: 창의 색감 영역에 **Auto (room light)**(기본 끔). 켜면 그 순간의 방을 기준으로, 방 조명이 바뀐 만큼 EV([−2, +1])·색온도([−1, 1])를 수동 슬라이더 값에 더한다(1 s 평활). ARKit `EnvironmentLightEstimationProvider`의 환경 cube 텍스처를 GPU로 평균한다(입체각 가중). Debug 'Use this room as reference'로 기준을 다시 잡는다. 로그 `room light: mean P3 … | auto … EV`. 맥 단위 테스트 16개, 하네스는 main과 바이트 동일. 27.2 시뮬레이터(`LS4D_AUTO_LIGHT=1`): `ARKit support: … light=false`, 창에 'Room light estimation is not available here', 수동 슬라이더는 그대로(`docs/evidence/issue-15/`). 결정·가정: DESIGN.md 4절 '방 조명'. **실제 추정값·인증·텍스처는 기기에서만 확인 가능** → 기기 확인 순서 15.
 
+- **splat 깊이 단계 기본 켬(2026-12-05, 이슈 #49, D84)**: `RenderSettings.splatDepthPass` 기본값을 `true`로 바꿨다. 끄려면 Debug 'Splat depth pass'나 `LS4D_DEPTH_PASS=0`. 근거는 기기 프레임 CSV 11개(Release, 60,091개, 90 Hz). 간격 p95는 11.11 ms였고, GPU p95는 끔 7.51~7.60 ms, 켬 7.93~8.90 ms였다. ×3~4 보수 가정은 비관적이었다. 끄면 방 메시가 없는 곳에서 합성기가 깊이 0 픽셀을 블록으로 버린다(기기 결과 2-4절). 결정은 DESIGN.md 9절 '기기 실측'. 하네스는 원래 깊이 켬이 기본이라 출력이 같다. 'Depth pass culling'은 그대로 기본 끔이고, 이제 처음부터 누를 수 있다. 27.2 시뮬레이터(`LS4D_SHOW_DEBUG=1`): 실행 직후 'Splat depth pass' 켬·'Depth pass culling' 활성, 로그 `depthPass on` — `docs/evidence/issue-49/`.
 - **색이 칠해진 픽셀의 깊이 — 흐린 테두리·잔상(2026-12-05, 이슈 #50)**: 기기에서 펭귄 뒤에 방 메시가 없으면 테두리가 블록으로 깎였다. 깊이 단계(α ≥ 0.35)와 방 메시가 깊이를 쓰지 않은 픽셀이 깊이 0으로 남아, 합성기가 버린 것으로 본다.
   - 이제 **Edge depth**(기본 켬, Debug 토글, `LS4D_EDGE_DEPTH=0`으로 끔, 하네스 `--edge-depth`)가 패스 끝에서 그런 픽셀만 채운다. 대상은 알파 > 1/255인데 깊이가 없는 픽셀이고, 값은 오브젝트 무게중심의 시점 깊이다(잔상 픽셀은 잔상 무게중심).
   - 어떤 픽셀에 이미 깊이가 있는지는 memoryless stencil8로 표시한다. 그래서 이미 깊이가 있는 픽셀(방 메시, 깊이 단계)은 그대로이고, 손 가림 실루엣도 그대로다.
@@ -85,7 +86,7 @@
   5. 끝: `xcrun simctl shutdown 2B382FBC-8B2B-4A4D-9CA7-042F3786B869`
   - 통과 모습: 방 안 격자 바닥 위에 펭귄이 바로 서서 나를 보고 움직임. 예: `out/g2s/sim25_final.png`
   - 프레임 CSV(이슈 #4): 3번 명령 앞에 `SIMCTL_CHILD_LS4D_CSV=1 SIMCTL_CHILD_LS4D_CSV_FRAMES=300`을 붙인다 → 콘솔 `frame CSV: on, …/Documents/frames-<시각>-<n>.csv`·`frame CSV: file 1 …`. 꺼내기: `cp "$(xcrun simctl get_app_container 5D3DDA04-E68B-4950-8467-59A644F3F467 com.example.LifeSize4D data)"/Documents/frames-*.csv out/issue4/` (시뮬레이터가 켜져 있을 때). 요약: PR #19가 머지되면 `python3 tools/analyze_frames.py --nominal-ms 16.67 out/issue4/frames-*.csv`(matplotlib 필요, 결과 `out/frame-analysis/`)
-  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_HAND_LOG=1`(손 관절 기록을 바로 시작, 이슈 #13), `LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_GHOST=1`('Ghost at original'을 켠 채로 시작, 원안 잔상), `LS4D_DEPTH_PASS=1`, `LS4D_DEPTH_CULL=1`(깊이 단계 컬링, 이슈 #5), `LS4D_EDGE_DEPTH=0`(색이 칠해진 픽셀의 깊이 끄기, 기본 켬 — 이슈 #50, 시뮬레이터는 지원 안 됨), `LS4D_AUTO_LIGHT=1`('Auto (room light)'를 켠 채로 시작, 이슈 #15), `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
+  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_HAND_LOG=1`(손 관절 기록을 바로 시작, 이슈 #13), `LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_GHOST=1`('Ghost at original'을 켠 채로 시작, 원안 잔상), `LS4D_DEPTH_PASS=0`(깊이 단계 끄기, 기본 켬 — 이슈 #49), `LS4D_DEPTH_CULL=1`(깊이 단계 컬링, 이슈 #5), `LS4D_EDGE_DEPTH=0`(색이 칠해진 픽셀의 깊이 끄기, 기본 켬 — 이슈 #50, 시뮬레이터는 지원 안 됨), `LS4D_AUTO_LIGHT=1`('Auto (room light)'를 켠 채로 시작, 이슈 #15), `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
 
 ## 측정값
 | 항목 | 값 | 조건 |
@@ -114,7 +115,7 @@
 2. 기기를 쓸 수 있게 되면 기기 확인(아래 순서, G2부터).
    - ~~기기 없이: PROMPTS.md E2~~ → 완료(위). 기기를 기다리는 동안 더 할 수 있는 것: (a) `InFileMotion` 계산을 SplatCore로 옮기고 ScenePath를 앱에 연결(시뮬레이터에서 핀치 = 마우스 클릭으로 선택·이동·문지르기 확인 — INTERACTION 8절 3번), (b) bear2 정면 축 재확인, (c) PROMPTS.md E1 2·3번.
 3. G5(Opus): `TODO(opus)` 검색 — 자산 선택(지금은 penguin_walk 하나만 번들, 다른 `.splatv`는 메타만 있음), 여러 오브젝트(렌더러는 8개까지 지원, 앱은 1개), 손으로 배치·회전, UI.
-4. 기기 실측 뒤: 깊이 단계 기본값, `occluderBiasM`(0.03), 그림자 크기·세기, `lowPassPx2` 결정.
+4. 기기 실측 뒤: ~~깊이 단계 기본값~~(켬으로 결정, 이슈 #49), `occluderBiasM`(0.03), 그림자 크기·세기, `lowPassPx2` 결정.
 
 ## 기기 확인 순서 ('기기 준비됨' 이후)
 Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·서명은 사용자). 실행 뒤 Xcode 콘솔의 `[LifeSize4D]` 줄을 붙여 준다(PROMPTS.md B 양식).
