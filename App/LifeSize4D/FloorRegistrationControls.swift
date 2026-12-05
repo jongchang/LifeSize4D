@@ -47,7 +47,7 @@ struct FloorRegistrationControlsView: View {
 
 // MARK: - Rows
 
-/// Pinch (look at the mark and pinch) or head ray + "Mark here" (the fallback when the pinch ray is off).
+/// Pinch aims with the event ray. Head ray aims with the white reticle and confirms with either control.
 struct FloorMarkInputPicker: View {
     @Environment(AppModel.self) private var appModel
 

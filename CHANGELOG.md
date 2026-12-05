@@ -6,6 +6,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ## [Unreleased]
 
 ### Added
+- Head ray 바닥 표시점은 몰입 공간 핀치로도 확정한다. 창의 'Mark here'도 같은 조준점을 쓴다(이슈 #52).
 - 바닥 표시점 정합(이슈 #11): 바닥 테이프 표시점 두 개로 로컬 좌표계를 정하고 배치(원안·수정안 포함)·t·색감을 그 좌표계 기준으로 `Documents/layout.lifesize4d.json`에 저장, 다시 연 뒤 같은 점을 지정하면 같은 물리 자리에 복원. 입력은 핀치(`selectionRay`)와 머리 광선 + 'Mark here' 스위치, 지정마다 편차를 로그와 `Documents/registration.csv`에. 창에 접힌 'Floor marks', 바닥에 표시점·배치점. 계산·형식은 새 패키지 `Packages/SpaceModel`(테스트 27개), 시험 훅 `LS4D_MARKS`·`LS4D_MARKS_ACTION`
 - 손 관절 기록(이슈 #13): 창 Debug 안 'Hand joint log'에서 조명·반지·소매 태그를 고르고 Start/Stop, 손 업데이트마다 양손 관절 27개(손 앵커 좌표 + 앵커 방 자세, 119열)를 `Documents/hands-<시각>-<태그>.csv`에. 손 추적은 기록하는 동안만 켜는 별도 세션. 서식 `SplatCore/HandJointTelemetry.swift`(테스트 6개), 시험 훅 `LS4D_HAND_LOG=1`
 - 프레임별 CSV(이슈 #4): `LS4D_CSV=1`이면 앱 Documents에 drawable마다 한 행(frameID · 간격 · 정렬 · 인코딩 · GPU 시작/끝 · splat 수 · 추적 상태 · t · 열 상태)과 실행 조건 헤더(빌드 시각 · 깊이 단계 · quality · 포비에이션 · layout · views). 깊이 단계나 quality가 바뀌면 새 파일, `LS4D_CSV_FRAMES=N`이면 파일마다 N프레임. 서식은 `SplatCore/FrameTelemetry.swift`(테스트 13개)

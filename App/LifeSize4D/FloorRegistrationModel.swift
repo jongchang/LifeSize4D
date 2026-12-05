@@ -130,11 +130,11 @@ final class FloorRegistrationModel {
     enum InputMode: String, CaseIterable, Identifiable {
         /// Look at the mark and pinch (selection ray of the spatial event).
         case pinch
-        /// Aim the head at the mark (white dot), then press "Mark here" in the window.
+        /// Aim the head at the mark (white dot), then pinch in the space or use "Mark here".
         case headRay
 
         var id: Self { self }
-        var title: String { self == .pinch ? "Pinch" : "Head ray + button" }
+        var title: String { self == .pinch ? "Pinch" : "Head ray" }
     }
 
     var inputMode = InputMode.pinch
@@ -182,7 +182,7 @@ extension AppModel {
         floorRegistration.rayOriginToHeadCM = nil
         floorRegistration.status = floorRegistration.inputMode == .pinch
             ? "Look at the origin mark (A) and pinch."
-            : "Aim the white dot at the origin mark (A) with your head, then press Mark here."
+            : "Aim the white dot at the origin mark (A), then pinch or press Mark here."
         syncFloorOverlay()
     }
 
@@ -206,9 +206,7 @@ extension AppModel {
         syncFloorOverlay()
     }
 
-    /// Spatial events of the immersive space (LayerRenderer.onSpatialEvent, main actor). While capturing with the
-    /// pinch input, the first event of each pinch gives a mark: its selection ray, or straight down from the hand
-    /// when the event has no ray.
+    /// The first active event of each immersive pinch confirms the selected input once.
     @MainActor
     func handleFloorMarkEvents(_ events: SpatialEventCollection) {
         for event in events {
@@ -216,19 +214,26 @@ extension AppModel {
             case .active:
                 guard !floorRegistration.handledEventIDs.contains(event.id) else { continue }
                 floorRegistration.handledEventIDs.insert(event.id)
-                guard floorRegistration.inputMode == .pinch, floorRegistration.capture.isArmed,
+                guard floorRegistration.capture.isArmed,
                       event.kind == .indirectPinch || event.kind == .directPinch else { continue }
                 let kind = event.kind == .indirectPinch ? "indirectPinch" : "directPinch"
-                if let ray = event.selectionRay {
+                let selectionRay = event.selectionRay
+                let handPosition = event.inputDevicePose?.pose3D.position
+                switch MarkCapture.pinchAim(usesHeadRay: floorRegistration.inputMode == .headRay,
+                                           hasSelectionRay: selectionRay != nil, hasHandPose: handPosition != nil) {
+                case .headRay:
+                    markFloorWithHeadRay()
+                case .selectionRay:
+                    guard let ray = selectionRay else { continue }
                     let origin = SIMD3(Float(ray.origin.x), Float(ray.origin.y), Float(ray.origin.z))
                     let direction = SIMD3(Float(ray.direction.x), Float(ray.direction.y), Float(ray.direction.z))
                     addFloorMark(rayOrigin: origin, rayDirection: direction, input: "pinch", detail: kind, isEventRay: true)
-                } else if let pose = event.inputDevicePose {
-                    let hand = pose.pose3D.position
+                case .hand:
+                    guard let hand = handPosition else { continue }
                     addFloorMark(rayOrigin: SIMD3(Float(hand.x), Float(hand.y), Float(hand.z)), rayDirection: SIMD3(0, -1, 0),
                                  input: "pinchHand", detail: kind + " (no selection ray, straight down from the hand)",
                                  isEventRay: false)
-                } else {
+                case nil:
                     appLog("floor mark: \(kind) without selection ray or hand pose, ignored")
                 }
             case .ended, .cancelled:
@@ -239,7 +244,7 @@ extension AppModel {
         }
     }
 
-    /// "Mark here" (head-ray input): the floor point the head points at.
+    /// Head-ray pinch or "Mark here": the floor point the head points at.
     @MainActor
     func markFloorWithHeadRay() {
         guard let ray = floorLink.snapshot?.headRay else {
@@ -280,7 +285,7 @@ extension AppModel {
             appLog(line + String(format: " | origin mark (%.3f, %.3f)", point.x, point.z))
             floorRegistration.status = floorRegistration.inputMode == .pinch
                 ? "Origin set. Look at the direction mark (B) and pinch."
-                : "Origin set. Aim at the direction mark (B), then press Mark here."
+                : "Origin set. Aim the white dot at the direction mark (B), then pinch or press Mark here."
         case .frame(let frame):
             appLog(line + String(format: " | direction mark (%.3f, %.3f)", frame.directionPoint.x, frame.directionPoint.z))
             completeRegistration(frame, input: input, snapshot: snapshot)
