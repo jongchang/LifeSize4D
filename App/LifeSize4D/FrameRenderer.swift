@@ -53,6 +53,7 @@ final class FrameRenderer: @unchecked Sendable {
     private var placementAnchor: PlacementAnchor?
     /// Holds placement while head tracking is limited (issue #10, TrackingHold.swift).
     private var placementTracking = PlacementTrackingMonitor()
+    private var reportRestoredPlacement: (@Sendable (FloorRegistrationLink.RestorePlacement) -> Void)?
     /// Last applied world placement and the source of its floor height.
     private var renderedPlacement = RenderedPlacement()
     private var renderedFloorSource: WorldSensing.FloorSource = .unknown
@@ -177,6 +178,7 @@ final class FrameRenderer: @unchecked Sendable {
             if layerRenderer.state == .invalidated {
                 appLog("layer invalidated, render loop ends")
                 state.placementTracking = PlacementTrackingStatus()   // the window must not show a stale state
+                reportRestoredPlacement?(.interrupted)
                 world.stop()
                 return
             } else if layerRenderer.state == .paused {
@@ -283,10 +285,13 @@ final class FrameRenderer: @unchecked Sendable {
             testBoxPlacement = placement.pose.base.resolved(in: anchor)
         }
         // A layout anchor comes from world-space floor marks, so accepting it does not need head tracking.
-        if let restored = state.floorRegistration.takeAnchorRequest() {
+        let restored = state.floorRegistration.takeAnchorRequest()
+        if let restored {
             placementAnchor = restored.anchor
             placement = restored.placement
             reanchored = true
+            reportRestoredPlacement = restored.reportPlacement
+            if !canApplyPlacement { restored.reportPlacement(.waitingForTracking) }
             // A held "Place in front of me" is dropped (#39); one placed this same frame is overridden, and said so.
             placementTracking.acceptRestoredPlacement(state: state, overridesPlacement: tracking.placeReason != nil)
         }
@@ -452,6 +457,10 @@ final class FrameRenderer: @unchecked Sendable {
             commandBuffer.commit()
         }
         frame.endSubmission()
+        if canApplyPlacement, let reportRestoredPlacement {
+            self.reportRestoredPlacement = nil
+            reportRestoredPlacement(restored == nil && tracking.placeReason != nil ? .placedInFront : .applied)
+        }
 
         // Log every statWindowFrames frames. The interval mean divides by the intervals actually measured
         // (one fewer than the frames only in the first window).

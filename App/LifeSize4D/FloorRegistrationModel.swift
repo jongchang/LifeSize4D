@@ -40,10 +40,18 @@ final class FloorRegistrationLink: @unchecked Sendable {
         }
     }
 
-    /// A restored anchor with the window values that go with it, applied together on one frame.
+    enum RestorePlacement: Sendable {
+        case waitingForTracking
+        case applied
+        case placedInFront
+        case interrupted
+    }
+
+    /// A restored anchor with its window values and a way to report the visible placement.
     struct AnchorRequest: Sendable {
         var anchor: PlacementAnchor
         var placement: PlacementState
+        var reportPlacement: @Sendable (RestorePlacement) -> Void
     }
 
     /// Floor dots to draw.
@@ -77,8 +85,9 @@ final class FloorRegistrationLink: @unchecked Sendable {
 
     /// Asks the render thread to use `anchor` with `placement` from its next frame (restore). Both travel together so
     /// no frame shows the new window values in the old anchor or the reverse.
-    func requestAnchor(_ anchor: PlacementAnchor, placement: PlacementState) {
-        lock.withLock { _anchorRequest = AnchorRequest(anchor: anchor, placement: placement) }
+    func requestAnchor(_ anchor: PlacementAnchor, placement: PlacementState,
+                       reportPlacement: @escaping @Sendable (RestorePlacement) -> Void) {
+        lock.withLock { _anchorRequest = AnchorRequest(anchor: anchor, placement: placement, reportPlacement: reportPlacement) }
     }
 
     /// True while a restored anchor waits for the render thread (the published snapshot still has the old one).
@@ -144,6 +153,7 @@ final class FloorRegistrationModel {
     var showsMarks = true
     var hasSavedLayout = false
     var status = FloorRegistrationModel.idleStatus
+    var isRestoreWaitingForTracking = false
 
     static let idleStatus = "Marks not set. Two tape marks on the floor, 1 m or more apart."
 
@@ -155,6 +165,7 @@ final class FloorRegistrationModel {
     /// Largest pinch-ray-origin-to-head distance of the marks of the capture in progress (cm).
     @ObservationIgnored var rayOriginToHeadCM: Float?
     @ObservationIgnored var hasStartedTest = false
+    @ObservationIgnored var restoreID: UUID?
 }
 
 // MARK: - Actions
@@ -404,7 +415,19 @@ extension AppModel {
             original: window.original.map(PlacementPose.init(windowPose:)),
             revision: window.revision.map(PlacementPose.init(windowPose:)),
             shown: window.shown.flatMap(PlacementVariant.init(rawValue:)), current: restoredPose)
-        floorLink.requestAnchor(anchor, placement: PlacementState(pose: restoredPose, variant: restoredComparison.shown))
+        let restoreID = UUID()
+        let loadedStatus = "Layout loaded."
+        let appliedStatus = String(format: "Layout restored (baseline %+.1f cm vs saved).",
+                                   document.baselineDifferenceCM(to: frame))
+        floorRegistration.restoreID = restoreID
+        floorRegistration.status = loadedStatus
+        setRestoreWaitingForTracking(!snapshot.isTracked)
+        floorLink.requestAnchor(anchor, placement: PlacementState(pose: restoredPose, variant: restoredComparison.shown)) {
+            [weak self] result in
+            Task { @MainActor [weak self] in
+                self?.updateRestorePlacement(result, id: restoreID, loadedStatus: loadedStatus, appliedStatus: appliedStatus)
+            }
+        }
         comparison = restoredComparison
         placementPose = restoredPose   // didSet publishes the same values for the frames after
         var restoredSettings = settings
@@ -432,8 +455,35 @@ extension AppModel {
                       document.savedAt, document.marks.baselineM, frame.baselineM, document.baselineDifferenceCM(to: frame),
                       roomAnchor.x, roomAnchor.z, roomAnchor.yaw * Self.degreesPerRadian, Self.describe(expected), checkMM,
                       Self.describe(document)))
-        floorRegistration.status = String(format: "Layout restored (baseline %+.1f cm vs saved).",
-                                          document.baselineDifferenceCM(to: frame))
+    }
+
+    @MainActor
+    private func setRestoreWaitingForTracking(_ isWaiting: Bool) {
+        guard floorRegistration.isRestoreWaitingForTracking != isWaiting else { return }
+        floorRegistration.isRestoreWaitingForTracking = isWaiting
+        if isWaiting { appLog("layout: position will update when tracking recovers") }
+    }
+
+    @MainActor
+    private func updateRestorePlacement(_ result: FloorRegistrationLink.RestorePlacement, id: UUID,
+                                        loadedStatus: String, appliedStatus: String) {
+        guard floorRegistration.restoreID == id else { return }
+        let status: String
+        switch result {
+        case .waitingForTracking:
+            setRestoreWaitingForTracking(true)
+            return
+        case .applied:
+            status = appliedStatus
+        case .placedInFront:
+            status = "Placed in front after loading the layout."
+        case .interrupted:
+            status = "The immersive space closed before the restored position was applied."
+        }
+        floorRegistration.restoreID = nil
+        setRestoreWaitingForTracking(false)
+        if floorRegistration.status == loadedStatus { floorRegistration.status = status }
+        appLog("layout: \(status)")
     }
 
     @MainActor
