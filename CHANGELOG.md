@@ -12,7 +12,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ### Added
 - 기기 확인 결과와 그래프(이슈 #53): `docs/evidence/device-2026-12-01/`에 프레임 시간표·그래프, 두 점 정합 `registration.csv` 사본·요약, 추적 보류·바닥 높이 시간축. 새 스크립트 `tools/plot_tracking_log.py`(합성 fixture와 테스트 포함)
 - 계측 스크립트: 프레임 CSV 요약 `tools/analyze_frames.py`(PR #19), 두 점 정합 반복 편차·줄자 복원 오차 요약 `tools/analyze_registration.py`(PR #47)
-- 문서: `README.md`(PR #29), `docs/ARCHITECTURE.md`(데이터 흐름·패스 순서, PR #26), 실패 유형 표 `docs/evidence/failure-cases.md`(PR #32), 걷기 루프 경계 기록 `docs/evidence/issue-14/`(PR #18), 에이전트 규칙 `AGENTS.md`(PR #17), git 도입 전 AI 수정 기록 `docs/ai-log-before-git.md`(PR #31)
+- 문서: `README.md`(PR #29), `docs/ARCHITECTURE.md`(데이터 흐름·패스 순서, PR #26), 실패 유형 표 `docs/evidence/failure-cases.md`(PR #32), 걷기 루프 경계 기록 `docs/evidence/issue-14/`(PR #18), 에이전트 규칙 `AGENTS.md`(PR #17), HANDOFF 머지 상태 반영(PR #43), git 도입 전 AI 수정 기록 `docs/ai-log-before-git.md`(PR #31)
 - Head ray 바닥 표시점은 몰입 공간 핀치로도 확정한다. 창의 'Mark here'도 같은 조준점을 쓴다(이슈 #52).
 - 바닥 표시점 정합(이슈 #11): 바닥 테이프 표시점 두 개로 로컬 좌표계를 정하고 배치(원안·수정안 포함)·t·색감을 그 좌표계 기준으로 `Documents/layout.lifesize4d.json`에 저장, 다시 연 뒤 같은 점을 지정하면 같은 물리 자리에 복원. 입력은 핀치(`selectionRay`)와 머리 광선 + 'Mark here' 스위치, 지정마다 편차를 로그와 `Documents/registration.csv`에. 창에 접힌 'Floor marks', 바닥에 표시점·배치점. 계산·형식은 새 패키지 `Packages/SpaceModel`(테스트 27개), 시험 훅 `LS4D_MARKS`·`LS4D_MARKS_ACTION`
 - 손 관절 기록(이슈 #13): 창 Debug 안 'Hand joint log'에서 조명·반지·소매 태그를 고르고 Start/Stop, 손 업데이트마다 양손 관절 27개(손 앵커 좌표 + 앵커 방 자세, 119열)를 `Documents/hands-<시각>-<태그>.csv`에. 손 추적은 기록하는 동안만 켜는 별도 세션. 서식 `SplatCore/HandJointTelemetry.swift`(테스트 6개), 시험 훅 `LS4D_HAND_LOG=1`

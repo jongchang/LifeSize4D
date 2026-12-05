@@ -49,7 +49,7 @@ Xcode 27.2 SDK 확인 기준 RealityKit `GaussianSplatResource`는 `position · 
 
 ### 보조 기능 (비교 · 촬영 · 계측 · 미연결 모듈)
 - **배치 미세 이동과 `Original ↔ Revision` 전환**(`Placement.swift`, 이슈 #2·#22): 시험·촬영 중 가구 앞뒤 위치를 옮겨 비교하기 위한 보조 기능입니다(머리 포즈 기준 Distance·X·Z·Yaw 조절, 최종 앞 거리 `Distance − Z ≥ 0.5 m` 유지, `t`·일시정지 연속 유지). 시뮬레이터 전환 **16~71 ms**([docs/evidence/issue-2/](docs/evidence/issue-2/)).
-- **원안 반투명 잔상 (`Ghost at original`)**(이슈 #9): 한 화면에 이전 자리와 옮긴 자리를 겹쳐 보기 위한 보조 기능입니다(정렬 결과 CPU 분할 + 풀스크린 ×0.3 곱하기 레이어, 깊이 미기록, 끄면 바이트 동일, 하네스 잔상 알파 중앙값 **0.300** · GPU **6.65~6.70 ms**, 기기 반투명 표시 확인 — [docs/evidence/issue-9/](docs/evidence/issue-9/)).
+- **원안 반투명 잔상 (`Ghost at original`)**(이슈 #9): 한 화면에 이전 자리와 옮긴 자리를 겹쳐 보기 위한 보조 기능입니다(정렬 결과 CPU 분할 + 풀스크린 ×0.3 곱하기 레이어, 잔상 레이어는 깊이 미기록(1.0.0부터 Edge depth가 켜진 패스에서는 깊이가 비어 있는 잔상 픽셀에 잔상 무게중심 깊이를 채움), 끄면 바이트 동일, 하네스 잔상 알파 중앙값 **0.300** · GPU **6.65~6.70 ms**, 기기 반투명 표시 확인 — [docs/evidence/issue-9/](docs/evidence/issue-9/)).
 - **접힌 Debug UI와 계측 스크립트**(이슈 #3·#4·#12·#13): 개발 스위치를 접어 둔 창([docs/evidence/issue-3/](docs/evidence/issue-3/)), `LS4D_CSV=1` 프레임 CSV와 `tools/analyze_frames.py`, `registration.csv`와 `tools/analyze_registration.py`, `R3_console.txt` 추적 시간축 시각화 `tools/plot_tracking_log.py`, 선택 기능인 손 관절 27개 기록([docs/evidence/issue-13/](docs/evidence/issue-13/), 실기에서는 R6-2 판단으로 생략·미기록).
 - **경로·상호작용 모듈 (`Packages/ScenePath`)**: 현재 앱은 `SpaceModel`을 통해 `intersectFloor`만 사용하며, `FollowWalk`와 손 경로 그리기는 앱에 미연결 상태입니다(0단계 루프 경계 비교: [docs/evidence/issue-14/](docs/evidence/issue-14/)).
 
@@ -82,9 +82,9 @@ LifeSize4D/
 ├── Renderer/
 │   ├── Sources/SplatCore/     # 공용 Metal 4DGS 렌더러, 셰이더, 접지, 정렬, 배치, 잔상, 깊이 컬링, 조명, 텔레메트리
 │   ├── Sources/SplatHarness/  # macOS CLI 검증·벤치마크·보폭·잔상·깊이 컬링 하네스 (서명 불필요)
-│   └── Tests/SplatCoreTests/  # SplatCore 단위 테스트 (98개)
+│   └── Tests/SplatCoreTests/  # SplatCore 단위 테스트 (110개)
 ├── Packages/
-│   ├── SpaceModel/            # 바닥 두 표시점 로컬 좌표계·지정 상태 기계·편차 CSV·레이아웃 저장 v1 (27개 테스트)
+│   ├── SpaceModel/            # 바닥 두 표시점 로컬 좌표계·지정 상태 기계·편차 CSV·레이아웃 저장 v1 (32개 테스트)
 │   └── ScenePath/             # 경로·상호작용·장면 JSON 순수 Swift 패키지 (45개 테스트, intersectFloor만 앱 연결)
 ├── tools/                     # ref_render.py, compare.py, verify.sh, analyze_frames.py, analyze_registration.py, plot_tracking_log.py, fixtures/
 └── docs/                      # ARCHITECTURE, BRIEF, DESIGN, SPLATV_SPEC, HANDOFF, ai-log, evidence/
