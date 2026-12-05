@@ -1,0 +1,13 @@
+# SplatHarness --bench 300 --stereo --size 1920 --world --color linear --focal 1700 --solid [--edge-depth], Apple M3 Pro, 2026-12-05
+## no ghost (3 rounds, off/on alternating)
+depth pass on, edge depth off	 gpu avg 5.317 ms max 10.802 ms
+depth pass on, edge depth on	 gpu avg 5.334 ms max 14.344 ms
+depth pass on, edge depth off	 gpu avg 5.189 ms max 8.363 ms
+depth pass on, edge depth on	 gpu avg 5.256 ms max 8.417 ms
+depth pass on, edge depth off	 gpu avg 5.247 ms max 7.947 ms
+depth pass on, edge depth on	 gpu avg 5.276 ms max 9.018 ms
+## ghost --ghost-x 0.5 --ghost-z -0.6 (2 rounds)
+depth pass on, edge depth off	 gpu avg 7.003 ms max 27.913 ms
+depth pass on, edge depth on	 gpu avg 7.204 ms max 9.993 ms
+depth pass on, edge depth off	 gpu avg 7.077 ms max 10.744 ms
+depth pass on, edge depth on	 gpu avg 7.245 ms max 11.015 ms

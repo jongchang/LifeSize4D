@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-05 (이슈 #49 — splat 깊이 단계 기본 켬. 기기는 2026-12-02 반납(D84) → 검증은 단위 테스트·Mac 하네스·`tools/verify.sh --sim`까지, 기기에서만 보이는 것은 '기기 미확인'. 3차 이슈 #49~#56)
+- 마지막 갱신: 2026-12-05 (이슈 #49 — splat 깊이 단계 기본 켬 · 이슈 #50 — 색이 칠해진 픽셀에는 깊이를 남김, Codex 리뷰 반영: 채우지 못한 패스를 로그에 표시. 기기는 2026-12-02 반납(D84) → 검증은 단위 테스트·Mac 하네스·`tools/verify.sh --sim`까지, 기기에서만 보이는 것은 '기기 미확인'. 3차 이슈 #49~#56)
 - 작성 모델: Opus 5.5 (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -40,11 +40,26 @@
 - **방 조명에 맞춘 자동 노출·색온도(2026-12-01, 이슈 #15, PR #38)**: 창의 색감 영역에 **Auto (room light)**(기본 끔). 켜면 그 순간의 방을 기준으로, 방 조명이 바뀐 만큼 EV([−2, +1])·색온도([−1, 1])를 수동 슬라이더 값에 더한다(1 s 평활). ARKit `EnvironmentLightEstimationProvider`의 환경 cube 텍스처를 GPU로 평균한다(입체각 가중). Debug 'Use this room as reference'로 기준을 다시 잡는다. 로그 `room light: mean P3 … | auto … EV`. 맥 단위 테스트 16개, 하네스는 main과 바이트 동일. 27.2 시뮬레이터(`LS4D_AUTO_LIGHT=1`): `ARKit support: … light=false`, 창에 'Room light estimation is not available here', 수동 슬라이더는 그대로(`docs/evidence/issue-15/`). 결정·가정: DESIGN.md 4절 '방 조명'. **실제 추정값·인증·텍스처는 기기에서만 확인 가능** → 기기 확인 순서 15.
 
 - **splat 깊이 단계 기본 켬(2026-12-05, 이슈 #49, D84)**: `RenderSettings.splatDepthPass` 기본값을 `true`로 바꿨다. 끄려면 Debug 'Splat depth pass'나 `LS4D_DEPTH_PASS=0`. 근거는 기기 프레임 CSV 11개(Release, 60,091개, 90 Hz). 간격 p95는 11.11 ms였고, GPU p95는 끔 7.51~7.60 ms, 켬 7.93~8.90 ms였다. ×3~4 보수 가정은 비관적이었다. 끄면 방 메시가 없는 곳에서 합성기가 깊이 0 픽셀을 블록으로 버린다(기기 결과 2-4절). 결정은 DESIGN.md 9절 '기기 실측'. 하네스는 원래 깊이 켬이 기본이라 출력이 같다. 'Depth pass culling'은 그대로 기본 끔이고, 이제 처음부터 누를 수 있다. 27.2 시뮬레이터(`LS4D_SHOW_DEBUG=1`): 실행 직후 'Splat depth pass' 켬·'Depth pass culling' 활성, 로그 `depthPass on` — `docs/evidence/issue-49/`.
+- **색이 칠해진 픽셀의 깊이 — 흐린 테두리·잔상(2026-12-05, 이슈 #50)**: 기기에서 펭귄 뒤에 방 메시가 없으면 테두리가 블록으로 깎였다. 깊이 단계(α ≥ 0.35)와 방 메시가 깊이를 쓰지 않은 픽셀이 깊이 0으로 남아, 합성기가 버린 것으로 본다.
+  - 이제 **Edge depth**(기본 켬, Debug 토글, `LS4D_EDGE_DEPTH=0`으로 끔, 하네스 `--edge-depth`)가 패스 끝에서 그런 픽셀만 채운다. 대상은 알파 > 1/255인데 깊이가 없는 픽셀이고, 값은 오브젝트 무게중심의 시점 깊이다(잔상 픽셀은 잔상 무게중심).
+  - 어떤 픽셀에 이미 깊이가 있는지는 memoryless stencil8로 표시한다. 그래서 이미 깊이가 있는 픽셀(방 메시, 깊이 단계)은 그대로이고, 손 가림 실루엣도 그대로다.
+  - 하네스(penguin_walk, 7조건):
+    - 끄면 origin/main과 39개 파일 바이트 동일.
+    - 켜면 '색 있는데 깊이 0' 0 px이다(켜기 전 잔상 조건 52%). 원래 깊이는 바뀌지 않았다.
+    - 색은 데칼 6 px만 half 한 단계 다르고 나머지는 같다.
+  - 비용(맥 1920² × 2뷰): GPU +0.02~0.07 ms, 잔상이 있으면 +0.17~0.20 ms.
+  - 1.5초 로그의 `edgeDepth`는 실제로 채운 패스를 본다. 켰는데 스텐실을 얻지 못한 패스가 있으면 `edgeDepth on, skipped N/M passes (<이유>)`와 `edge depth: pass skipped …` 한 줄, Debug에 'On, but some passes drew without it'(Codex 리뷰 반영).
+  - 단위 테스트 8개(`EdgeDepthTests`), 검사 스크립트 `tools/check_depth_coverage.py`(테스트 6개). 결정은 DESIGN.md 5절 '색이 칠해진 픽셀의 깊이', 증거는 `docs/evidence/issue-50/`.
+  - **27.2 시뮬레이터에서는 지원 안 됨**: 시뮬레이터 Metal이 depth32Float + 별도 stencil8 파이프라인을 단언으로 중단시킨다. 그래서 끔과 같은 경로로 그리고, Debug에 'Not supported here', 로그 `edge depth: not supported …`가 나온다. 앱은 정상 재생한다.
+  - **기기 미확인**:
+    - 실제 블록 깨짐이 사라지는지. 붙일 것: 같은 시각의 1.5초 로그 `edgeDepth …` 필드(`on`인지, `on, skipped …`인지).
+    - 기기 Metal이 별도 stencil8 + memoryless + rate map + layered를 받는지(스텐실 파이프라인은 처음 켤 때 만든다. 문제가 생기면 Debug에서 끄거나 `LS4D_EDGE_DEPTH=0`).
+    - 흐린 테두리가 손을 가리는 범위가 조금 커진 것이 보이는지.
 
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
-- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 98개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
+- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 106개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
@@ -52,6 +67,7 @@
   - 색감 조절: `--exposure 0.5 --temperature 0.5 --saturation 0.5`(배수 · −1~1 · 배수, 기본 1 · 0 · 1)
   - 원안 잔상(이슈 #9): `--ghost-x 0.35 --ghost-z -0.3`(잔상을 world x·z로 옮김, m) `--ghost-opacity 0.3`(기본 0.3, 0이면 숨김)
   - 깊이 단계 해석적 컬링(이슈 #5): `--depth-cull`(깊이 단계에만). 원시 깊이는 `<out>_depth.f32`(float32)로도 나온다 → 컬링 켬·끔을 바이트·픽셀 단위로 비교
+  - 색이 칠해진 픽셀의 깊이(이슈 #50): `--edge-depth`(기본 끔이라 하네스 기본 출력은 그대로). 검사: `python3 tools/check_depth_coverage.py <켬 out> --baselines <끔 out>`(양안이면 `_L`·`_R`를 둘 다) → '색 있는데 깊이 0'·바뀐 깊이·채운 픽셀 표, 어기면 종료 코드 1
 - 앱 빌드(27.0 대상, 서명 없음): `cd App && xcodebuild -project LifeSize4D.xcodeproj -scheme LifeSize4D -configuration Debug -destination 'generic/platform=visionOS Simulator' -derivedDataPath ../build/DerivedData CODE_SIGNING_ALLOWED=NO build`
 - **27.2 시뮬레이터 실행**(기본): 시뮬레이터 기기 `Apple Vision Pro`(27.2, `5D3DDA04-E68B-4950-8467-59A644F3F467`).
   1. 빌드: 위 앱 빌드 명령에서 `-destination 'platform=visionOS Simulator,id=5D3DDA04-E68B-4950-8467-59A644F3F467'`
@@ -70,7 +86,7 @@
   5. 끝: `xcrun simctl shutdown 2B382FBC-8B2B-4A4D-9CA7-042F3786B869`
   - 통과 모습: 방 안 격자 바닥 위에 펭귄이 바로 서서 나를 보고 움직임. 예: `out/g2s/sim25_final.png`
   - 프레임 CSV(이슈 #4): 3번 명령 앞에 `SIMCTL_CHILD_LS4D_CSV=1 SIMCTL_CHILD_LS4D_CSV_FRAMES=300`을 붙인다 → 콘솔 `frame CSV: on, …/Documents/frames-<시각>-<n>.csv`·`frame CSV: file 1 …`. 꺼내기: `cp "$(xcrun simctl get_app_container 5D3DDA04-E68B-4950-8467-59A644F3F467 com.example.LifeSize4D data)"/Documents/frames-*.csv out/issue4/` (시뮬레이터가 켜져 있을 때). 요약: PR #19가 머지되면 `python3 tools/analyze_frames.py --nominal-ms 16.67 out/issue4/frames-*.csv`(matplotlib 필요, 결과 `out/frame-analysis/`)
-  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_HAND_LOG=1`(손 관절 기록을 바로 시작, 이슈 #13), `LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_GHOST=1`('Ghost at original'을 켠 채로 시작, 원안 잔상), `LS4D_DEPTH_PASS=0`(깊이 단계 끄기, 기본 켬 — 이슈 #49), `LS4D_DEPTH_CULL=1`(깊이 단계 컬링, 이슈 #5), `LS4D_AUTO_LIGHT=1`('Auto (room light)'를 켠 채로 시작, 이슈 #15), `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
+  - 시험용 환경 변수(`SIMCTL_CHILD_` 접두어를 붙임): `LS4D_TRACKING_TEST=4`(4초마다 추적을 limited로 강제하고 그때 배치 요청 한 번 — 이슈 #10 시험 경로)·`LS4D_HAND_LOG=1`(손 관절 기록을 바로 시작, 이슈 #13), `LS4D_CSV=1`(프레임 CSV)·`LS4D_CSV_FRAMES=300`(파일마다 프레임 수, 기본 무제한), `LS4D_DISTANCE=3`(배치 거리, 기본 1.5 m), `LS4D_OFFSET_X=0.6`·`LS4D_OFFSET_Z`(m, X + = 오른쪽, Z + = 내 쪽)·`LS4D_YAW`(도) — 슬라이더 시작값, `LS4D_COMPARE_TEST=4`(오프셋 없는 자리를 원안, 시작값을 수정안으로 저장하고 4초마다 전환), `LS4D_TEST_BOX=1`(가구 대역 상자, 배치할 때의 기준 자리에 고정), `LS4D_SHOW_DEBUG=1`(창의 Debug를 펼친 채로 시작), `LS4D_GHOST=1`('Ghost at original'을 켠 채로 시작, 원안 잔상), `LS4D_DEPTH_PASS=0`(깊이 단계 끄기, 기본 켬 — 이슈 #49), `LS4D_DEPTH_CULL=1`(깊이 단계 컬링, 이슈 #5), `LS4D_EDGE_DEPTH=0`(색이 칠해진 픽셀의 깊이 끄기, 기본 켬 — 이슈 #50, 시뮬레이터는 지원 안 됨), `LS4D_AUTO_LIGHT=1`('Auto (room light)'를 켠 채로 시작, 이슈 #15), `LS4D_SOLID=0`(웹 방식 페이드), `LS4D_GRID`, `LS4D_SHADOW`, `LS4D_OCCLUSION`, `LS4D_WIREFRAME`, `LS4D_QUALITY=0.5`
 
 ## 측정값
 | 항목 | 값 | 조건 |

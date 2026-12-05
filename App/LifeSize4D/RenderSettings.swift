@@ -12,6 +12,12 @@ struct RenderSettings: Sendable {
     /// Depth pass culling (issue #5, DESIGN.md section 5): same depth with fewer fragments. Only matters with
     /// `splatDepthPass`; a switch so the device can compare depth pass with and without it in one run.
     var isDepthCullEnabled = false
+    /// Edge depth (issue #50, DESIGN.md section 5 'Edge depth'): pixels with color but no depth (the soft rim below the
+    /// depth pass threshold, the ghost layer) get the view depth of their object's centroid, so the compositor does not
+    /// drop them in blocks where no room mesh is behind the object. Pixels that already have depth keep it. On by
+    /// default for the same reason as the depth pass (D84); `LS4D_EDGE_DEPTH=0` turns it off. Needs an Apple GPU
+    /// (programmable blending); elsewhere it stays off and Debug says so.
+    var isEdgeDepthEnabled = true
     /// Compositor render quality in [0, 1] (visionOS 26+). Lower = fewer pixels per eye.
     var renderQuality: Float = 0.5
     static let renderQualityRange: ClosedRange<Float> = 0...1
@@ -75,6 +81,7 @@ struct RenderSettings: Sendable {
         func flag(_ name: String) -> Bool? { env[name].map { $0 == "1" } }
         if let v = flag("LS4D_DEPTH_PASS") { s.splatDepthPass = v }
         if let v = flag("LS4D_DEPTH_CULL") { s.isDepthCullEnabled = v }
+        if let v = flag("LS4D_EDGE_DEPTH") { s.isEdgeDepthEnabled = v }
         if let v = flag("LS4D_OCCLUSION") { s.roomMeshOcclusion = v }
         if let v = flag("LS4D_SHADOW") { s.contactShadow = v }
         if let v = flag("LS4D_GRID") { s.showFloorGrid = v }
@@ -96,6 +103,8 @@ final class SharedRenderState: @unchecked Sendable {
     private var _placementRequested = false
     private var _placement = PlacementState(pose: PlacementPose(), variant: nil)
     private var _placementTracking = PlacementTrackingStatus()
+    private var _isEdgeDepthSupported: Bool?
+    private var _edgeDepthSkipReason: String?
     /// Floor marks: render-thread snapshot, restored anchor, dots to draw (issue #11, FloorRegistrationModel.swift).
     let floorRegistration = FloorRegistrationLink()
     private var _roomLight = AmbientLightEstimator()
@@ -143,6 +152,18 @@ final class SharedRenderState: @unchecked Sendable {
     var placementTracking: PlacementTrackingStatus {
         get { lock.withLock { _placementTracking } }
         set { lock.withLock { _placementTracking = newValue } }
+    }
+
+    /// Whether this GPU can run edge depth (issue #50). Nil until the render thread has built its renderer.
+    var isEdgeDepthSupported: Bool? {
+        get { lock.withLock { _isEdgeDepthSupported } }
+        set { lock.withLock { _isEdgeDepthSupported = newValue } }
+    }
+
+    /// Why some edge-depth passes of the last log window drew without the fill (issue #50). Nil when none did.
+    var edgeDepthSkipReason: String? {
+        get { lock.withLock { _edgeDepthSkipReason } }
+        set { lock.withLock { _edgeDepthSkipReason = newValue } }
     }
 
     // MARK: - Room light (issue #15)

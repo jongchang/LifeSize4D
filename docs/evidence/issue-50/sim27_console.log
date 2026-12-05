@@ -1,0 +1,4 @@
+[LifeSize4D] edge depth: not supported (the simulator's Metal needs depth and stencil in one combined format (separate stencil8 asserts)), drawing without it
+[LifeSize4D] frame 90 | interval avg 17.23 ms max 50.00 ms | cpu sort 0.92 ms encode 0.23 ms | gpu 0.71 ms | splats 120182/120182 | t 0.51 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off | edgeDepth unsupported
+[LifeSize4D] frame 180 | interval avg 16.67 ms max 16.67 ms | cpu sort 1.80 ms encode 0.11 ms | gpu 0.17 ms | splats 120182/120182 | t 0.99 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off | edgeDepth unsupported
+[LifeSize4D] frame 270 | interval avg 16.67 ms max 16.67 ms | cpu sort 0.68 ms encode 0.05 ms | gpu 0.21 ms | splats 60091/60091 | t 0.49 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass off | edgeDepth unsupported
