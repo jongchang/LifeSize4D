@@ -202,29 +202,37 @@ def parse_tape_tokens(tokens: list[str]) -> list[float]:
 def read_tape_file(path: Path) -> list[float]:
     values: list[float] = []
     lines = path.read_text(encoding="utf-8-sig").splitlines()
-    saw_data_or_header = False
+    has_trial_column: bool | None = None
+    first_record = True
     for line_no, raw_line in enumerate(lines, start=1):
         stripped = raw_line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        if "," in stripped or ";" in stripped:
-            parts = [part.strip() for part in stripped.replace(";", ",").split(",") if part.strip()]
-            is_csv_row = True
+        is_csv_row = "," in stripped or ";" in stripped
+        if is_csv_row:
+            parts = [part.strip() for part in stripped.replace(";", ",").split(",")]
         else:
             parts = stripped.split()
-            is_csv_row = False
-        # Skip a plain text header row such as "trial,errorCm" or "error_cm" (even after '#' comment lines).
-        if not saw_data_or_header and all(not is_number(part) for part in parts):
-            saw_data_or_header = True
-            continue
-        saw_data_or_header = True
-        if is_csv_row and len(parts) == 2 and is_number(parts[0]) and is_number(parts[1]):
-            # Support "trial,errorCm" two-column CSV rows by taking the second column.
-            numeric_parts = [parts[1]]
-        else:
-            numeric_parts = parts
+
+        if first_record:
+            first_record = False
+            if all(parts) and not any(is_numeric_token(part) for part in parts):
+                # A delimited two-column header declares the trial column.
+                if is_csv_row and len(parts) == 2:
+                    has_trial_column = True
+                continue
+
+        if has_trial_column is None:
+            has_trial_column = is_csv_row and len(parts) == 2
+
         try:
-            values.extend(parse_tape_tokens(numeric_parts))
+            if has_trial_column:
+                if not is_csv_row or len(parts) != 2 or not parts[0]:
+                    raise ValueError("expected two columns: trial,errorCm")
+                if not parts[1]:
+                    raise ValueError("missing tape error in the second column (errorCm)")
+                parts = parts[1:]
+            values.extend(parse_tape_tokens(parts))
         except ValueError as error:
             raise ValueError(f"{path}:{line_no}: {error}") from error
     if not values:
@@ -232,12 +240,13 @@ def read_tape_file(path: Path) -> list[float]:
     return values
 
 
-def is_number(text: str) -> bool:
+def is_numeric_token(text: str) -> bool:
+    # Non-finite numeric tokens still belong to data and are rejected by parse_tape_tokens.
     try:
-        value = float(text)
+        float(text)
     except ValueError:
         return False
-    return isfinite(value)
+    return True
 
 
 def quantile(samples: list[float], q: float) -> float:
@@ -336,7 +345,7 @@ def render_summary(
         "",
         "## 1. 세션 · 입력별 반복 편차 (`registration.csv`)",
         "",
-        "| Group | Session | Input | Attempts (pairs) | Floor source | Baseline med [min..max] (m) | dOrigin med/max (cm) | dDirection med/max (cm) | |dYaw| med/max (°) | |dBaseline| med/max (cm) | dObject med/max (cm) | |savedBaselineDiff| med/max (cm) | rayOriginToHead med/max (cm) |",
+        "| Group | Session | Input | Attempts (pairs) | Floor source | Baseline med [min..max] (m) | dOrigin med/max (cm) | dDirection med/max (cm) | abs(dYaw) med/max (°) | abs(dBaseline) med/max (cm) | dObject med/max (cm) | abs(savedBaselineDiff) med/max (cm) | rayOriginToHead med/max (cm) |",
         "| --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
 
@@ -382,7 +391,7 @@ def render_summary(
         "",
         "## 2. 입력 방식별 합산 비교",
         "",
-        "| Input | Total rows (repeat pairs) | dOrigin med/max (cm) | dDirection med/max (cm) | |dYaw| med/max (°) | dObject med/max (cm) | |savedBaselineDiff| med/max (cm) | savedBaselineDiff range (cm) | rayOriginToHead med/max (cm) |",
+        "| Input | Total rows (repeat pairs) | dOrigin med/max (cm) | dDirection med/max (cm) | abs(dYaw) med/max (°) | dObject med/max (cm) | abs(savedBaselineDiff) med/max (cm) | savedBaselineDiff range (cm) | rayOriginToHead med/max (cm) |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ])
     for input_mode, items in by_input.items():

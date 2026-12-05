@@ -8,7 +8,7 @@
 
 ## 1. 세션 · 입력별 반복 편차 (`registration.csv`)
 
-| Group | Session | Input | Attempts (pairs) | Floor source | Baseline med [min..max] (m) | dOrigin med/max (cm) | dDirection med/max (cm) | |dYaw| med/max (°) | |dBaseline| med/max (cm) | dObject med/max (cm) | |savedBaselineDiff| med/max (cm) | rayOriginToHead med/max (cm) |
+| Group | Session | Input | Attempts (pairs) | Floor source | Baseline med [min..max] (m) | dOrigin med/max (cm) | dDirection med/max (cm) | abs(dYaw) med/max (°) | abs(dBaseline) med/max (cm) | dObject med/max (cm) | abs(savedBaselineDiff) med/max (cm) | rayOriginToHead med/max (cm) |
 | --- | --- | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | S1 · pinch | 2026-12-01T19:29:24Z | pinch | 3 (2) | planeDetection | 1.611 [1.609..1.680] | 2.44 / 2.48 | 6.73 / 6.96 | 0.15 / 0.26 | 7.05 / 7.11 | 2.60 / 2.89 | 7.05 / 7.11 | 4.35 / 5.43 |
 | S2 · pinch | 2026-12-01T19:35:07Z | pinch | 3 (2) | planeDetection | 1.603 [1.593..1.618] | 2.51 / 2.71 | 5.93 / 8.21 | 0.98 / 1.58 | 2.52 / 4.02 | 2.89 / 2.92 | 1.02 / 4.02 | 4.36 / 4.66 |
@@ -21,7 +21,7 @@
 
 ## 2. 입력 방식별 합산 비교
 
-| Input | Total rows (repeat pairs) | dOrigin med/max (cm) | dDirection med/max (cm) | |dYaw| med/max (°) | dObject med/max (cm) | |savedBaselineDiff| med/max (cm) | savedBaselineDiff range (cm) | rayOriginToHead med/max (cm) |
+| Input | Total rows (repeat pairs) | dOrigin med/max (cm) | dDirection med/max (cm) | abs(dYaw) med/max (°) | dObject med/max (cm) | abs(savedBaselineDiff) med/max (cm) | savedBaselineDiff range (cm) | rayOriginToHead med/max (cm) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | pinch | 11 (4) | 2.44 / 2.71 | 6.73 / 8.21 | 0.32 / 1.58 | 2.88 / 2.92 | 2.20 / 7.11 | -6.99 .. +7.11 | 5.43 / 5.79 |
 | headRay | 1 (1) | 2.30 / 2.30 | 5.29 / 5.29 | 0.91 / 0.91 | 2.51 / 2.51 | 1.51 / 1.51 | +1.51 .. +1.51 | — |
