@@ -41,6 +41,10 @@ struct FloorRegistrationControlsView: View {
                                                             set: { appModel.setShowsFloorMarks($0) }))
             Text(appModel.floorRegistration.status)
                 .font(.caption)
+            if appModel.floorRegistration.isRestoreWaitingForTracking {
+                Text("Position will update when tracking recovers.")
+                    .font(.caption)
+            }
         }
     }
 }
