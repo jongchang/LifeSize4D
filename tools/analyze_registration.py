@@ -203,6 +203,7 @@ def read_tape_file(path: Path) -> list[float]:
     values: list[float] = []
     lines = path.read_text(encoding="utf-8-sig").splitlines()
     has_trial_column: bool | None = None
+    first_record = True
     for line_no, raw_line in enumerate(lines, start=1):
         stripped = raw_line.strip()
         if not stripped or stripped.startswith("#"):
@@ -213,11 +214,16 @@ def read_tape_file(path: Path) -> list[float]:
         else:
             parts = stripped.split()
 
-        if has_trial_column is None:
-            # Identify the file shape from the header or the first measurement.
-            has_trial_column = is_csv_row and len(parts) == 2
+        if first_record:
+            first_record = False
             if all(parts) and not any(is_numeric_token(part) for part in parts):
+                # A delimited two-column header declares the trial column.
+                if is_csv_row and len(parts) == 2:
+                    has_trial_column = True
                 continue
+
+        if has_trial_column is None:
+            has_trial_column = is_csv_row and len(parts) == 2
 
         try:
             if has_trial_column:

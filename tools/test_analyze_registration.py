@@ -121,6 +121,14 @@ class AnalyzeRegistrationTests(unittest.TestCase):
                     tape_file.write_text(text, encoding="utf-8")
                     self.assertEqual(ar.read_tape_file(tape_file), [2.5, 0.0, 0.75])
 
+    def test_tape_file_infers_two_columns_after_plain_text_header(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tape_file = Path(tmp) / "tape.csv"
+            for header in ("errorCm", "trial errorCm"):
+                with self.subTest(header=header):
+                    tape_file.write_text(f"{header}\n1,1.5\n2,0.5\n", encoding="utf-8")
+                    self.assertEqual(ar.read_tape_file(tape_file), [1.5, 0.5])
+
     def test_two_column_tape_file_rejects_missing_or_invalid_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
             tape_file = Path(tmp) / "tape.csv"
@@ -131,6 +139,10 @@ class AnalyzeRegistrationTests(unittest.TestCase):
                         ar.read_tape_file(tape_file)
 
             tape_file.write_text("1,1.5\n2,\n3,0.5\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, r"tape\.csv:2:"):
+                ar.read_tape_file(tape_file)
+
+            tape_file.write_text("trial,errorCm\n2\n3,0.5\n", encoding="utf-8")
             with self.assertRaisesRegex(ValueError, r"tape\.csv:2:"):
                 ar.read_tape_file(tape_file)
 
