@@ -1,0 +1,22 @@
+# Synthetic console log fixture for tools/plot_tracking_log.py (not real device output).
+[LifeSize4D] tracking: tracked
+tracking: tracked
+[LifeSize4D] placement: variant edit | object (0.00, 0.00, -1.50) yaw 0.0° | distance 1.50 m, offset x +0.00 z +0.00 m, yaw +0° | ghost off | head (0.00, 1.45, 0.00) | floor y 0.000 (fakeOrigin) | deviceAnchor tracked=true | frame 0 t 0.000 paused false
+placement: variant edit | object (0.00, 0.00, -1.50) yaw 0.0° | distance 1.50 m, offset x +0.00 z +0.00 m, yaw +0° | ghost off | head (0.00, 1.45, 0.00) | floor y 0.000 (fakeOrigin) | deviceAnchor tracked=true | frame 0 t 0.000 paused false
+[LifeSize4D] frame 90 | interval avg 11.11 ms max 11.11 ms | cpu sort 1.50 ms encode 0.70 ms | gpu 5.10 ms | splats 60091/60091 | t 0.33 | floor 0.000 (planeDetection) planes 1 meshes 6 | head (0.00, 1.45, 0.00) tracked | depthPass off
+frame 90 | interval avg 11.11 ms max 11.11 ms | cpu sort 1.50 ms encode 0.70 ms | gpu 5.10 ms | splats 60091/60091 | t 0.33 | floor 0.000 (planeDetection) planes 1 meshes 6 | head (0.00, 1.45, 0.00) tracked | depthPass off
+[LifeSize4D] placement: variant edit | object (1.20, 0.00, -0.80) yaw -45.0° | distance 1.50 m, offset x +0.00 z +0.00 m, yaw +0° | ghost off | head (0.10, 1.45, -0.20) | floor y 0.000 (planeDetection) | deviceAnchor tracked=true | frame 150 t 0.550 paused false (re-placed)
+[LifeSize4D] frame 180 | interval avg 11.11 ms max 11.11 ms | cpu sort 1.50 ms encode 0.70 ms | gpu 5.10 ms | splats 60091/60091 | t 0.66 | floor 0.000 (planeDetection) planes 1 meshes 6 | head (0.10, 1.45, -0.20) tracked | depthPass off
+[LifeSize4D] tracking: noAnchor — placement on hold
+tracking: noAnchor — placement on hold
+Presenting a drawable without a device anchor. This drawable won't be presented.
+[LifeSize4D] tracking: tracked
+tracking: tracked
+[LifeSize4D] placement: variant edit | object (1.20, 0.52, -0.80) yaw -45.0° | distance 1.50 m, offset x +0.00 z +0.00 m, yaw +0° | ghost off | head (0.20, 1.45, -0.30) | floor y 0.520 (planeDetection) | deviceAnchor tracked=true | frame 240 t 0.850 paused false
+[LifeSize4D] frame 270 | interval avg 11.50 ms max 22.22 ms | cpu sort 1.50 ms encode 0.70 ms | gpu 5.10 ms | splats 60091/60091 | t 0.95 | floor 0.520 (planeDetection) planes 1 meshes 6 | head (0.20, 1.45, -0.30) tracked | depthPass off
+[LifeSize4D] frame 360 | interval avg 11.11 ms max 11.11 ms | cpu sort 1.50 ms encode 0.70 ms | gpu 5.10 ms | splats 60091/60091 | t 0.25 | floor 0.002 (planeDetection) planes 1 meshes 6 | head (0.20, 1.45, -0.30) tracked | depthPass off
+[LifeSize4D] tracking: limited — placement on hold
+[LifeSize4D] tracking: tracked
+[LifeSize4D] placement: variant edit | object (1.20, -0.02, -0.80) yaw -45.0° | distance 1.50 m, offset x +0.00 z +0.00 m, yaw +0° | ghost off | head (0.25, 1.46, -0.30) | floor y -0.018 (planeDetection) | deviceAnchor tracked=true | frame 420 t 0.450 paused false
+[LifeSize4D] frame 450 | interval avg 11.11 ms max 11.11 ms | cpu sort 1.50 ms encode 0.70 ms | gpu 5.10 ms | splats 60091/60091 | t 0.55 | floor 0.001 (planeDetection) planes 1 meshes 6 | head (0.25, 1.46, -0.30) tracked | depthPass off
+[LifeSize4D] tracking: noAnchor — placement on hold
