@@ -5,12 +5,17 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 
 ## [Unreleased]
 
+### Added
+- README 맨 위에 대표 사진 `docs/media/hero_penguin_room.jpg`(Vision Pro 실기 캡처 `r1_hero_1`을 sRGB로 변환해 1600×900 JPEG로 줄임. 색 프로필·주석·EXIF 같은 메타데이터 세그먼트 없음)과 데모 영상(v1.0.0 Release) 링크(이슈 #72)
+- README '7대 실공간 과제' 아래에 실기 사진: 과제 1 가림 끔/켬 한 쌍(의자 부분, `docs/media/occlusion_off_chair.jpg`·`occlusion_on_chair.jpg`)과 과제 2 접지 45° 사진(`docs/media/grounding_side45.jpg`). 사진에 보이는 한계(사각으로 깎인 가장자리, 좌석 위에 그려진 발, 약한 접촉 그림자)를 설명에 함께 적음(이슈 #72)
+- README 위쪽 '데모 영상': 메인·서브 영상이 README 안에서 바로 재생된다. 저장소에는 영상을 넣지 않으므로 H.264로 줄인 판(1080p 9.0 MB·720p 8.8 MB, 소리·메타데이터 없음)을 GitHub 첨부(user-attachments)로 올려 링크했다. 원본 4K는 v1.0.0 Release(이슈 #72)
+
 ### Changed
 - README·HANDOFF에서 [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)와 첨부 데모 영상 2개로 링크한다('첨부 예정' 문구 정리, 이슈 #70)
 
 ## [1.0.0] - 2026-12-05
 
-기기 검증판. Apple Vision Pro(M2, visionOS 27.0.1)에서 2026-12-01~02에 실기 확인을 하고(기기 반납 2026-12-02), 그 결과로 찾은 문제를 반납 뒤 고친 버전이다. 반납 뒤 바꾼 것(이슈 #49~#52·#48·#39·#66)은 단위 테스트·Mac 하네스·visionOS 27.2 시뮬레이터까지 확인했고, 기기에서만 보이는 효과는 `docs/HANDOFF.md` '기기 미확인 목록'에 있다. 기기 측정값과 그래프는 `docs/evidence/device-2026-12-01/`.
+기기 검증판. Apple Vision Pro(M2, visionOS 27.0.1)에서 2026-12-01\~02에 실기 확인을 하고(기기 반납 2026-12-02), 그 결과로 찾은 문제를 반납 뒤 고친 버전이다. 반납 뒤 바꾼 것(이슈 #49\~#52·#48·#39·#66)은 단위 테스트·Mac 하네스·visionOS 27.2 시뮬레이터까지 확인했고, 기기에서만 보이는 효과는 `docs/HANDOFF.md` '기기 미확인 목록'에 있다. 기기 측정값과 그래프는 `docs/evidence/device-2026-12-01/`.
 
 ### Added
 - 기기 확인 결과와 그래프(이슈 #53): `docs/evidence/device-2026-12-01/`에 프레임 시간표·그래프, 두 점 정합 `registration.csv` 사본·요약, 추적 보류·바닥 높이 시간축. 새 스크립트 `tools/plot_tracking_log.py`(합성 fixture와 테스트 포함)
@@ -23,14 +28,14 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - 방 조명에 맞춘 자동 노출·색온도(이슈 #15): 창의 색감 영역에 'Auto (room light)'(기본 끔, 지원 안 되면 비활성). ARKit 환경 프로브 cube 텍스처를 GPU로 평균해(`EnvironmentCubeAverager`), 켠 순간의 방 대비 EV·색온도를 수동 값에 더한다(`AmbientLightEstimator`, 시간 평활 1 s). Debug 'Use this room as reference', 로그 `room light: …`, 시험용 `LS4D_AUTO_LIGHT=1`
 - 색감 조절(이슈 #1): 오브젝트별 노출 · 색온도 · 채도(`ColorAdjustment`, `ObjectUniforms`의 패딩 자리 — 96 B 그대로). 창에 슬라이더 3개와 'Reset color', 하네스 `--exposure`·`--temperature`·`--saturation`. 색에만 적용하고 알파·깊이는 그대로, 기본값이면 바꾸기 전과 같은 영상
 - 저장소 규칙: PR·이슈 템플릿(`.github/`), `CLAUDE.md`의 'Git·GitHub 작업 규칙', AI 활용 기록 `docs/ai-log.md`, 검증 스크립트 `tools/verify.sh`(`swift test`, `--sim`이면 시뮬레이터 빌드), 프로젝트 권한 설정 `.claude/settings.json`
-- 배치 편집과 원안 ↔ 수정안 전환: 창에 X·Z 오프셋(±1.5 m, 배치할 때 보던 방향 기준)·Yaw(±180°) 슬라이더, 'Save original'·'Save revision'·'Original ↔ Revision' 버튼(배치값만 바꿔 재생 t·일시정지 유지, 27.2 시뮬레이터에서 16~71 ms에 반영). `placement:`·`compare:` 로그에 위치·회전·어느 안인지. 계산은 `SplatCore/Placement.swift`(테스트 14개). 시험용 환경 변수 `LS4D_OFFSET_X`·`LS4D_OFFSET_Z`·`LS4D_YAW`·`LS4D_COMPARE_TEST`
-- 원안 위치 반투명 잔상(이슈 #9): 창의 배치 영역에 'Ghost at original' 토글(원안을 저장해야 켜짐). 저장한 원안 자리에 같은 자산을 같은 t·색감으로 30% 레이어로 그리고, 원안을 보는 중이면 숨김. 렌더러에 오브젝트 전체 불투명도 `SplatObject.opacity`(0 = 생략, 0~1 = 반투명 레이어: 정렬 결과를 CPU에서 나눠 레이어를 먼저 그리고 화면 전체를 ×opacity), 레이어가 있으면 바닥 데칼은 'under' 블렌드. 잔상은 깊이를 쓰지 않음. 하네스 `--ghost-x`·`--ghost-z`·`--ghost-opacity`, 시험용 환경 변수 `LS4D_GHOST=1`, `placement:` 로그에 `ghost (x, z) yaw … | off`. 끄면 바꾸기 전과 바이트까지 같은 영상
+- 배치 편집과 원안 ↔ 수정안 전환: 창에 X·Z 오프셋(±1.5 m, 배치할 때 보던 방향 기준)·Yaw(±180°) 슬라이더, 'Save original'·'Save revision'·'Original ↔ Revision' 버튼(배치값만 바꿔 재생 t·일시정지 유지, 27.2 시뮬레이터에서 16\~71 ms에 반영). `placement:`·`compare:` 로그에 위치·회전·어느 안인지. 계산은 `SplatCore/Placement.swift`(테스트 14개). 시험용 환경 변수 `LS4D_OFFSET_X`·`LS4D_OFFSET_Z`·`LS4D_YAW`·`LS4D_COMPARE_TEST`
+- 원안 위치 반투명 잔상(이슈 #9): 창의 배치 영역에 'Ghost at original' 토글(원안을 저장해야 켜짐). 저장한 원안 자리에 같은 자산을 같은 t·색감으로 30% 레이어로 그리고, 원안을 보는 중이면 숨김. 렌더러에 오브젝트 전체 불투명도 `SplatObject.opacity`(0 = 생략, 0\~1 = 반투명 레이어: 정렬 결과를 CPU에서 나눠 레이어를 먼저 그리고 화면 전체를 ×opacity), 레이어가 있으면 바닥 데칼은 'under' 블렌드. 잔상은 깊이를 쓰지 않음. 하네스 `--ghost-x`·`--ghost-z`·`--ghost-opacity`, 시험용 환경 변수 `LS4D_GHOST=1`, `placement:` 로그에 `ghost (x, z) yaw … | off`. 끄면 바꾸기 전과 바이트까지 같은 영상
 
 ### Changed
 - README를 D83 서사로 정리(이슈 #55): '실제 장소에 실제 크기로 띄워 눈앞에 있는 것처럼 보이게 하려고 무엇을 시험·구현했는가'를 앞에 두고, 원안 ↔ 수정안·잔상은 보조 기능으로 낮춤
 - 기기 결과에 따른 문서 정정(이슈 #54): '안 보이면 Room mesh occlusion 끔' 안내 정정(가림과 깊이 단계를 모두 끄면 펭귄이 사라짐), 추적 가정 ②(카메라 가림은 `limited`가 아니라 `noAnchor`), `realHeightM` 1.0 m를 1:1로 확정(D84 ①), `out/captures/`·`out/device-2026-12-01/` 정리 금지 안내
 - 기기 반납(2026-12-02)에 맞춰 `docs/HANDOFF.md`의 기기 상태·현재 상태·기기 미확인 목록·기기 측정값, `CLAUDE.md` 기기 상태, `penguin_walk.meta.json`의 `realHeightM` 메모를 정리(이슈 #56). 교차 리뷰에서 보류(🟡)로 남긴 6건은 이슈 #68
-- splat 깊이 단계 기본값을 켬으로(이슈 #49, D84). 기기 프레임 CSV에서 켜도 90 Hz 유지(간격 p95 11.11 ms, GPU p95 끔 7.5~7.6 / 켬 7.9~8.9 ms). 끄면 방 메시가 없는 곳에서 합성기가 깊이 0 픽셀을 블록으로 버린다. `LS4D_DEPTH_PASS=0`·Debug 토글로 끌 수 있음. DESIGN.md 9절의 ×3~4 보수 가정을 기기 실측으로 교체
+- splat 깊이 단계 기본값을 켬으로(이슈 #49, D84). 기기 프레임 CSV에서 켜도 90 Hz 유지(간격 p95 11.11 ms, GPU p95 끔 7.5\~7.6 / 켬 7.9\~8.9 ms). 끄면 방 메시가 없는 곳에서 합성기가 깊이 0 픽셀을 블록으로 버린다. `LS4D_DEPTH_PASS=0`·Debug 토글로 끌 수 있음. DESIGN.md 9절의 ×3\~4 보수 가정을 기기 실측으로 교체
 - 'Restore layout'(이슈 #11)이 추적 제한 중 보류된 'Place in front of me'(#10)를 지운다(이슈 #39, 사용자 결정) — 회복해도 복원한 자리에서 다시 놓지 않음, 로그 `placement: held request dropped …`. 시험 훅 `LS4D_MARKS_ACTION=restore@<초>`
 - 촬영 모드 창(이슈 #3): 창에는 Pause · t · 배치 · 원안/수정안 · 색감만 보이고, 개발용 스위치(Immersive space, 깊이 단계·가림·그림자·솔리드·격자·와이어프레임, Render quality, 상태 줄)는 접힌 'Debug' 안으로 옮김(기능 그대로). 몰입 공간이 닫혀 있을 때만 창 위에 'Open immersive space' 버튼. 시험용 환경 변수 `LS4D_SHOW_DEBUG=1`이면 펼친 채로 시작
 - `CLAUDE.md` 기기 상태: '개발 준비 안 됨'(2026-11-17) → 준비됨, 반납 2026-12-02 오전
@@ -38,11 +43,11 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - 테스트 상자(`LS4D_TEST_BOX=1`)가 오브젝트를 따라가지 않고 배치할 때의 기준 자리에 고정됨
 
 ### Performance
-- 깊이 단계 해석적 컬링(이슈 #5): 깊이 단계에서 α < τ인 splat을 버리고 남는 쿼드를 `r ≤ √ln(α/τ)` 원판 + 여유로 줄인다. 색은 그대로, 깊이는 같다(반올림으로 0.02~0.24% 픽셀만 다름). 맥 1920² × 2뷰에서 GPU 4.70 → 3.30 ms(깊이 단계 2.04 → 0.64 ms). Debug 'Depth pass culling'·`LS4D_DEPTH_CULL=1`·하네스 `--depth-cull`, 기본 꺼짐. 프레임 CSV 헤더 끝에 `depthCull`, 하네스 원시 깊이 출력 `<out>_depth.f32`
+- 깊이 단계 해석적 컬링(이슈 #5): 깊이 단계에서 α < τ인 splat을 버리고 남는 쿼드를 `r ≤ √ln(α/τ)` 원판 + 여유로 줄인다. 색은 그대로, 깊이는 같다(반올림으로 0.02\~0.24% 픽셀만 다름). 맥 1920² × 2뷰에서 GPU 4.70 → 3.30 ms(깊이 단계 2.04 → 0.64 ms). Debug 'Depth pass culling'·`LS4D_DEPTH_CULL=1`·하네스 `--depth-cull`, 기본 꺼짐. 프레임 CSV 헤더 끝에 `depthCull`, 하네스 원시 깊이 출력 `<out>_depth.f32`
 
 ### Fixed
 - 추적 회복 직후 10cm를 넘는 바닥 높이 변화는 안정될 때까지 보류한다. 첫 평면과 작은 높이 변화는 바로 적용한다(이슈 #51).
-- 흐린 테두리·잔상이 깊이 0으로 남아 합성기가 블록으로 버리던 문제(이슈 #50, 기기 결과 2-4절): 'Edge depth'(기본 켬, Debug 토글, `LS4D_EDGE_DEPTH=0`, 하네스 `--edge-depth`)가 패스 끝에서 알파 > 1/255인데 깊이가 없는 픽셀에 오브젝트(잔상은 잔상) 무게중심의 시점 깊이를 쓴다. 이미 깊이가 있는 픽셀은 memoryless stencil8로 표시해 그대로 둔다. 끄면 바꾸기 전과 바이트 동일(하네스 7조건 39개 파일), 켜면 '색 있는데 깊이 0' 0 px, 맥 GPU +0.02~0.2 ms. 시뮬레이터는 지원 안 됨(끔과 같은 경로). 켰는데 스텐실을 얻지 못해 채우지 못한 패스는 로그 `edgeDepth on, skipped N/M passes (<이유>)`와 Debug 문구로 드러난다. 검사 스크립트 `tools/check_depth_coverage.py`
+- 흐린 테두리·잔상이 깊이 0으로 남아 합성기가 블록으로 버리던 문제(이슈 #50, 기기 결과 2-4절): 'Edge depth'(기본 켬, Debug 토글, `LS4D_EDGE_DEPTH=0`, 하네스 `--edge-depth`)가 패스 끝에서 알파 > 1/255인데 깊이가 없는 픽셀에 오브젝트(잔상은 잔상) 무게중심의 시점 깊이를 쓴다. 이미 깊이가 있는 픽셀은 memoryless stencil8로 표시해 그대로 둔다. 끄면 바꾸기 전과 바이트 동일(하네스 7조건 39개 파일), 켜면 '색 있는데 깊이 0' 0 px, 맥 GPU +0.02\~0.2 ms. 시뮬레이터는 지원 안 됨(끔과 같은 경로). 켰는데 스텐실을 얻지 못해 채우지 못한 패스는 로그 `edgeDepth on, skipped N/M passes (<이유>)`와 Debug 문구로 드러난다. 검사 스크립트 `tools/check_depth_coverage.py`
 - 추적 제한·앵커 누락 중 창 값, 원안·수정안 전환, 감지한 바닥 높이가 바뀌어도 마지막으로 렌더한 배치를 유지한다. 추적이 돌아오면 최신 배치를 적용한다. 바닥 표시점 기반 복원은 즉시 접수하며 복원 뒤 새 배치 요청은 회복 시 처리한다(이슈 #41).
 - 추적이 제한될 때(이슈 #10) 배치가 엉뚱한 자리로 잡히고 그때 누른 'Place in front of me'가 사라지던 문제: 머리 위치·방향이 모두 추적될 때만 배치하고, 제한 중 요청은 보류했다가 회복되면 처리. 창에 추적 상태 줄, 로그에 보류·회복. 시뮬레이터 시험 경로 `LS4D_TRACKING_TEST=<초>`
 - 추적 제한 중 복원한 위치가 화면에 반영되기를 기다리는 동안 안내를 표시한다. 회복 뒤 복원과 새 Place 중 실제로 적용된 배치를 알린다(이슈 #48).
@@ -54,13 +59,13 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 
 ## [0.1.0] - 2026-11-30
 
-2026-11-17~18 개발분을 버전 관리 도입 시점(2026-11-30)에 한 번에 가져온 첫 버전. 코드는 2026-11-18 상태이고, 그 이전 이력은 git에 없다.
+2026-11-17\~18 개발분을 버전 관리 도입 시점(2026-11-30)에 한 번에 가져온 첫 버전. 코드는 2026-11-18 상태이고, 그 이전 이력은 git에 없다.
 
 ### Added
 - `Renderer/SplatCore`: `.splatv` 읽기, 시간 t에서의 4D 평가, CPU 깊이 정렬, Metal 스테레오 래스터, 바닥 접지(`Grounding`), 격자·접촉 그림자·가림 상자(`SceneExtras`)
 - `Renderer/SplatHarness`: macOS 하네스 — PNG/원자료 출력, `--world`·`--extras`·`--stereo`·`--ground`·`--stride`·`--bench`
-- `tools/ref_render.py`·`compare.py`·`g1_check.sh`: Python 기준 렌더러와 비교(G1: PSNR 62~69 dB)
-- `App/LifeSize4D`: visionOS 27.0 대상 앱 — Compositor Services 몰입 공간에서 실제 크기(`realHeightM`)로 바닥에 세워 재생, 가짜 바닥 경로와 ARKit 평면·방 메시(`isSupported`일 때만), 방 메시 가림, 접촉 그림자, splat 깊이 단계(손 가림용, 기본 꺼짐), 배치 거리 슬라이더(0.5~3.0 m)와 'Place in front of me'
+- `tools/ref_render.py`·`compare.py`·`g1_check.sh`: Python 기준 렌더러와 비교(G1: PSNR 62\~69 dB)
+- `App/LifeSize4D`: visionOS 27.0 대상 앱 — Compositor Services 몰입 공간에서 실제 크기(`realHeightM`)로 바닥에 세워 재생, 가짜 바닥 경로와 ARKit 평면·방 메시(`isSupported`일 때만), 방 메시 가림, 접촉 그림자, splat 깊이 단계(손 가림용, 기본 꺼짐), 배치 거리 슬라이더(0.5\~3.0 m)와 'Place in front of me'
 - `Packages/ScenePath`: 광선–바닥 교점, 제스처 상태 기계, 손 경로 곡선, 따라 걷기, 웹 경로·장면 JSON 읽기·쓰기(`swift test` 45개). 앱에는 아직 연결 안 함
 - 자산: 동물 자산 8개의 `meta.json`, 앱 번들용 `penguin_walk.splatv`
 - 문서: `docs/BRIEF.md`, `DESIGN.md`, `HANDOFF.md`, `INTERACTION.md`, `SPLATV_SPEC.md`, `PROMPTS.md`
