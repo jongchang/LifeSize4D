@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 
 TRACKING_RE = re.compile(
-    r"^tracking:\s+(tracked|limited|noAnchor|notSupported)(?:\s+[—-]+\s*(.*))?$"
+    r"^tracking:\s+(tracked|limited|noAnchor|notSupported)(?:\s+(.*))?$"
 )
 PLACEMENT_RE = re.compile(
     r"^placement:\s+variant\s+(\S+)\s+\|\s+"
@@ -129,7 +129,8 @@ def parse_tracking_log(path: Path, spike_threshold_m: float = 0.10) -> TrackingL
     for line_no, msg in app_lines:
         m_track = TRACKING_RE.match(msg)
         if m_track:
-            raw_records.append(("tracking", line_no, (m_track.group(1), (m_track.group(2) or "").strip())))
+            note = re.sub(r"^[—-]+\s*", "", (m_track.group(2) or "").strip())
+            raw_records.append(("tracking", line_no, (m_track.group(1), note)))
             continue
         m_place = PLACEMENT_RE.match(msg)
         if m_place:
@@ -207,12 +208,22 @@ def parse_tracking_log(path: Path, spike_threshold_m: float = 0.10) -> TrackingL
 
     holds: list[HoldInterval] = []
     open_hold: TrackingEvent | None = None
-    for ev in tracking_events:
+    for idx, ev in enumerate(tracking_events):
         if ev.state in HOLD_STATES and open_hold is None:
             open_hold = ev
         elif ev.state == "tracked" and open_hold is not None:
+            next_track_line = (
+                tracking_events[idx + 1].line_no
+                if idx + 1 < len(tracking_events)
+                else None
+            )
             rec_placement = next(
-                (p for p in placements if p.line_no > ev.line_no and p.frame >= ev.frame),
+                (
+                    p for p in placements
+                    if p.line_no > ev.line_no
+                    and p.frame >= ev.frame
+                    and (next_track_line is None or p.line_no < next_track_line)
+                ),
                 None,
             )
             end_frame = rec_placement.frame if rec_placement is not None else max(ev.frame, open_hold.frame)
@@ -324,7 +335,9 @@ def render_summary(data: TrackingLogData, hz: float) -> str:
         pos_str = f"({p.x:.2f}, {p.z:.2f})" if p else "—"
         yaw_str = f"{p.yaw_deg:.1f}" if p else "—"
         fy_str = f"{p.floor_y:+.3f}" if p else "—"
-        if hold.spike_frames is not None and hold.return_frame is not None and hold.return_floor_y is not None:
+        if p is None:
+            spike_note = "회복 배치 미확인"
+        elif hold.spike_frames is not None and hold.return_frame is not None and hold.return_floor_y is not None:
             spike_note = (
                 f"튐 {p.floor_y:+.3f} m → frame {hold.return_frame}에서 "
                 f"{hold.return_floor_y:+.3f} m 복귀 ({hold.spike_frames}프레임, 약 {hold.spike_frames / hz:.2f} s)"

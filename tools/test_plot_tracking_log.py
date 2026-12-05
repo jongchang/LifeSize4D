@@ -59,6 +59,37 @@ class PlotTrackingLogTests(unittest.TestCase):
         self.assertIn("120프레임", md)
         self.assertIn("세션 종료(미회복)", md)
 
+    def test_flicker_suffix_and_recovery_placement_bound(self):
+        log_text = "\n".join([
+            "[LifeSize4D] tracking: tracked",
+            "[LifeSize4D] frame 90 | interval avg 11.11 ms max 11.11 ms | cpu sort 1.00 ms encode 0.50 ms | gpu 5.00 ms | splats 60091/60091 | t 0.33 | floor 0.000 (planeDetection) planes 1 meshes 6 | head (0.00, 1.45, 0.00) tracked | depthPass off",
+            "[LifeSize4D] tracking: noAnchor — placement on hold (after 2 changes)",
+            "[LifeSize4D] tracking: tracked (after 3 changes)",
+            # No placement logged before the next hold starts.
+            "[LifeSize4D] frame 180 | interval avg 11.11 ms max 11.11 ms | cpu sort 1.00 ms encode 0.50 ms | gpu 5.00 ms | splats 60091/60091 | t 0.66 | floor 0.000 (planeDetection) planes 1 meshes 6 | head (0.00, 1.45, 0.00) tracked | depthPass off",
+            "[LifeSize4D] tracking: noAnchor — placement on hold",
+            "[LifeSize4D] tracking: tracked (after 4 changes)",
+            "[LifeSize4D] placement: variant edit | object (1.00, 0.00, -1.00) yaw 0.0° | distance 1.50 m, offset x +0.00 z +0.00 m, yaw +0° | ghost off | head (0.00, 1.45, 0.00) | floor y 0.002 (planeDetection) | deviceAnchor tracked=true | frame 210 t 0.700 paused false",
+        ]) + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = Path(tmp) / "flicker.txt"
+            log_path.write_text(log_text, encoding="utf-8")
+            data = ptl.parse_tracking_log(log_path)
+
+        recovered = [h for h in data.holds if h.recovered]
+        trailing = [h for h in data.holds if not h.recovered]
+        self.assertEqual(len(recovered), 2)
+        self.assertEqual(len(trailing), 0)
+        # Hold #1 had no placement before Hold #2 began; it must not borrow Hold #2's placement.
+        self.assertIsNone(recovered[0].recovery_placement)
+        self.assertIsNotNone(recovered[1].recovery_placement)
+        assert recovered[1].recovery_placement is not None
+        self.assertEqual(recovered[1].recovery_placement.frame, 210)
+
+        md = ptl.render_summary(data, hz=90.0)
+        self.assertIn("`noAnchor` 2회, `limited` 0회", md)
+        self.assertIn("회복 배치 미확인", md)
+
     def test_rejects_empty_or_unmatched_log(self):
         with tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "empty.txt"
