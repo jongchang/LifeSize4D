@@ -12,7 +12,8 @@ xcuserdata/
 .build/
 .swiftpm/
 
-# Local outputs (regenerable). Keep small evidence files in docs/evidence/ instead.
+# Local outputs (git-excluded). Keep small evidence files in docs/evidence/ instead.
+# WARNING: out/captures/ and out/device-2026-12-01/ are non-regenerable after Vision Pro return — never delete or run `git clean -X`.
 out/
 
 # Third-party reference code (Apple samples, MetalSplatter). Not ours; see CLAUDE.md.
