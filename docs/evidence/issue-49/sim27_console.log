@@ -1,0 +1,4 @@
+[LifeSize4D] layer: layout cp_layer_renderer_layout(rawValue: 2) views 1 color 115 depth 252 foveation false
+[LifeSize4D] frame 90 | interval avg 16.85 ms max 33.33 ms | cpu sort 0.31 ms encode 0.07 ms | gpu 0.71 ms | splats 60091/60091 | t 0.50 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass on
+[LifeSize4D] frame 180 | interval avg 16.67 ms max 16.67 ms | cpu sort 0.32 ms encode 0.10 ms | gpu 0.19 ms | splats 60091/60091 | t 1.00 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass on
+[LifeSize4D] frame 270 | interval avg 16.67 ms max 16.67 ms | cpu sort 0.30 ms encode 0.06 ms | gpu 0.16 ms | splats 60091/60091 | t 0.50 | floor -1.600 (fakeBelowHead) planes 0 meshes 0 | head (0.00, 0.00, 0.00) tracked | depthPass on

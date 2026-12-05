@@ -68,6 +68,13 @@ public final class SplatRenderer {
         public let translucentLayerOpacity: Float?
         /// The sorted list is [objects drawn normally | translucent layer]: this many entries come first.
         let opaqueDrawCount: Int
+        /// Edge depth (issue #50): centroid (world) of the drawn opaque object nearest to the eye, and of the nearest
+        /// translucent one. Their view depths fill the pixels that have color but no depth. Nil when there is none.
+        let edgeDepthOpaquePoint: SIMD3<Float>?
+        let edgeDepthLayerPoint: SIMD3<Float>?
+        /// True once `configureEdgeDepth(pass:frame:)` has attached the stencil to this frame's pass: the encode calls
+        /// then use the pipelines and states for that pass. False = the plain pass, exactly as without edge depth.
+        public internal(set) var isEdgeDepthActive = false
     }
 
     public enum RendererError: Error {
@@ -88,15 +95,56 @@ public final class SplatRenderer {
     /// to the disc the depth fragment test keeps, r <= sqrt(ln(alpha / threshold)) + `depthCullMargin`. Only the depth
     /// pass changes; it writes the same depth (up to rounding at the threshold). Color is untouched.
     public var isDepthCullEnabled = false
+    /// Edge depth (issue #50, DESIGN.md section 5 'Edge depth'): give every pixel with color (alpha above
+    /// `edgeDepthAlphaThreshold`) a depth, without changing pixels that already have one. Takes effect in passes set up
+    /// with `configureEdgeDepth(pass:frame:)`, and only where `isEdgeDepthSupported`.
+    public var isEdgeDepthEnabled = false
+    /// False when this device cannot run edge depth (simulator, no programmable blending, or its shaders or pipelines
+    /// failed to build the first time edge depth was used): `configureEdgeDepth` then leaves every pass plain.
+    /// `edgeDepthUnsupportedReason` says why.
+    public var isEdgeDepthSupported: Bool { edgeDepthUnsupportedReason == nil }
+    public var edgeDepthUnsupportedReason: String? {
+        if case .failed(let reason) = edgeDepthStatus { return reason }
+        return nil
+    }
+
+    /// Why a pass ran without edge depth although it was enabled and supported (no fill in that pass).
+    public enum EdgeDepthSkipReason: String, Equatable, Sendable {
+        case noDepthTexture = "the pass has no depth texture"
+        case stencilAllocationFailed = "the stencil texture could not be allocated"
+    }
+
+    /// Passes `configureEdgeDepth` saw with edge depth enabled and supported, since the last `takeEdgeDepthUsage()`.
+    /// Lets the caller tell "on" from "on, but some passes drew without it" (the toggle alone cannot).
+    public struct EdgeDepthUsage: Equatable, Sendable {
+        public var activePasses = 0
+        public var skippedPasses = 0
+        public var lastSkipReason: EdgeDepthSkipReason?
+
+        public init() {}
+    }
+
+    /// Edge-depth passes counted since the last `takeEdgeDepthUsage()`.
+    public private(set) var edgeDepthUsage = EdgeDepthUsage()
+
+    /// Returns the edge-depth passes counted so far and starts a new count (call once per log window).
+    public func takeEdgeDepthUsage() -> EdgeDepthUsage {
+        let usage = edgeDepthUsage
+        edgeDepthUsage = EdgeDepthUsage()
+        return usage
+    }
+
     public private(set) var objects: [SplatObject] = []
     public private(set) var totalSplatCount = 0
 
     let library: MTLLibrary
     private let evaluatePipeline: MTLComputePipelineState
-    private let colorPipeline: MTLRenderPipelineState
-    private let depthPipeline: MTLRenderPipelineState
-    private let depthCullPipeline: MTLRenderPipelineState
-    private let scaleTargetPipeline: MTLRenderPipelineState
+    /// Pipelines for the plain pass (no stencil attachment).
+    private let plainPipelines: PassPipelines
+    /// Pipelines and states for a pass with edge depth, built the first time edge depth is used (so a device that
+    /// rejects them is only touched when edge depth is on), or why they are not available.
+    private var edgeDepthStatus: EdgeDepthStatus
+    private var edgeDepthStencilTextures: [EdgeDepthStencilKey: MTLTexture] = [:]
     private let colorDepthState: MTLDepthStencilState
     private let depthWriteState: MTLDepthStencilState
     private let noDepthState: MTLDepthStencilState
@@ -122,6 +170,53 @@ public final class SplatRenderer {
     /// Half-size of the splat quad in quad coordinates (kQuadRadius in SplatShaders.metal).
     static let plainQuadRadius: Float = 2
 
+    /// Edge depth (issue #50): pixels whose final alpha is above this get a depth. One step of an 8-bit alpha, the
+    /// smallest coverage a display can show.
+    public static let edgeDepthAlphaThreshold: Float = 1.0 / 255.0
+    /// Stencil attachment of a pass with edge depth (memoryless when the device allows it). The depth attachment keeps
+    /// its own format, so the compositor's depth texture is unchanged.
+    public static let edgeDepthStencilFormat: MTLPixelFormat = .stencil8
+    /// Stencil bit set where the room mesh or the splat depth pass wrote depth: these pixels are never filled.
+    static let depthWrittenStencilBit: UInt32 = 0b01
+    /// Stencil bit set where the translucent layer left color (alpha above the threshold): filled with the layer's depth.
+    static let translucentLayerStencilBit: UInt32 = 0b10
+    static let edgeDepthStencilBits: UInt32 = 0b11
+
+    /// The splat pipelines for one kind of pass. Metal requires every pipeline drawn in a pass to declare the pass's
+    /// stencil format, so a pass with edge depth (stencil attached) needs its own set.
+    struct PassPipelines {
+        let color: MTLRenderPipelineState
+        let depth: MTLRenderPipelineState
+        let depthCull: MTLRenderPipelineState
+        let scaleTarget: MTLRenderPipelineState
+    }
+
+    private struct EdgeDepthResources {
+        let pipelines: PassPipelines
+        /// Full-screen mark / fill pipeline (EdgeDepthShaders.metal), no color writes.
+        let fill: MTLRenderPipelineState
+        /// Splat depth pass that also sets `depthWrittenStencilBit`.
+        let depthWriteMarkState: MTLDepthStencilState
+        /// Sets `translucentLayerStencilBit` where the layer has color; depth untouched.
+        let markLayerState: MTLDepthStencilState
+        /// Writes depth where the stencil equals the reference (0 or `translucentLayerStencilBit`).
+        let fillState: MTLDepthStencilState
+    }
+
+    private enum EdgeDepthStatus {
+        case notBuilt
+        case ready(EdgeDepthResources)
+        case failed(String)
+    }
+
+    private struct EdgeDepthStencilKey: Hashable {
+        let width: Int
+        let height: Int
+        let arrayLength: Int
+        let sampleCount: Int
+        let textureType: UInt
+    }
+
     /// CPU mirror of the depth-cull quad radius in `splatVertex` (quad coordinates, the plain quad is 2): nil when the
     /// depth pass keeps nothing of the splat (alpha below the threshold).
     static func depthCullQuadRadius(alpha: Float, threshold: Float) -> Float? {
@@ -144,60 +239,9 @@ public final class SplatRenderer {
         self.library = library
 
         evaluatePipeline = try device.makeComputePipelineState(function: library.makeFunction(name: "evaluateSplats")!)
-
-        func pipeline(fragment: String, writeColor: Bool, isDepthCullEnabled: Bool = false) throws -> MTLRenderPipelineState {
-            let constants = MTLFunctionConstantValues()
-            var cull = isDepthCullEnabled
-            constants.setConstantValue(&cull, type: .bool, index: SplatRenderer.depthCullConstantIndex)
-            var margin = SplatRenderer.depthCullMargin
-            constants.setConstantValue(&margin, type: .float, index: SplatRenderer.depthCullMarginConstantIndex)
-            let d = MTLRenderPipelineDescriptor()
-            d.label = fragment
-            d.vertexFunction = try library.makeFunction(name: "splatVertex", constantValues: constants)
-            d.fragmentFunction = library.makeFunction(name: fragment)
-            d.rasterSampleCount = configuration.sampleCount
-            d.depthAttachmentPixelFormat = configuration.depthFormat
-            d.maxVertexAmplificationCount = configuration.viewCount
-            d.inputPrimitiveTopology = .triangle
-            let c = d.colorAttachments[0]!
-            c.pixelFormat = configuration.colorFormat
-            if writeColor {
-                // Back-to-front premultiplied "over" (DESIGN.md section 4).
-                c.isBlendingEnabled = true
-                c.rgbBlendOperation = .add
-                c.alphaBlendOperation = .add
-                c.sourceRGBBlendFactor = .one
-                c.sourceAlphaBlendFactor = .one
-                c.destinationRGBBlendFactor = .oneMinusSourceAlpha
-                c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
-            } else {
-                c.writeMask = []
-            }
-            return try device.makeRenderPipelineState(descriptor: d)
-        }
-        colorPipeline = try pipeline(fragment: "splatColorFragment", writeColor: true)
-        depthPipeline = try pipeline(fragment: "splatDepthFragment", writeColor: false)
-        depthCullPipeline = try pipeline(fragment: "splatDepthFragment", writeColor: false, isDepthCullEnabled: true)
-
-        // Translucent layer: multiplies the whole target by the blend color (the layer opacity), see the shader.
-        let scale = MTLRenderPipelineDescriptor()
-        scale.label = "scale target"
-        scale.vertexFunction = library.makeFunction(name: "fullscreenVertex")
-        scale.fragmentFunction = library.makeFunction(name: "scaleTargetFragment")
-        scale.rasterSampleCount = configuration.sampleCount
-        scale.depthAttachmentPixelFormat = configuration.depthFormat
-        scale.maxVertexAmplificationCount = configuration.viewCount
-        scale.inputPrimitiveTopology = .triangle
-        let scaleColor = scale.colorAttachments[0]!
-        scaleColor.pixelFormat = configuration.colorFormat
-        scaleColor.isBlendingEnabled = true
-        scaleColor.rgbBlendOperation = .add
-        scaleColor.alphaBlendOperation = .add
-        scaleColor.sourceRGBBlendFactor = .zero
-        scaleColor.sourceAlphaBlendFactor = .zero
-        scaleColor.destinationRGBBlendFactor = .blendColor
-        scaleColor.destinationAlphaBlendFactor = .blendAlpha
-        scaleTargetPipeline = try device.makeRenderPipelineState(descriptor: scale)
+        plainPipelines = try SplatRenderer.makePassPipelines(device: device, library: library, configuration: configuration,
+                                                             stencilFormat: .invalid)
+        edgeDepthStatus = SplatRenderer.edgeDepthPlatformIssue(device: device).map { .failed($0.description) } ?? .notBuilt
 
         // Reverse-Z: larger depth is nearer.
         let colorDepth = MTLDepthStencilDescriptor()
@@ -228,6 +272,295 @@ public final class SplatRenderer {
         }
         frameUniformBuffers = frameBuffers
         objectUniformBuffers = objectBuffers
+    }
+
+    // MARK: - Pipelines
+
+    /// Splat color, depth, culled depth and the translucent layer's scale pass for a pass whose stencil attachment has
+    /// `stencilFormat` (`.invalid` = none). The plain set (`.invalid`) is exactly the pipelines from before edge depth.
+    static func makePassPipelines(device: MTLDevice, library: MTLLibrary, configuration: Configuration,
+                                  stencilFormat: MTLPixelFormat) throws -> PassPipelines {
+        func pipeline(fragment: String, writeColor: Bool, isDepthCullEnabled: Bool = false) throws -> MTLRenderPipelineState {
+            let constants = MTLFunctionConstantValues()
+            var cull = isDepthCullEnabled
+            constants.setConstantValue(&cull, type: .bool, index: SplatRenderer.depthCullConstantIndex)
+            var margin = SplatRenderer.depthCullMargin
+            constants.setConstantValue(&margin, type: .float, index: SplatRenderer.depthCullMarginConstantIndex)
+            let d = MTLRenderPipelineDescriptor()
+            d.label = fragment
+            d.vertexFunction = try library.makeFunction(name: "splatVertex", constantValues: constants)
+            d.fragmentFunction = library.makeFunction(name: fragment)
+            d.rasterSampleCount = configuration.sampleCount
+            d.depthAttachmentPixelFormat = configuration.depthFormat
+            d.stencilAttachmentPixelFormat = stencilFormat
+            d.maxVertexAmplificationCount = configuration.viewCount
+            d.inputPrimitiveTopology = .triangle
+            let c = d.colorAttachments[0]!
+            c.pixelFormat = configuration.colorFormat
+            if writeColor {
+                // Back-to-front premultiplied "over" (DESIGN.md section 4).
+                c.isBlendingEnabled = true
+                c.rgbBlendOperation = .add
+                c.alphaBlendOperation = .add
+                c.sourceRGBBlendFactor = .one
+                c.sourceAlphaBlendFactor = .one
+                c.destinationRGBBlendFactor = .oneMinusSourceAlpha
+                c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            } else {
+                c.writeMask = []
+            }
+            return try device.makeRenderPipelineState(descriptor: d)
+        }
+
+        // Translucent layer: multiplies the whole target by the blend color (the layer opacity), see the shader.
+        let scale = MTLRenderPipelineDescriptor()
+        scale.label = "scale target"
+        scale.vertexFunction = library.makeFunction(name: "fullscreenVertex")
+        scale.fragmentFunction = library.makeFunction(name: "scaleTargetFragment")
+        scale.rasterSampleCount = configuration.sampleCount
+        scale.depthAttachmentPixelFormat = configuration.depthFormat
+        scale.stencilAttachmentPixelFormat = stencilFormat
+        scale.maxVertexAmplificationCount = configuration.viewCount
+        scale.inputPrimitiveTopology = .triangle
+        let scaleColor = scale.colorAttachments[0]!
+        scaleColor.pixelFormat = configuration.colorFormat
+        scaleColor.isBlendingEnabled = true
+        scaleColor.rgbBlendOperation = .add
+        scaleColor.alphaBlendOperation = .add
+        scaleColor.sourceRGBBlendFactor = .zero
+        scaleColor.sourceAlphaBlendFactor = .zero
+        scaleColor.destinationRGBBlendFactor = .blendColor
+        scaleColor.destinationAlphaBlendFactor = .blendAlpha
+
+        return PassPipelines(color: try pipeline(fragment: "splatColorFragment", writeColor: true),
+                             depth: try pipeline(fragment: "splatDepthFragment", writeColor: false),
+                             depthCull: try pipeline(fragment: "splatDepthFragment", writeColor: false, isDepthCullEnabled: true),
+                             scaleTarget: try device.makeRenderPipelineState(descriptor: scale))
+    }
+
+    enum EdgeDepthError: Error, CustomStringConvertible {
+        case simulator
+        case noProgrammableBlending
+        case shaderSourceMissing
+
+        var description: String {
+            switch self {
+            case .simulator:
+                return "the simulator's Metal needs depth and stencil in one combined format (separate stencil8 asserts)"
+            case .noProgrammableBlending: return "the GPU cannot read the color attachment (programmable blending)"
+            case .shaderSourceMissing: return "EdgeDepthShaders.metal is missing from the bundle"
+            }
+        }
+    }
+
+    /// Why this device cannot run edge depth at all, or nil. Checked before anything is built, because Metal API
+    /// validation aborts the process (it does not throw) on a pipeline whose depth and stencil formats it rejects.
+    static func edgeDepthPlatformIssue(device: MTLDevice) -> EdgeDepthError? {
+        #if targetEnvironment(simulator)
+        // visionOS 27.2 simulator: "depthAttachmentPixelFormat (Depth32Float) and stencilAttachmentPixelFormat
+        // (Stencil8) must match", observed 2026-12-05. Apple GPUs (Apple silicon Mac, Vision Pro) take a separate
+        // stencil8 next to depth32Float.
+        return .simulator
+        #else
+        // Programmable blending (reading [[color(0)]]) and separate depth / stencil textures are Apple GPU features.
+        return device.supportsFamily(.apple1) ? nil : .noProgrammableBlending
+        #endif
+    }
+
+    /// The edge-depth resources, built on first use. Nil (and `isEdgeDepthSupported` false from then on) when the
+    /// device cannot run edge depth.
+    private func edgeDepthResources() -> EdgeDepthResources? {
+        switch edgeDepthStatus {
+        case .ready(let resources): return resources
+        case .failed: return nil
+        case .notBuilt:
+            do {
+                let resources = try SplatRenderer.makeEdgeDepthResources(device: device, library: library,
+                                                                         configuration: configuration)
+                edgeDepthStatus = .ready(resources)
+                return resources
+            } catch {
+                edgeDepthStatus = .failed("\(error)")
+                return nil
+            }
+        }
+    }
+
+    /// The resources once built (nil before the first use or when unsupported); for the encode calls of a pass that
+    /// `configureEdgeDepth` set up.
+    private var edgeDepth: EdgeDepthResources? {
+        if case .ready(let resources) = edgeDepthStatus { return resources }
+        return nil
+    }
+
+    /// Builds what a pass with edge depth needs. Throws when the device cannot run it; the renderer then works as
+    /// before and reports edge depth unsupported.
+    private static func makeEdgeDepthResources(device: MTLDevice, library: MTLLibrary,
+                                               configuration: Configuration) throws -> EdgeDepthResources {
+        if let issue = edgeDepthPlatformIssue(device: device) { throw issue }
+        guard let url = Bundle.module.url(forResource: "EdgeDepthShaders", withExtension: "metal"),
+              let source = try? String(contentsOf: url, encoding: .utf8) else {
+            throw EdgeDepthError.shaderSourceMissing
+        }
+        let edgeLibrary = try device.makeLibrary(source: source, options: MTLCompileOptions())
+        let d = MTLRenderPipelineDescriptor()
+        d.label = "edge depth"
+        d.vertexFunction = edgeLibrary.makeFunction(name: "edgeDepthVertex")
+        d.fragmentFunction = edgeLibrary.makeFunction(name: "edgeDepthFragment")
+        d.rasterSampleCount = configuration.sampleCount
+        d.depthAttachmentPixelFormat = configuration.depthFormat
+        d.stencilAttachmentPixelFormat = edgeDepthStencilFormat
+        d.maxVertexAmplificationCount = configuration.viewCount
+        d.inputPrimitiveTopology = .triangle
+        d.colorAttachments[0].pixelFormat = configuration.colorFormat
+        d.colorAttachments[0].writeMask = []
+        let fill = try device.makeRenderPipelineState(descriptor: d)
+
+        // Sets `bits` (masked by the write mask) where a fragment passes both tests.
+        func markingStencil(bits: UInt32) -> MTLStencilDescriptor {
+            let s = MTLStencilDescriptor()
+            s.stencilCompareFunction = .always
+            s.depthStencilPassOperation = .replace
+            s.readMask = 0
+            s.writeMask = bits
+            return s
+        }
+        func state(_ configure: (MTLDepthStencilDescriptor) -> Void) throws -> MTLDepthStencilState {
+            let descriptor = MTLDepthStencilDescriptor()
+            configure(descriptor)
+            guard let s = device.makeDepthStencilState(descriptor: descriptor) else { throw RendererError.allocationFailed }
+            return s
+        }
+        let depthWriteMark = try state {
+            $0.depthCompareFunction = .greater
+            $0.isDepthWriteEnabled = true
+            $0.frontFaceStencil = markingStencil(bits: depthWrittenStencilBit)
+            $0.backFaceStencil = markingStencil(bits: depthWrittenStencilBit)
+        }
+        let markLayer = try state {
+            $0.depthCompareFunction = .always
+            $0.isDepthWriteEnabled = false
+            $0.frontFaceStencil = markingStencil(bits: translucentLayerStencilBit)
+            $0.backFaceStencil = markingStencil(bits: translucentLayerStencilBit)
+        }
+        let fillOnly = MTLStencilDescriptor()
+        fillOnly.stencilCompareFunction = .equal
+        fillOnly.readMask = edgeDepthStencilBits
+        fillOnly.writeMask = 0
+        let fillState = try state {
+            // Only pixels without depth pass the stencil test, so the depth there is still the clear value.
+            $0.depthCompareFunction = .always
+            $0.isDepthWriteEnabled = true
+            $0.frontFaceStencil = fillOnly
+            $0.backFaceStencil = fillOnly
+        }
+        return EdgeDepthResources(
+            pipelines: try makePassPipelines(device: device, library: library, configuration: configuration,
+                                             stencilFormat: edgeDepthStencilFormat),
+            fill: fill, depthWriteMarkState: depthWriteMark, markLayerState: markLayer, fillState: fillState)
+    }
+
+    /// The pipelines for the pass `frame` is drawn into.
+    private func pipelines(for frame: Frame) -> PassPipelines {
+        if frame.isEdgeDepthActive, let edgeDepth { return edgeDepth.pipelines }
+        return plainPipelines
+    }
+
+    // MARK: - Edge depth (issue #50)
+
+    /// Attaches the edge-depth stencil to `pass` and marks `frame` when edge depth is enabled and supported. Call after
+    /// setting the depth attachment and before making the encoder; every encode call for this pass (here and in
+    /// `SceneExtrasRenderer`) then uses the matching pipelines. Without this call, or with edge depth off, the pass is
+    /// the plain one (no stencil), exactly as before edge depth existed. An enabled, supported pass that cannot get its
+    /// stencil stays plain too and is counted in `edgeDepthUsage` with the reason.
+    public func configureEdgeDepth(pass: MTLRenderPassDescriptor, frame: inout Frame) {
+        frame.isEdgeDepthActive = false
+        guard isEdgeDepthEnabled, edgeDepthResources() != nil else { return }
+        guard let depth = pass.depthAttachment.texture else {
+            countSkippedEdgeDepthPass(.noDepthTexture)
+            return
+        }
+        guard let stencil = edgeDepthStencilTexture(matching: depth) else {
+            countSkippedEdgeDepthPass(.stencilAllocationFailed)
+            return
+        }
+        pass.stencilAttachment.texture = stencil
+        pass.stencilAttachment.loadAction = .clear
+        pass.stencilAttachment.clearStencil = 0
+        pass.stencilAttachment.storeAction = .dontCare
+        frame.isEdgeDepthActive = true
+        edgeDepthUsage.activePasses += 1
+    }
+
+    private func countSkippedEdgeDepthPass(_ reason: EdgeDepthSkipReason) {
+        edgeDepthUsage.skippedPasses += 1
+        edgeDepthUsage.lastSkipReason = reason
+    }
+
+    /// A stencil texture shaped like `depth` (size, layers, samples). Memoryless where the device allows it (the stencil
+    /// lives only in tile memory during the pass), private otherwise. Cached per shape; a failed allocation is not
+    /// cached, so the next pass tries again.
+    private func edgeDepthStencilTexture(matching depth: MTLTexture) -> MTLTexture? {
+        let key = EdgeDepthStencilKey(width: depth.width, height: depth.height, arrayLength: depth.arrayLength,
+                                      sampleCount: depth.sampleCount, textureType: depth.textureType.rawValue)
+        if let texture = edgeDepthStencilTextures[key] { return texture }
+        let d = MTLTextureDescriptor()
+        d.textureType = depth.textureType
+        d.pixelFormat = SplatRenderer.edgeDepthStencilFormat
+        d.width = depth.width
+        d.height = depth.height
+        d.arrayLength = depth.arrayLength
+        d.sampleCount = depth.sampleCount
+        d.usage = .renderTarget
+        d.storageMode = .memoryless
+        var texture = device.makeTexture(descriptor: d)
+        if texture == nil {
+            d.storageMode = .private
+            texture = device.makeTexture(descriptor: d)
+        }
+        texture?.label = "edge depth stencil"
+        edgeDepthStencilTextures[key] = texture
+        return texture
+    }
+
+    /// Last step of a pass with edge depth (issue #50): pixels with color (final alpha above `edgeDepthAlphaThreshold`)
+    /// but no depth get the view depth of an object centroid — the translucent layer's pixels the layer's, the others
+    /// the nearest drawn opaque object's. Pixels that already have depth (room mesh, splat depth pass) keep it. Call
+    /// after everything that writes color or depth. Does nothing unless `configureEdgeDepth` turned edge depth on.
+    public func encodeEdgeDepth(encoder: MTLRenderCommandEncoder, frame: Frame) {
+        guard frame.isEdgeDepthActive, let edgeDepth else { return }
+        let groups: [(point: SIMD3<Float>?, stencil: UInt32)] = [
+            (frame.edgeDepthOpaquePoint ?? frame.edgeDepthLayerPoint, 0),
+            (frame.edgeDepthLayerPoint, SplatRenderer.translucentLayerStencilBit),
+        ]
+        encoder.pushDebugGroup("Edge depth")
+        encoder.setCullMode(.none)
+        encoder.setRenderPipelineState(edgeDepth.fill)
+        encoder.setDepthStencilState(edgeDepth.fillState)
+        encoder.setVertexBuffer(frameUniformBuffers[frame.slot], offset: 0, index: 0)
+        for group in groups {
+            guard let point = group.point else { continue }
+            encodeEdgeDepthTriangle(encoder: encoder, point: point, stencilReference: group.stencil)
+        }
+        encoder.popDebugGroup()
+    }
+
+    /// One full-screen triangle of the edge-depth pipeline at the view depth of `point`.
+    private func encodeEdgeDepthTriangle(encoder: MTLRenderCommandEncoder, point: SIMD3<Float>, stencilReference: UInt32) {
+        var u = EdgeDepthUniforms(point: SIMD4(point, 1), params: SIMD4(SplatRenderer.edgeDepthAlphaThreshold, 0, 0, 0))
+        encoder.setVertexBytes(&u, length: MemoryLayout<EdgeDepthUniforms>.stride, index: 1)
+        encoder.setFragmentBytes(&u, length: MemoryLayout<EdgeDepthUniforms>.stride, index: 1)
+        encoder.setStencilReferenceValue(stencilReference)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+    }
+
+    /// Depth-stencil state for depth-only geometry that should count as "has depth" (the room mesh), for
+    /// `SceneExtrasRenderer`. Nil when edge depth is not supported. Use it with `setDepthWrittenStencilReference`.
+    var edgeDepthDepthWriteMarkState: MTLDepthStencilState? { edgeDepth?.depthWriteMarkState }
+
+    /// Sets the stencil reference used by the depth-writing draws that follow in a pass with edge depth.
+    static func setDepthWrittenStencilReference(encoder: MTLRenderCommandEncoder) {
+        encoder.setStencilReferenceValue(depthWrittenStencilBit)
     }
 
     /// Replaces the set of objects and (re)allocates the splat buffers.
@@ -356,8 +689,15 @@ public final class SplatRenderer {
             let w = objects[objectIndex].model * SIMD4(c, 1)
             centroids[objectIndex] = SIMD3(w.x, w.y, w.z)
         }
+        // Edge depth fill points: the drawn object nearest to the eye in each group.
+        func nearestCentroid(translucent: Bool) -> SIMD3<Float>? {
+            sortedObjectIndices.filter { objects[$0].isTranslucent == translucent }.map { centroids[$0] }
+                .min { simd_distance($0, eyeWorld) < simd_distance($1, eyeWorld) }
+        }
         return Frame(slot: slot, drawCount: drawCount, sortMilliseconds: sortMs, objectCentroidsWorld: centroids,
-                     translucentLayerOpacity: layerOpacity, opaqueDrawCount: opaqueDrawCount)
+                     translucentLayerOpacity: layerOpacity, opaqueDrawCount: opaqueDrawCount,
+                     edgeDepthOpaquePoint: nearestCentroid(translucent: false),
+                     edgeDepthLayerPoint: nearestCentroid(translucent: true))
     }
 
     func frameUniformBuffer(for frame: Frame) -> MTLBuffer { frameUniformBuffers[frame.slot] }
@@ -379,17 +719,25 @@ public final class SplatRenderer {
     /// Call it right after the depth-only occluders and before anything else writes color: the target must still be
     /// the transparent clear color, or what is there gets scaled too. Everything drawn afterwards lies over the layer
     /// (floor decals can go under it, `SceneExtrasRenderer.encodeDecals(shouldDrawUnderExistingColor:)`), whatever its depth.
-    /// The layer is depth-tested against the occluders and never writes depth.
+    /// The layer is depth-tested against the occluders and never writes depth. With edge depth on, the pixels it left
+    /// color on are marked in the stencil, so `encodeEdgeDepth` later gives them the layer's depth (issue #50).
     public func encodeTranslucentLayer(encoder: MTLRenderCommandEncoder, frame: Frame) {
         guard let opacity = frame.translucentLayerOpacity else { return }
+        let pipelines = pipelines(for: frame)
         encoder.pushDebugGroup("Translucent layer")
         encoder.setCullMode(.none)
         encodeSplats(encoder: encoder, frame: frame, range: frame.opaqueDrawCount..<frame.drawCount,
-                     pipeline: colorPipeline, depthState: colorDepthState)
-        encoder.setRenderPipelineState(scaleTargetPipeline)
+                     pipeline: pipelines.color, depthState: colorDepthState)
+        encoder.setRenderPipelineState(pipelines.scaleTarget)
         encoder.setDepthStencilState(noDepthState)
         encoder.setBlendColor(red: opacity, green: opacity, blue: opacity, alpha: opacity)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        if frame.isEdgeDepthActive, let edgeDepth, let point = frame.edgeDepthLayerPoint {
+            encoder.setRenderPipelineState(edgeDepth.fill)
+            encoder.setDepthStencilState(edgeDepth.markLayerState)
+            encoder.setVertexBuffer(frameUniformBuffers[frame.slot], offset: 0, index: 0)
+            encodeEdgeDepthTriangle(encoder: encoder, point: point, stencilReference: SplatRenderer.translucentLayerStencilBit)
+        }
         encoder.popDebugGroup()
     }
 
@@ -398,13 +746,20 @@ public final class SplatRenderer {
     /// - Parameter writeDepth: also run the depth pass (DESIGN.md section 5, step 4).
     public func encodeDraw(encoder: MTLRenderCommandEncoder, frame: Frame, writeDepth: Bool) {
         guard frame.opaqueDrawCount > 0 else { return }
+        let pipelines = pipelines(for: frame)
         encoder.pushDebugGroup("Splats")
         encoder.setCullMode(.none)
         let range = 0..<frame.opaqueDrawCount
-        encodeSplats(encoder: encoder, frame: frame, range: range, pipeline: colorPipeline, depthState: colorDepthState)
+        encodeSplats(encoder: encoder, frame: frame, range: range, pipeline: pipelines.color, depthState: colorDepthState)
         if writeDepth {
+            // With edge depth on, the depth pass also marks the pixels it writes, so they are never filled.
+            var depthState = depthWriteState
+            if frame.isEdgeDepthActive, let edgeDepth {
+                depthState = edgeDepth.depthWriteMarkState
+                SplatRenderer.setDepthWrittenStencilReference(encoder: encoder)
+            }
             encodeSplats(encoder: encoder, frame: frame, range: range,
-                         pipeline: isDepthCullEnabled ? depthCullPipeline : depthPipeline, depthState: depthWriteState)
+                         pipeline: isDepthCullEnabled ? pipelines.depthCull : pipelines.depth, depthState: depthState)
         }
         encoder.popDebugGroup()
     }

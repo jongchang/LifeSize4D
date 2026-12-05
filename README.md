@@ -1,78 +1,72 @@
 # LifeSize4D
 
-LifeSize4D renders 4D Gaussian Splatting (`.splatv`) assets at 1:1 physical scale in a real room on Apple Vision Pro using Compositor Services, Metal, and ARKit.
+LifeSize4D brings 4D Gaussian Splatting (`.splatv`) assets from a 2D web viewer into a real room at 1:1 physical scale on Apple Vision Pro, exploring what it takes to make dynamic splats feel physically present.
 
-**4D Gaussian Splatting(`.splatv`) 자산을 Apple Vision Pro의 실제 방 바닥 위에 1:1 크기로 세워 재생하고, 실물 가구 가림·방 조명·바닥 기준점에 맞춰 배치를 비교·수정·복원하는 visionOS 앱입니다.**
+**팀 프로젝트 「Dynamic Scene Creator」에서 2D 모니터(웹 뷰어)로 보던 4D Gaussian Splatting(`.splatv`)을 Apple Vision Pro로 옮겨, 실제 장소에 실제 크기(1:1)로 띄웠을 때 눈앞에 있는 것처럼 보이게 하려고 무엇을 시험·구현했는가를 정리한 visionOS 프로젝트입니다.**
 
-> 현재 상태(2026-12-01 기준): Mac 하네스·단위 테스트(91+45+27개)·visionOS 27.2 시뮬레이터 검증과 이슈 #1~#5·#9~#13·#15·#22(색감 조절·배치 편집/원안↔수정안·최소 앞 거리·촬영 모드 창·프레임 CSV·깊이 단계 컬링·원안 잔상·추적 제한 배치 보류·바닥 표시점 정합/복원·손 관절 기록·방 조명 자동 색)까지 반영되었습니다. M2 기기 실측 프레임 시간·포비에이션 90 Hz·실제 방 메시/손 가림·줄자 복원 오차·방 조명 추정·손 기록은 **기기 확인 예정**입니다.
-
----
-
-## 왜 HMD인가
-
-팀 프로젝트의 웹 4DGS 뷰어(2D 화면)에서는 확인할 수 없는 네 가지 판단을 실제 공간에서 수행하기 위해 HMD로 옮겼습니다.
-
-1. **1:1 실제 크기와 양안 입체 시차**: 줄자나 실제 의자 옆에 세워 파일 단위가 아닌 물리 높이(`realHeightM`)와 부피감을 양안으로 확인합니다.
-2. **걸어 다니며 실물 가림 검수**: 정면(위치 1)에서는 자연스러워 보이던 배치가 옆 통로(위치 2)에서 실제 의자·소파(ARKit 방 메시)에 가려지는 문제를 직접 걸어가 발견합니다.
-3. **4D 시간축(`t`) 고정 + 6DoF 시점 비교**: 움직이는 순간(`t`)을 멈춘 채 주변을 돌며 실루엣과 접지를 확인하고, 원안(`Original`)과 수정안(`Revision`)을 같은 시점·같은 `t`에서 전환하거나 원안 반투명 잔상으로 한 화면에 겹쳐 비교합니다.
-4. **실제 방 조명(패스스루) 기준 색감 맞춤**: 촬영 시 구워진 스플랫 색이 방 조명과 따로 놀아 형광처럼 보이는 문제를 패스스루 옆에서 노출·색온도·채도와 환경 프로브 기반 자동 보정으로 맞춥니다.
-
-범위는 **1:1 실공간 4D 배치·가림·색감 검수와 물리 표시점 기반 세션 복원**에 집중합니다. 자체 SLAM/VIO 내비게이션이나 범용 3D 편집기를 표방하지 않으며, 바닥 두 표시점 정합을 SLAM으로 부르지 않습니다.
+> 현재 상태: Apple Vision Pro(M2, `RealityDevice14,1`, visionOS 27.0.1)에서 2026-12-01~02 실기 확인을 마쳤습니다(기기 반납 2026-12-02). 실측 데이터·그래프는 [docs/evidence/device-2026-12-01/](docs/evidence/device-2026-12-01/)에, 항목별 기기 확인 상태(완료·건너뜀·미확인)는 [docs/HANDOFF.md](docs/HANDOFF.md)에 정리되어 있습니다.
 
 ---
 
-## 무엇을 직접 만들었나
+## 왜 2D 모니터에서 HMD로 옮겼나
 
-### 1. Metal 4DGS 커스텀 렌더러 (`Renderer/Sources/SplatCore`)
-- **RealityKit 정적 한계 우회**: Xcode 27.2 SDK 확인 기준 RealityKit `GaussianSplatResource`는 `position · scale · rotation · opacity · sphericalHarmonics` 5개 정적 버퍼만 제공하며 시간·속도 입력이 없어, `CompositorServices` + Metal 파이프라인을 직접 구성했습니다([docs/DESIGN.md](docs/DESIGN.md) 1절).
-- **`.splatv` 파싱 및 솔리드 모드 (`SplatvAsset.swift`)**: 64 B/splat 원자료 파싱, 텍스처 정렬용 0 패딩 제거(`penguin_walk` 60,416 → 유효 60,091개), 균일 `trbf`(`center = scale = 0.5`) 자산이 클립 양 끝에서 불투명도 0.37배로 흐려지는 현상을 막는 솔리드 모드 지원.
-- **프레임당 1회 GPU 4D 평가 · 동적 정렬 (`SplatShaders.metal`, `SplatSorter.swift`)**: 정점 셰이더 반복 평가를 컴퓨트 커널(`evaluateSplats`)로 분리하고 `float32` 공분산(`Vrk = 4·MᵀM`)을 유지한 채, `pos(t)` 유클리드 거리 기반 16비트(65,536칸) 동기 계수 정렬(뒤→앞)과 양안 단일 패스 정점 증폭(`amplification_id`) EWA 래스터·선형 사전곱 `over` 블렌드를 구현했습니다.
-- **깊이 단계 해석적 컬링 (`SplatShaders.metal`, 이슈 #5)**: 깊이 출력 단계에서만 function constant(`kIsDepthCullEnabled`)로 `α < τ` 정점을 버리고 남는 쿼드 반경을 `min(2, √ln(α/τ) + 0.05)`로 줄여 색 경로를 건드리지 않고 깊이 단계 비용을 낮춥니다(기본 끔, Debug `Depth pass culling`).
-- **원안 반투명 잔상 레이어 (`SplatRenderer.swift`, 이슈 #9)**: 정렬 결과를 CPU에서 `[보통 | 반투명 레이어]`로 분할해 잔상 스플랫을 먼저 그린 뒤 풀스크린 곱하기 패스(`×0.3`)로 합성하고, 레이어 활성화 시 바닥 데칼은 `under` 블렌드를 적용합니다(잔상은 깊이 미기록, 끄면 바이트 동일).
-- **스플랫별 수동 색감 + 방 조명 자동 보정 (`ShaderTypes.swift`, `AmbientLight.swift`, `RoomLight.swift`, 이슈 #1·#15)**: `ObjectUniforms`(96 B 유지) 패딩 12 B에 노출·색온도·채도를 싣고, `Auto (room light)`를 켜면 ARKit 환경 프로브 큐브맵을 GPU 입체각 가중 평균(`averageEnvironmentCube`)해 켠 시점의 방 대비 EV·색온도 변화를 1 s 지수 평활로 수동 값에 합산합니다(기기 확인 예정).
+2D 화면 위의 4DGS는 프레임 안에 갇힌 영상으로 보입니다. 같은 `.splatv` 자산을 실제 방 바닥에 1:1 크기로 세워 양안으로 보면, 2D 뷰어에서는 드러나지 않던 물리·그래픽스 문제가 바로 나타납니다.
 
-### 2. 실공간 1:1 접지 · 가림 합성 · 배치 방어 · 바닥 표시점 정합 (`App/LifeSize4D`, `Packages/SpaceModel`)
-- **축·접지·1:1 스케일 (`Grounding.swift`, `Assets/*.meta.json`)**: 동물 자산 8종의 파일 축을 개별 검증해 사이드카 메타데이터로 분리하고, 61단계 0.5~99.5 백분위 필터로 floater를 제외한 전 시간 최저점 접지를 계산합니다.
-- **ARKit 런타임 분기 및 단일 역방향 Z 패스 (`WorldSensing.swift`, `SceneExtras.swift`, `FrameRenderer.swift`)**: 컴파일 분기 대신 런타임 `isSupported`로 월드 추적·바닥 평면·방 메시·환경광을 관리하고(미지원 시 가짜 바닥 폴백), 한 렌더 패스 안에서 `방 메시 깊이(occluderBiasM = 0.03 m) → [선택] 원안 잔상 레이어 → 접촉 그림자·격자·바닥 표시점 → 스플랫 색 → [선택] 스플랫 깊이` 순으로 합성합니다.
-- **배치 편집 · 추적 보류 · 최소 앞 거리 (`Placement.swift`, `PlacementHold.swift`, `TrackingHold.swift`, `ControlView.swift`, 이슈 #2·#3·#10·#22)**: 머리 포즈 기준 Distance·X·Z·Yaw 슬라이더(최종 앞 거리 `Distance − Z ≥ 0.5 m` 유지), `Original ↔ Revision` 즉시 전환(`t`·일시정지 유지), `Ghost at original`, 추적 제한(`limited`/`noAnchor`) 시 배치 보류 및 회복 처리, 개발 스위치를 접어 둔 촬영 모드 UI를 구현했습니다.
-- **바닥 두 표시점 로컬 좌표계 정합 · 저장 · 복원 (`Packages/SpaceModel`, `FloorRegistration*.swift`, 이슈 #11)**: 바닥 테이프 표시점 A(원점)·B(방향점)를 핀치(`selectionRay`) 또는 머리 광선으로 지정해 로컬 좌표계를 만들고, 배치(원안·수정안 포함)·`t`·색감을 `Documents/layout.lifesize4d.json`에 저장한 뒤 재실행 후 같은 두 점으로 복원합니다. 지정마다 반복 편차와 기준선 차이를 `Documents/registration.csv`에 기록합니다(**물리 기준점 정합이며 SLAM이 아님**, 기기 실측 예정).
+- 실제 의자·소파 뒤로 걸어 들어가도 가려지지 않고 앞에 떠 보이는 **실물 가림**
+- 파일 단위가 아닌 물리 치수(`realHeightM`)와 전 시간 최저점 **바닥 접지·접촉 그림자**
+- 촬영 시 구워진 색이 실제 방 조명(패스스루)과 따로 놀아 형광처럼 보이는 **조명 색**
+- 표면이 없는 가우시안 스플랫과 실제 손·시스템 합성기 사이의 **깊이 표현**
+- 균일 `trbf` 자산이 클립 양 끝에서 주기적으로 흐려지는 **시간 불투명도**
+- 카메라 가림 등으로 추적이 끊길 때 위치가 튀는 **추적 보류와 바닥 회복**
+- 앱을 다시 켤 때마다 ARKit 월드 원점이 바뀌는 **물리 자리 재현**
 
-### 3. 계측 · 오프라인 검증 · 경로 모듈 (`FrameRecorder`, `HandRecorder`, `SplatHarness`, `tools/`, `Packages/ScenePath`)
-- **프레임별 CSV 계측 및 분석 (`FrameTelemetry.swift`, `FrameRecorder.swift`, `tools/analyze_frames.py`, 이슈 #4·#12)**: `LS4D_CSV=1`일 때 drawable별 13열 + `#` 실행 조건 헤더를 `Documents/frames-*.csv`에 비동기 기록하고(조건 변경 시 자동 파일 분리), `tools/analyze_frames.py`로 실행별 p50/p95/p99 요약 표와 히스토그램·A/B/C 비교 PNG를 생성합니다.
-- **손 관절 기록 (`HandJointTelemetry.swift`, `HandRecorder.swift`, 이슈 #13, 선택)**: Debug `Hand joint log`에서 조명·반지·소매 조건 태그와 함께 기록 시에만 별도 `ARKitSession`을 열어 양손 관절 27개(119열)를 `Documents/hands-*.csv`에 저장합니다(기기 확인 예정).
-- **오프라인·시뮬레이터 검증 수치 (`docs/HANDOFF.md` · `docs/DESIGN.md` 실측)**:
-  - 기준 렌더 대조(M3 Pro, `penguin_walk` 60,091개, 800×800): PSNR **62.1 / 67.6 / 68.6 dB** (`t = 0 / 0.25 / 0.5`), 색감 기본값 PSNR `inf`.
-  - Mac 하네스(M3 Pro, 1920×1920 × 2뷰, 300프레임): CPU 정렬 평균 **0.30 ms**(최대 0.40 ms), GPU **4.70 ms**(깊이 끔 **2.66 ms**, 깊이 컬링 **3.30 ms** → 깊이 단계 2.04 → 0.64 ms, 색 바이트 동일·깊이 차이 13~42 px / 쓴 픽셀 1.8만~10만 개), 원안 잔상 켬 GPU **6.65~6.70 ms**(잔상 알파 중앙값 **0.300**, 끄면 바이트 동일).
-  - 시뮬레이터 27.2: 프레임 CSV 300행(간격 p50/p95 **16.67 ms**, `tools/analyze_frames.py` 확인), 원안↔수정안 전환 **16~71 ms**(`t` 연속 유지), 추적 보류→회복 3주기, 바닥 표시점 재실행 복원 기대값 대비 **0.38 mm 이내**, 손 관절 27개 이름·순서 일치.
-  - 단위 테스트(`tools/verify.sh`): `Renderer` **91개** · `Packages/ScenePath` **45개** · `Packages/SpaceModel` **27개** 통과.
-  - **Apple Vision Pro(M2) 실기 프레임 시간·포비에이션 90 Hz·실제 가림·줄자 복원 오차·조명·손 기록**: **기기 확인 예정**.
-- **경로·상호작용 모듈(`Packages/ScenePath`)**: 현재 앱은 `SpaceModel`을 통해 `intersectFloor`만 사용하며, `FollowWalk`와 손 경로 그리기는 아직 미연결입니다(0단계 루프 경계 비교는 [docs/evidence/issue-14/](docs/evidence/issue-14/) 참고).
+LifeSize4D는 범용 3D 저작·편집기나 배치 검수 도구를 표방하지 않습니다. 2D 웹 뷰어의 4DGS를 실제 방에 1:1로 띄워 눈앞에 있는 것처럼 보이게 하기 위해 필요한 렌더링·공간 정합 과제를 하나씩 구현하고, 오프라인 하네스·시뮬레이터·Vision Pro 실기에서 검증한 기록입니다.
 
 ---
 
-## 데모 (기기 촬영 예정)
+## 무엇을 시험·구현했나 (핵심 기술 과제와 증거)
 
-> 아래 실기 미디어는 2026-12-01 Vision Pro 기기 확인·촬영 뒤 교체합니다. 대용량 영상은 저장소 대신 GitHub Release에 첨부합니다.
+### 기반: 커스텀 Metal 4DGS 렌더러 (`Renderer/Sources/SplatCore`)
+Xcode 27.2 SDK 확인 기준 RealityKit `GaussianSplatResource`는 `position · scale · rotation · opacity · sphericalHarmonics` 5개 정적 버퍼만 제공하며 시간·속도 입력이 없어([docs/DESIGN.md](docs/DESIGN.md) 1절), `CompositorServices` + Metal 파이프라인을 직접 구성했습니다.
+- 64 B/splat `.splatv` 원자료 파싱 및 0 패딩 제거(`penguin_walk` 60,416 → 유효 60,091개)
+- 프레임당 1회 GPU 컴퓨트 4D 평가(`evaluateSplats`)와 `float32` 공분산(`Vrk = 4·MᵀM`) 유지
+- `pos(t)` 유클리드 거리 기반 16비트(65,536칸) CPU 동기 계수 정렬(뒤→앞) + 양안 단일 패스 정점 증폭(`amplification_id`) EWA 래스터 · 선형 사전곱 `over` 블렌드
+- Python CPU 기준 렌더러(`tools/ref_render.py`) 대조 PSNR **62.1 / 67.6 / 68.6 dB**(`t = 0 / 0.25 / 0.5`, 800×800)
 
-### 대표 정지 컷
-<!-- TODO(2026-12-01): 기기 촬영 후 docs/evidence/device/hero_penguin_1to1.png 경로로 교체 -->
-`[기기 촬영 예정] 실제 방 바닥 위 1:1 크기 penguin_walk + 줄자/의자 비교 정지 컷 (방 조명 색감 보정 적용)`
+### 7대 실공간 과제와 검증 결과
 
-### 3컷 비교 스트립 (가림 발견 → 수정·잔상 비교 → 실공간 합성)
-| 1. 원안 (위치 2에서 실물 가림 발견) | 2. 수정안 + 원안 반투명 잔상 비교 | 3. 방 메시 가림 · 손 가림 확인 |
-|---|---|---|
-| `[기기 촬영 예정]` | `[기기 촬영 예정]` | `[기기 촬영 예정]` |
+| 과제 | 구현한 방법 | 실측 · 확인 결과 | 증거 위치 |
+| --- | --- | --- | --- |
+| **1. 가림** | 단일 역방향 Z 패스 맨 앞에서 `SceneReconstructionProvider` 방 메시를 깊이 전용 가림막(`occluderBiasM = 0.03 m`)으로 렌더 | 기기에서 방 메시가 덮은 의자 영역 뒤로 펭귄이 가려짐 확인. 메시 구멍·경계 오차와 가구 관통(충돌 회피 미구현)은 남은 한계로 기록 | [failure-cases.md](docs/evidence/failure-cases.md) · [device-2026-12-01/](docs/evidence/device-2026-12-01/) · [DESIGN.md](docs/DESIGN.md) 5절 |
+| **2. 접지 · 그림자** | 동물 자산 8종 파일 축을 사이드카(`.meta.json`)로 분리, 61단계 0.5~99.5 백분위 필터(`GroundingInfo`)로 floater 제외 전 시간 최저점 접지 + 바닥 접촉 그림자 | `penguin_walk` `realHeightM = 1.0 m`을 1:1 실제 크기로 확정(D84 ①; 기기 줄자 약 1.1 m, 0.5~99.5 백분위 높이라 윗끝이 더 높다는 추론). 접촉 그림자는 토글 시 약한 차이 확인 | [device-2026-12-01/](docs/evidence/device-2026-12-01/) · [DESIGN.md](docs/DESIGN.md) 6·7절 |
+| **3. 조명 색** | `ObjectUniforms`(96 B) 패딩에 노출·색온도·채도를 실어 스플랫 색에만 선형 보정 + `EnvironmentLightEstimationProvider` 큐브맵 GPU 입체각 가중 평균 기반 `Auto (room light)`(1 s 지수 평활 합산) | 하네스 기본값 PSNR `inf`(알파·깊이 바이트 동일). 기기 주광색 형광등 수동 보정(`−0.5 EV`, `+0.20`, `×1.00`), `Auto`는 지연 후 2~3단계 이산 적용 확인 | [color-adjust/](docs/evidence/color-adjust/penguin_t025_color_adjust.png) · [issue-15/](docs/evidence/issue-15/) · [device-2026-12-01/](docs/evidence/device-2026-12-01/) |
+| **4. 손 앞뒤와 깊이 패스** | `B ≥ 0.35` 스플랫 깊이 패스 분리 + 깊이 전용 해석적 쿼드 축소 컬링(`kIsDepthCullEnabled`, 색 경로 무변경) | Mac 하네스 GPU 4.70 → 3.30 ms(컬링). Vision Pro Release(60,091 splats, Render quality 0.50, 90 Hz) 전 구간 간격 p95 **11.11 ms**(12 ms 초과 0/2,777), GPU p95 끔 **7.51~7.60 ms** / 켬·컬링 300f **7.86~8.90 ms**. 기기에서 손 앞뒤 가림 확인 및 **배경 방 메시 없는 곳에서 깊이 0 픽셀이 사각 블록으로 빠지고 흐린 테두리가 계단처럼 깎이는 합성기 깊이 한계 발견** | [issue-4/](docs/evidence/issue-4/) · [issue-5/](docs/evidence/issue-5/) · [device-2026-12-01/](docs/evidence/device-2026-12-01/) |
+| **5. 클립 끝** | 8개 동물 자산 모두 `trbf_center = trbf_scale = 0.5`로 균일해 양 끝에서 불투명도 0.37배로 흐려지는 문제를 막는 솔리드 모드 기본 적용 | G1 `t = 0` 기준 대조 68.7 dB, 기기 on/off 비교로 클립 끝 흐림 억제 확인. 왕복 재생(`pingpong`)에 따른 뒤로 걷기는 남은 한계로 기록 | [failure-cases.md](docs/evidence/failure-cases.md) · [issue-14/](docs/evidence/issue-14/) · [device-2026-12-01/](docs/evidence/device-2026-12-01/) |
+| **6. 추적 보류** | 머리 추적이 `tracked`가 아닐 때 새 배치를 보류하고 마지막 유효 배치(X/Z·yaw·바닥 높이)를 유지(`PlacementHold.swift`, `TrackingHold.swift`) | 기기 카메라 가림 8회 모두 `noAnchor`(`limited` 0회), 8회 모두 펭귄 `(1.68, −0.77)` m · `yaw −90.5°` 유지. **첫 회복 직후 바닥 높이가 `0.669 m`로 튀어 약 1.2 s(109프레임) 동안 떠 있다가 `0.001 m`로 복귀**(나머지 7회 ±3 cm)한 현상을 로그로 포착 | [issue-10/](docs/evidence/issue-10/) · [issue-39/](docs/evidence/issue-39/) · [device-2026-12-01/](docs/evidence/device-2026-12-01/) |
+| **7. 두 점 정합** | 바닥 테이프 표시점 A(원점)·B(방향점)로 로컬 좌표계를 만들어 `layout.lifesize4d.json` 저장 및 재실행 후 복원(`Packages/SpaceModel`, **물리 기준점 정합이며 SLAM이 아님**) | 시뮬레이터 재실행 복원 기대값 대비 **0.38 mm 이내**. 기기 `registration.csv`(12행): 같은 실행 재지정 5회 오브젝트 차 **2.32~2.92 cm**(원점 2.30~2.71 cm, 방향점 3.64~8.21 cm, 축 −1.58°~+0.91°), 재실행 첫 지정 기준선 차 6회 **−3.53~+2.78 cm**, 복원 육안 확인(`window check 0.0 mm`, 줄자 실측은 생략) | [issue-11/](docs/evidence/issue-11/) · [device-2026-12-01/](docs/evidence/device-2026-12-01/) |
 
-### 60초 데모 영상
-- `[기기 촬영 예정 — GitHub Release 링크 추가 예정]`: 1:1 시차 → 시간 정지(`t`) 6DoF 확인 → 위치 2 가림 발견 → 수정 및 `Original ↔ Revision`·잔상 비교 → 방 메시 와이어프레임·접촉 그림자·손 가림·바닥 표시점 복원.
+### 보조 기능 (비교 · 촬영 · 계측 · 미연결 모듈)
+- **배치 미세 이동과 `Original ↔ Revision` 전환**(`Placement.swift`, 이슈 #2·#22): 시험·촬영 중 가구 앞뒤 위치를 옮겨 비교하기 위한 보조 기능입니다(머리 포즈 기준 Distance·X·Z·Yaw 조절, 최종 앞 거리 `Distance − Z ≥ 0.5 m` 유지, `t`·일시정지 연속 유지). 시뮬레이터 전환 **16~71 ms**([docs/evidence/issue-2/](docs/evidence/issue-2/)).
+- **원안 반투명 잔상 (`Ghost at original`)**(이슈 #9): 한 화면에 이전 자리와 옮긴 자리를 겹쳐 보기 위한 보조 기능입니다(정렬 결과 CPU 분할 + 풀스크린 ×0.3 곱하기 레이어, 깊이 미기록, 끄면 바이트 동일, 하네스 잔상 알파 중앙값 **0.300** · GPU **6.65~6.70 ms**, 기기 반투명 표시 확인 — [docs/evidence/issue-9/](docs/evidence/issue-9/)).
+- **접힌 Debug UI와 계측 스크립트**(이슈 #3·#4·#12·#13): 개발 스위치를 접어 둔 창([docs/evidence/issue-3/](docs/evidence/issue-3/)), `LS4D_CSV=1` 프레임 CSV와 `tools/analyze_frames.py`, `registration.csv`와 `tools/analyze_registration.py`, `R3_console.txt` 추적 시간축 시각화 `tools/plot_tracking_log.py`, 선택 기능인 손 관절 27개 기록([docs/evidence/issue-13/](docs/evidence/issue-13/), 실기에서는 R6-2 판단으로 생략·미기록).
+- **경로·상호작용 모듈 (`Packages/ScenePath`)**: 현재 앱은 `SpaceModel`을 통해 `intersectFloor`만 사용하며, `FollowWalk`와 손 경로 그리기는 앱에 미연결 상태입니다(0단계 루프 경계 비교: [docs/evidence/issue-14/](docs/evidence/issue-14/)).
 
-### 현재 저장소 내 오프라인·시뮬레이터 검증 증거
-- 색감 조절(Mac 하네스): [docs/evidence/color-adjust/penguin_t025_color_adjust.png](docs/evidence/color-adjust/penguin_t025_color_adjust.png)
-- 배치 편집·원안↔수정안(시뮬레이터): [docs/evidence/issue-2/](docs/evidence/issue-2/) · 촬영 모드 창: [docs/evidence/issue-3/](docs/evidence/issue-3/)
-- 프레임 CSV + `analyze_frames.py`: [docs/evidence/issue-4/](docs/evidence/issue-4/) · 깊이 단계 컬링(Mac 하네스): [docs/evidence/issue-5/](docs/evidence/issue-5/)
-- 원안 반투명 잔상(하네스·시뮬레이터): [docs/evidence/issue-9/](docs/evidence/issue-9/) · 추적 보류: [docs/evidence/issue-10/](docs/evidence/issue-10/)
-- 바닥 표시점 저장·복원: [docs/evidence/issue-11/](docs/evidence/issue-11/) · 손 관절 기록: [docs/evidence/issue-13/](docs/evidence/issue-13/)
-- `FollowWalk` 0단계 루프 경계(Mac 하네스): [docs/evidence/issue-14/](docs/evidence/issue-14/) · 방 조명 자동 색: [docs/evidence/issue-15/](docs/evidence/issue-15/)
+---
+
+## 검증 증거와 데이터 그래프
+
+대용량 실기 사진·영상(`out/captures/` 107개)과 전체 콘솔 로그는 git에 포함하지 않으며(로컬 보관, 데모 영상은 GitHub Release 첨부 예정), 저장소에는 작은 요약·CSV 사본·데이터 그래프·시뮬레이터 증거를 남깁니다.
+
+- **Vision Pro 기기 실측 요약 및 그래프 (2026-12-01~02)**: [docs/evidence/device-2026-12-01/](docs/evidence/device-2026-12-01/)
+  - 90 Hz 프레임·GPU 시간표 및 그래프: `frames_summary.md`, `frame_timings.png`, `abc_comparison.png`
+  - 두 점 정합 원시 CSV 및 그래프: `registration.csv`, `registration_summary.md`, `registration_summary.png`
+  - 추적 보류·바닥 높이 3단 시간축 그래프: `tracking_summary.md`, `tracking_timeline.png`
+- **실패 유형·한계 정리**: [docs/evidence/failure-cases.md](docs/evidence/failure-cases.md)
+- **오프라인 하네스 · 시뮬레이터 27.2 증거**:
+  - 색감 보정: [docs/evidence/color-adjust/penguin_t025_color_adjust.png](docs/evidence/color-adjust/penguin_t025_color_adjust.png) · 방 조명 자동 색: [docs/evidence/issue-15/](docs/evidence/issue-15/)
+  - 프레임 CSV: [docs/evidence/issue-4/](docs/evidence/issue-4/) · 깊이 단계 컬링: [docs/evidence/issue-5/](docs/evidence/issue-5/)
+  - 추적 보류: [docs/evidence/issue-10/](docs/evidence/issue-10/) · 보류 중 복원: [docs/evidence/issue-39/](docs/evidence/issue-39/) · 두 점 정합: [docs/evidence/issue-11/](docs/evidence/issue-11/)
+  - 보조 기능(전환·창·잔상·손 기록·루프 경계): [docs/evidence/issue-2/](docs/evidence/issue-2/) · [docs/evidence/issue-3/](docs/evidence/issue-3/) · [docs/evidence/issue-9/](docs/evidence/issue-9/) · [docs/evidence/issue-13/](docs/evidence/issue-13/) · [docs/evidence/issue-14/](docs/evidence/issue-14/)
 
 ---
 
@@ -86,11 +80,11 @@ LifeSize4D/
 ├── Renderer/
 │   ├── Sources/SplatCore/     # 공용 Metal 4DGS 렌더러, 셰이더, 접지, 정렬, 배치, 잔상, 깊이 컬링, 조명, 텔레메트리
 │   ├── Sources/SplatHarness/  # macOS CLI 검증·벤치마크·보폭·잔상·깊이 컬링 하네스 (서명 불필요)
-│   └── Tests/SplatCoreTests/  # SplatCore 단위 테스트 (91개)
+│   └── Tests/SplatCoreTests/  # SplatCore 단위 테스트 (98개)
 ├── Packages/
 │   ├── SpaceModel/            # 바닥 두 표시점 로컬 좌표계·지정 상태 기계·편차 CSV·레이아웃 저장 v1 (27개 테스트)
 │   └── ScenePath/             # 경로·상호작용·장면 JSON 순수 Swift 패키지 (45개 테스트, intersectFloor만 앱 연결)
-├── tools/                     # CPU 기준 렌더러(ref_render.py), PSNR 비교, verify.sh, analyze_frames.py, fixtures/
+├── tools/                     # ref_render.py, compare.py, verify.sh, analyze_frames.py, analyze_registration.py, plot_tracking_log.py, fixtures/
 └── docs/                      # ARCHITECTURE, BRIEF, DESIGN, SPLATV_SPEC, HANDOFF, ai-log, evidence/
 ```
 
@@ -106,8 +100,11 @@ LifeSize4D/
 
 ### 1. 단위 테스트 (서명 불필요)
 ```bash
-# Renderer(91개) + Packages/ScenePath(45개) + Packages/SpaceModel(27개)
+# Renderer(98개) + Packages/ScenePath(45개) + Packages/SpaceModel(27개)
 ./tools/verify.sh
+
+# Python 분석 스크립트 단위 테스트
+python3 -m unittest discover -s tools -p "test_*.py" -v
 ```
 
 ### 2. macOS 하네스 및 기준 렌더 대조 (서명 불필요)
@@ -115,7 +112,7 @@ LifeSize4D/
 # Python CPU 기준 렌더러 vs Metal 하네스 PSNR 검증
 zsh tools/g1_check.sh App/LifeSize4D/Assets/penguin_walk.splatv
 
-# 단일 프레임 렌더 / 잔상 / 깊이 컬링 검증 (예시)
+# 단일 프레임 렌더 / 깊이 컬링 검증 (예시)
 cd Renderer
 swift run -c release SplatHarness \
   --asset ../App/LifeSize4D/Assets/penguin_walk.splatv \
@@ -123,30 +120,25 @@ swift run -c release SplatHarness \
   --world --extras --solid --color linear --t 0.25 --depth-cull --out ../out/preview
 ```
 
-### 3. 프레임 CSV 분석 (Python)
+### 3. 데이터 분석 및 그래프 스크립트 (Python)
 ```bash
-# matplotlib 설치 후 실행 (시뮬레이터 60 Hz는 --nominal-ms 16.67, 기기 90 Hz는 기본 11.11)
+# matplotlib 환경에서 합성 fixture 검증 (자세한 사용법은 tools/fixtures/README.md)
 python3 tools/analyze_frames.py tools/fixtures/frames-synthetic-*.csv
+python3 tools/analyze_registration.py tools/fixtures/registration-synthetic.csv --tape-cm 1.5 2.0 1.0 2.5 1.5
+python3 tools/plot_tracking_log.py tools/fixtures/tracking-console-synthetic.txt
 ```
 
 ### 4. visionOS 시뮬레이터 빌드 (서명 불필요)
 ```bash
 # 테스트 + 시뮬레이터 빌드 한 번에
 ./tools/verify.sh --sim
-
-# 또는 xcodebuild 직접 실행
-cd App
-xcodebuild -project LifeSize4D.xcodeproj -scheme LifeSize4D -configuration Debug \
-  -destination 'generic/platform=visionOS Simulator' \
-  -derivedDataPath ../build/DerivedData \
-  CODE_SIGNING_ALLOWED=NO build
 ```
 
 ### 5. Apple Vision Pro 기기 빌드 (서명은 각자 설정)
 저장소에는 개인 인증서·개발자 팀 설정을 포함하지 않으며 기본 Bundle Identifier는 임시값(`com.example.LifeSize4D`)입니다.
 1. Xcode에서 `App/LifeSize4D.xcodeproj`를 엽니다.
 2. `LifeSize4D` 타깃의 **Signing & Capabilities**에서 본인의 **Development Team**을 선택하고 **Bundle Identifier**를 고유 값으로 변경합니다.
-3. 실행 대상을 페어링된 Apple Vision Pro로 선택해 빌드·실행합니다(자세한 기기 확인 절차 0~15번은 [docs/HANDOFF.md](docs/HANDOFF.md) 참고).
+3. 실행 대상을 페어링된 Apple Vision Pro로 선택해 빌드·실행합니다(기기 확인 절차와 결과 상태는 [docs/HANDOFF.md](docs/HANDOFF.md) 참고).
 
 ---
 
@@ -154,7 +146,7 @@ xcodebuild -project LifeSize4D.xcodeproj -scheme LifeSize4D -configuration Debug
 
 - **원본 팀 프로젝트**: **부스트캠프 AI Tech 8기 CV-09 최종 프로젝트 「Dynamic Scene Creator」** (5인 팀, 2025-12~2026-02)
 - **팀 프로젝트에서의 본인 담당 범위**: 주제 제안, 파이프라인 모듈 구조·단일 CLI 설계 일부, 웹 4DGS 뷰어 및 Scene Composer 개발, AI 협업 개발 흐름 정리.
-- **본 저장소(`LifeSize4D`)의 범위**: 팀 프로젝트에서 생성한 `.splatv` 동물 자산(`penguin_walk.splatv` 등)과 웹 뷰어의 4D 평가 수식을 입력으로 삼아, visionOS용 Metal 4DGS 렌더러(`SplatCore`), 1:1 접지·축 정합, ARKit 방 메시 가림 합성, 바닥 표시점 정합(`SpaceModel`), 배치 비교·잔상·깊이 컬링·방 조명 자동 색·계측·오프라인 검증 하네스를 **개인 프로젝트로 새로 설계·구현**했습니다.
+- **본 저장소(`LifeSize4D`)의 범위**: 팀 프로젝트에서 생성한 `.splatv` 동물 자산(`penguin_walk.splatv` 등)과 웹 뷰어의 4D 평가 수식을 입력으로 삼아, visionOS용 Metal 4DGS 렌더러(`SplatCore`), 1:1 접지·축 정합, ARKit 방 메시 가림 합성, 깊이 패스·컬링, 방 조명 색감 보정, 추적 보류, 바닥 두 점 정합(`SpaceModel`), 계측·오프라인 검증 하네스를 **개인 프로젝트로 새로 설계·구현**했습니다.
 - **사용 권한**: 팀원 전원으로부터 팀 4DGS 자산 및 웹 뷰어 코드의 공개·재사용·추가 개발에 대한 동의를 받았습니다(2026-11-30). 저작권 캐릭터 자산은 사용하지 않고 동물 자산만 사용합니다.
 
 ---
@@ -171,8 +163,8 @@ xcodebuild -project LifeSize4D.xcodeproj -scheme LifeSize4D -configuration Debug
 
 ## AI와 함께 만든 방식
 
-- **역할과 통제**: 사람이 문제 정의·범위·설계 승인·기기 검수·PR 머지를 책임지고, 구현과 보조 도구·문서화는 에이전트별 소유 영역을 나누어 독립 `git worktree`에서 병렬로 진행합니다.
-- **운영 규칙**: 저장소 워크플로와 코딩·검증 기준은 **[CLAUDE.md](CLAUDE.md)**에 고정되어 있습니다(이슈 1개 = 작업 1개, Conventional Commits, PR 템플릿, `tools/verify.sh`, 사람 검수 후 Squash merge).
+- **역할과 통제**: 사람이 문제 정의·범위·설계 승인·기기 확인·PR 머지를 책임지고, 구현과 분석 도구·문서화는 에이전트별 담당 라벨(`agent:claude`, `agent:codex`, `agent:gemini`)을 나누어 독립 `git worktree`에서 진행합니다.
+- **운영 규칙**: 저장소 워크플로와 코딩·검증 기준은 **[CLAUDE.md](CLAUDE.md)**와 **[AGENTS.md](AGENTS.md)**에 고정되어 있습니다(이슈 1개 = 작업 1개, Conventional Commits, PR 템플릿, `tools/verify.sh`, 교차 리뷰 후 사람 검수 Squash merge).
 - **투명한 변경·검증 추적**:
   - 모든 기능·도구·문서 변경은 [GitHub Pull Requests](https://github.com/jongchang/LifeSize4D/pulls)에서 `AI 활용 기록`(사람이 정한 것 / AI에게 맡긴 것 / 고치거나 거절한 것)과 `🔴 / 🟡 / 🟢` 리뷰 결과와 함께 기록합니다.
-  - AI가 낸 코드·주장을 실행 로그·SDK 헤더·실측으로 반증해 수정한 사례는 **[docs/ai-log.md](docs/ai-log.md)**에 모으고 있으며, 버전 관리 도입 이전(2026-11-17~18)의 주요 수정 사례는 별도 문서(`docs/ai-log-before-git.md`)로 정리합니다.
+  - AI가 낸 코드·주장을 실행 로그·SDK 헤더·실측으로 반증해 수정한 사례는 **[docs/ai-log.md](docs/ai-log.md)**에, 버전 관리 도입 이전(2026-11-17~18)의 주요 수정 사례는 **[docs/ai-log-before-git.md](docs/ai-log-before-git.md)**에 정리되어 있습니다.

@@ -4,6 +4,20 @@ import simd
 /// Two-step capture of the floor marks (issue #11): arm, then the origin mark, then the direction mark.
 /// Each input is a ray (pinch selection ray, head ray) intersected with the floor, or a floor point.
 public struct MarkCapture: Equatable, Sendable {
+    /// Which ray a spatial pinch should use to confirm a mark.
+    public enum PinchAim: Equatable, Sendable {
+        case headRay
+        case selectionRay
+        case hand
+    }
+
+    /// Head-ray mode always confirms the reticle. Pinch mode uses the event's ray, falling back to the hand.
+    public static func pinchAim(usesHeadRay: Bool, hasSelectionRay: Bool, hasHandPose: Bool) -> PinchAim? {
+        if usesHeadRay { return .headRay }
+        if hasSelectionRay { return .selectionRay }
+        return hasHandPose ? .hand : nil
+    }
+
     /// Which mark the next input sets.
     public enum Step: String, Equatable, Sendable {
         case origin
