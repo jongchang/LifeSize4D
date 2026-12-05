@@ -167,7 +167,6 @@ extension AppModel {
     /// Head height above the floor the test hook assumes when there is no head pose.
     private static let testHeadHeightM: Float = 1.6
     private static let degreesPerRadian: Float = 180 / .pi
-    private static let registrationCSVName = "registration.csv"
     /// The test hook waits this long for a tracked render frame before giving up.
     private static let floorMarksTestWaitS = 10.0
     private static let floorMarksTestPollS = 0.1
@@ -459,19 +458,11 @@ extension AppModel {
         FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent(name)
     }
 
-    /// Appends one row to Documents/registration.csv (header when the file is new).
+    /// Appends one row to the registration file for the current schema.
     private func appendRegistrationCSV(_ record: RegistrationRecord) {
-        guard let url = Self.documentsURL(Self.registrationCSVName) else { return }
-        let row = RegistrationCSV.row(record) + "\n"
+        guard let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
         do {
-            if FileManager.default.fileExists(atPath: url.path) {
-                let handle = try FileHandle(forWritingTo: url)
-                defer { try? handle.close() }
-                try handle.seekToEnd()
-                try handle.write(contentsOf: Data(row.utf8))
-            } else {
-                try Data((RegistrationCSV.header + "\n" + row).utf8).write(to: url, options: .atomic)
-            }
+            _ = try RegistrationCSV.append(record, in: directory)
         } catch {
             appLog("registration CSV: write failed: \(error)")
         }

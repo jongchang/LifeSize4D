@@ -104,7 +104,7 @@ public struct RegistrationRecord: Equatable, Sendable {
     }
 }
 
-/// `registration.csv`: one row per completed registration, appended across launches.
+/// One CSV row per completed registration, appended across launches when the header matches.
 public enum RegistrationCSV {
     /// Below this baseline the log line warns (1 cm mark error turns the axis by about 0.8°).
     public static let shortBaselineWarningM: Float = 1.0
