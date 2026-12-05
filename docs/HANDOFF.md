@@ -142,7 +142,7 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
     5. **복원 5회 — `[육안 확인 완료 / 줄자 실측 건너뜀(사용자 판단)]`**: 'Mark floor points'로 A·B → 'Restore layout'(표시점을 지정해야 켜짐) → 청록 점 중심과 테이프 C 중심 사이를 줄자로 잰다(cm, 0.5 cm 단위). 펭귄 방향, 창의 슬라이더·'Showing:'·색감이 저장 때와 같은가. 다시 'Mark floor points' → 'Restore layout' … 모두 5번.
     6. 붙일 것: 측정 5개(cm)와 쓴 입력, `registration:`·`layout: restored …` 줄(특히 `vs saved baseline`·`window check`), CSV. 꺼내기(맥 터미널, 저장소 폴더, 기기 연결): `xcrun devicectl device copy from --device <기기 이름 또는 UDID> --domain-type appDataContainer --domain-identifier <번들 ID> --source Documents --destination out/device-issue11` → `out/device-issue11/`에 `registration.csv`·`layout.lifesize4d.json`.
     - 예측(DESIGN.md 6절 '바닥 표시점'): Pinch는 표시점당 3~4 cm(시선 1° 가정) → 펭귄이 A에서 2 m면 7~9 cm. Head ray는 표시점당 약 1 cm → 약 3 cm.
-12. **손 관절 기록(이슈 #13, 선택 — 시간이 남을 때) — `[건너뜀(사용자 판단)]`**: 몰입 공간이 열린 상태(펭귄이 보임)에서 창 Debug를 펼쳐 아래 'Hand joint log'.
+12. **손 관절 기록(이슈 #13, 선택 — 시간이 남을 때) — `[건너뜀(사용자 판단: R6-2, 2026-12-02 04:12 — 기록 도구만 있고 인식은 미구현)]`**: 몰입 공간이 열린 상태(펭귄이 보임)에서 창 Debug를 펼쳐 아래 'Hand joint log'.
     1. 조건 태그를 지금 상태로 고른다: Lighting(bright = 평소 방 조명 / dim = 조명을 줄인 방), Ring(반지 낌 여부), Sleeve(bare = 손목 드러남 / sleeve = 소매가 손목을 덮음).
     2. 'Start' → 처음이면 손 추적 권한 창에서 허용. 콘솔 `hand log: joint order matches …`·`hand log: recording hands-<시각>-<태그>.csv`. 창의 행 수가 1초마다 늘어야 한다(양손이 보이면 초당 약 180행 예상).
     3. 1~2분 동안 손을 앞에 두고 엄지를 검지 옆면에 대고 문지르기·두드리기 같은 작은 동작을 섞는다(동작 메모를 시각과 함께 적어 두면 나중에 맞추기 쉽다). → 'Stop' → 콘솔 `hand log: stopped, N rows …`.
