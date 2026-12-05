@@ -39,6 +39,7 @@ struct DebugSwitchesView: View {
             Toggle("Splat depth pass (reprojection, hand occlusion)", isOn: $model.settings.splatDepthPass)
             Toggle("Depth pass culling (same depth, fewer pixels)", isOn: $model.settings.isDepthCullEnabled)
                 .disabled(!model.settings.splatDepthPass)
+            EdgeDepthRow()
             Toggle("Room mesh occlusion", isOn: $model.settings.roomMeshOcclusion)
             Toggle("Contact shadow", isOn: $model.settings.contactShadow)
             Toggle("Solid (no fade at clip ends)", isOn: $model.settings.solidTemporalOpacity)
@@ -53,6 +54,34 @@ struct DebugSwitchesView: View {
             StatusLine()
             Divider()
             HandRecordingControls()
+        }
+    }
+}
+
+/// 'Edge depth' (issue #50): gives the faint rim and the ghost a depth so the compositor keeps them. Disabled with a
+/// note where the GPU cannot run it; the renderer finds that out when it starts, so the row checks once a second.
+struct EdgeDepthRow: View {
+    private static let refreshInterval: Duration = .seconds(1)
+    private static let rowSpacing: CGFloat = 4
+
+    @Environment(AppModel.self) private var appModel
+    @State private var isSupported: Bool?
+
+    var body: some View {
+        @Bindable var model = appModel
+        VStack(alignment: .leading, spacing: Self.rowSpacing) {
+            Toggle("Edge depth (faint rim, ghost)", isOn: $model.settings.isEdgeDepthEnabled)
+                .disabled(isSupported == false)
+            if isSupported == false {
+                Text("Not supported here (see the edge depth log line)")
+                    .font(.caption)
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                isSupported = appModel.renderState.isEdgeDepthSupported
+                try? await Task.sleep(for: Self.refreshInterval)
+            }
         }
     }
 }
