@@ -9,7 +9,7 @@
 
 ## 현재 상태 — v1.0.0 기기 검증판 (2026-12-05)
 2D 웹 뷰어의 4DGS(`.splatv`)를 Vision Pro의 실제 방에 1:1 크기로 띄운 앱. v1.0.0 = 기기 확인(12-01~02) + 반납 뒤 그 결과로 고친 것(3차 이슈, R3).
-- **릴리스(2026-12-05)**: annotated tag `v1.0.0` → `fbb7b82`(PR #69 머지), [GitHub Release 'v1.0.0 — 기기 검증판'](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)(비공개 저장소). 첨부: `represent_1.mp4`(데모 메인, 24초, 134 MB)·`represent_2.mp4`(서브, 44초, 249 MB) — 원본은 `out/captures/`, 반납 전 빌드로 찍어 #49~#52는 영상에 없다. Release 본문은 PR #69 본문의 초안 + '데모 영상' 절. README 맨 위 대표 사진은 `docs/media/hero_penguin_room.jpg`(원본 `out/captures/r1_hero_1.PNG`, 1600×900으로 줄이고 메타데이터 제거, 이슈 #72) — 클릭하면 Release로 간다.
+- **릴리스(2026-12-05)**: annotated tag `v1.0.0` → `fbb7b82`(PR #69 머지), [GitHub Release 'v1.0.0 — 기기 검증판'](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)(비공개 저장소). 첨부: `represent_1.mp4`(데모 메인, 24초, 134 MB)·`represent_2.mp4`(서브, 44초, 249 MB) — 원본은 `out/captures/`, 반납 전 빌드로 찍어 #49~#52는 영상에 없다. Release 본문은 PR #69 본문의 초안 + '데모 영상' 절. README 맨 위 대표 사진은 `docs/media/hero_penguin_room.jpg`(원본 `out/captures/r1_hero_1.PNG`, sRGB로 변환해 1600×900으로 줄이고, JPEG에는 영상 부호화 세그먼트(DQT·DHT·SOF0·SOS)만 남김 — 색 프로필·주석·EXIF 없음, 이슈 #72) — 클릭하면 Release로 간다.
 
 **기기에서 확인한 것**(자세한 상태는 아래 '기기 확인 순서'의 표시, 숫자는 '측정값'):
 - G2·G3 통과: layered 양안·포비에이션·90 Hz, `planeDetection` 바닥 접지, `penguin_walk` `realHeightM = 1.0 m`를 1:1로 확정(줄자 약 1.1 m, D84 ①).

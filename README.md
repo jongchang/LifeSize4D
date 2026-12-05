@@ -2,9 +2,9 @@
 
 LifeSize4D brings 4D Gaussian Splatting (`.splatv`) assets from a 2D web viewer into a real room at 1:1 physical scale on Apple Vision Pro, exploring what it takes to make dynamic splats feel physically present.
 
-[![실제 거실 바닥에 1:1 크기로 선 4DGS 펭귄 — Apple Vision Pro 실기 캡처](docs/media/hero_penguin_room.jpg)](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)
+[![실제 거실에 1:1 크기로 선 4DGS 펭귄(발은 앞 탁자에 가려짐) — Apple Vision Pro 실기 캡처](docs/media/hero_penguin_room.jpg)](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)
 
-<sub>실제 거실에 실제 크기(`realHeightM` 1.0 m)로 세운 4DGS 펭귄(`penguin_walk`, 60,091 splats). Apple Vision Pro 실기 화면 캡처, 기기 확인(2026-12-01~02) 중. ▶ 데모 영상: [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0) — `represent_1.mp4`(메인, 24초) · `represent_2.mp4`(서브, 44초)</sub>
+<sub>실제 거실에 실제 크기(`realHeightM` 1.0 m)로 세운 4DGS 펭귄(`penguin_walk`, 60,091 splats). 발은 앞 탁자에 가려져 있다. Apple Vision Pro 실기 화면 캡처, 기기 확인(2026-12-01~02) 중. ▶ 데모 영상: [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0) — `represent_1.mp4`(메인, 24초) · `represent_2.mp4`(서브, 44초)</sub>
 
 **팀 프로젝트 「Dynamic Scene Creator」에서 2D 모니터(웹 뷰어)로 보던 4D Gaussian Splatting(`.splatv`)을 Apple Vision Pro로 옮겨, 실제 장소에 실제 크기(1:1)로 띄웠을 때 눈앞에 있는 것처럼 보이게 하려고 무엇을 시험·구현했는가를 정리한 visionOS 프로젝트입니다.**
 
