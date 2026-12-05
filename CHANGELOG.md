@@ -5,6 +5,9 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 
 ## [Unreleased]
 
+### Changed
+- README·HANDOFF에서 [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)와 첨부 데모 영상 2개로 링크한다('첨부 예정' 문구 정리, 이슈 #70)
+
 ## [1.0.0] - 2026-12-05
 
 기기 검증판. Apple Vision Pro(M2, visionOS 27.0.1)에서 2026-12-01~02에 실기 확인을 하고(기기 반납 2026-12-02), 그 결과로 찾은 문제를 반납 뒤 고친 버전이다. 반납 뒤 바꾼 것(이슈 #49~#52·#48·#39·#66)은 단위 테스트·Mac 하네스·visionOS 27.2 시뮬레이터까지 확인했고, 기기에서만 보이는 효과는 `docs/HANDOFF.md` '기기 미확인 목록'에 있다. 기기 측정값과 그래프는 `docs/evidence/device-2026-12-01/`.
