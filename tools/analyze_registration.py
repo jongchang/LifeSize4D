@@ -408,6 +408,31 @@ def render_summary(
         ]
         lines.append("| " + " | ".join(markdown_cell(cell) for cell in cells) + " |")
 
+    # Split summary: same-run repeatability vs relaunch first-attempt baseline check.
+    repeat_rows = [row for row in rows if row.d_origin_cm is not None]
+    relaunch_rows = [row for row in rows if row.attempt == 1 and row.saved_baseline_diff_cm is not None]
+    if repeat_rows or relaunch_rows:
+        lines.extend(["", "## 2-1. 같은 실행 반복 편차 vs 재실행 기준선 차", ""])
+        if repeat_rows:
+            r_orig = non_none([r.d_origin_cm for r in repeat_rows])
+            r_dir = non_none([r.d_direction_cm for r in repeat_rows])
+            r_yaw = non_none([r.d_yaw_deg for r in repeat_rows])
+            r_obj = non_none([r.d_object_cm for r in repeat_rows])
+            lines.append(
+                f"- 같은 실행 안 재지정 ({len(repeat_rows)}회): "
+                f"오브젝트(dObject) {min(r_obj):.2f}..{max(r_obj):.2f} cm (중앙값 {quantile(r_obj, 0.50):.2f}), "
+                f"원점(dOrigin) {min(r_orig):.2f}..{max(r_orig):.2f} cm, "
+                f"방향점(dDirection) {min(r_dir):.2f}..{max(r_dir):.2f} cm, "
+                f"축(dYaw) {fmt_signed_range(r_yaw)}°"
+            )
+        if relaunch_rows:
+            rel_diff = non_none([r.saved_baseline_diff_cm for r in relaunch_rows])
+            lines.append(
+                f"- 재실행 첫 지정 기준선 차 (`attempt == 1`, {len(relaunch_rows)}회): "
+                f"부호 범위 {fmt_signed_range(rel_diff)} cm, "
+                f"절댓값 중앙값/최댓값 {fmt_abs_med_max(rel_diff)} cm"
+            )
+
     # Tape-measured physical restore error (HANDOFF step 11.5).
     lines.extend(["", "## 3. 줄자 실측 물리 복원 오차 (HANDOFF 11번 5단계)", ""])
     if tape_cm:
@@ -494,21 +519,43 @@ def render_plot(groups: list[GroupSummary], tape_cm: list[float], tape_input: st
     import matplotlib.pyplot as plt
     from matplotlib.ticker import MaxNLocator
 
-    palette = ["#1e5799", "#c2591a", "#1c7c6c", "#7c3f8a", "#5c6b73", "#b8860b"]
-    metrics = [
-        ("dOrigin", lambda r: r.d_origin_cm),
-        ("dDirection", lambda r: r.d_direction_cm),
-        ("dObject", lambda r: r.d_object_cm),
-        ("|savedBaseDiff|", lambda r: abs(r.saved_baseline_diff_cm) if r.saved_baseline_diff_cm is not None else None),
+    palette = [
+        "#1e5799", "#c2591a", "#1c7c6c", "#7c3f8a", "#5c6b73",
+        "#b8860b", "#2e8b57", "#a63a50", "#3d5a80", "#8c564b",
     ]
+    all_rows = [row for group in groups for row in group.rows]
+    relaunch_rows = [row for row in all_rows if row.attempt == 1 and row.saved_baseline_diff_cm is not None]
+    show_relaunch_panel = (not tape_cm) and bool(relaunch_rows)
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.6), layout="constrained")
+    if show_relaunch_panel:
+        metrics = [
+            ("dOrigin", lambda r: r.d_origin_cm),
+            ("dDirection", lambda r: r.d_direction_cm),
+            ("dObject", lambda r: r.d_object_cm),
+        ]
+        left_groups = [
+            g for g in groups
+            if any(
+                r.d_origin_cm is not None or r.d_direction_cm is not None or r.d_object_cm is not None
+                for r in g.rows
+            )
+        ] or groups
+    else:
+        metrics = [
+            ("dOrigin", lambda r: r.d_origin_cm),
+            ("dDirection", lambda r: r.d_direction_cm),
+            ("dObject", lambda r: r.d_object_cm),
+            ("|savedBaseDiff|", lambda r: abs(r.saved_baseline_diff_cm) if r.saved_baseline_diff_cm is not None else None),
+        ]
+        left_groups = groups
+
+    fig, axes = plt.subplots(1, 2, figsize=(11.6, 4.8), layout="constrained")
 
     # Left panel: Repeatability & baseline consistency by session/input.
     ax_left = axes[0]
-    group_count = max(len(groups), 1)
+    group_count = max(len(left_groups), 1)
     has_left_data = False
-    for g_idx, group in enumerate(groups):
+    for g_idx, group in enumerate(left_groups):
         color = palette[g_idx % len(palette)]
         offset = (g_idx - (group_count - 1) / 2.0) * min(0.22, 0.65 / group_count)
         label_used = False
@@ -545,13 +592,19 @@ def render_plot(groups: list[GroupSummary], tape_cm: list[float], tape_input: st
     ax_left.set_xticks(range(len(metrics)))
     ax_left.set_xticklabels([name for name, _ in metrics])
     ax_left.set_ylabel("Error / deviation (cm)")
-    ax_left.set_title("Mark repeatability & baseline check (points + median)")
+    if show_relaunch_panel:
+        repeat_yaws = non_none([r.d_yaw_deg for r in all_rows])
+        repeat_count = sum(1 for r in all_rows if r.d_origin_cm is not None)
+        yaw_note = f" | dYaw {min(repeat_yaws):+.2f}°..{max(repeat_yaws):+.2f}°" if repeat_yaws else ""
+        ax_left.set_title(f"Same-run mark repeatability (n={repeat_count}{yaw_note})")
+    else:
+        ax_left.set_title("Mark repeatability & baseline check (points + median)")
     ax_left.set_ylim(bottom=0)
     ax_left.grid(axis="y", linestyle=":", alpha=0.4)
     if ax_left.get_legend_handles_labels()[0]:
         ax_left.legend(title="Session · Input", frameon=True, fontsize=8.5)
 
-    # Right panel: Tape-measured physical restore error (5 trials) or yaw fallback.
+    # Right panel: Tape-measured physical restore error, relaunch baseline diff, or yaw fallback.
     ax_right = axes[1]
     if tape_cm:
         trials = list(range(1, len(tape_cm) + 1))
@@ -583,6 +636,41 @@ def render_plot(groups: list[GroupSummary], tape_cm: list[float], tape_input: st
         ax_right.set_ylim(0, max(tape_stats["max"] * 1.28, 1.0))
         ax_right.grid(axis="y", linestyle=":", alpha=0.4)
         ax_right.legend(frameon=True, fontsize=8.5)
+    elif show_relaunch_panel:
+        diffs = [r.saved_baseline_diff_cm for r in relaunch_rows if r.saved_baseline_diff_cm is not None]
+        xs = list(range(1, len(diffs) + 1))
+        colors = ["#1c7c6c" if v >= 0 else "#c2591a" for v in diffs]
+        edges = ["#124e44" if v >= 0 else "#7d360d" for v in diffs]
+        bars = ax_right.bar(xs, diffs, width=0.55, color=colors, alpha=0.82, edgecolor=edges, zorder=3)
+        ax_right.axhline(0.0, color="0.3", linewidth=1.0, zorder=2)
+        max_abs = max(max(abs(v) for v in diffs), 1.0)
+        y_pad = max_abs * 0.05
+        for bar, value in zip(bars, diffs):
+            va = "bottom" if value >= 0 else "top"
+            y_pos = value + y_pad if value >= 0 else value - y_pad
+            ax_right.text(
+                bar.get_x() + bar.get_width() / 2.0,
+                y_pos,
+                f"{value:+.2f}",
+                ha="center",
+                va=va,
+                fontsize=8.5,
+                zorder=5,
+                bbox={"facecolor": "white", "alpha": 0.85, "edgecolor": "none", "pad": 1.0},
+            )
+        labels = []
+        for idx, row in enumerate(relaunch_rows, start=1):
+            hhmm = row.session.split("T", 1)[1][:5] if "T" in row.session else row.session
+            labels.append(f"R{idx}\n{hhmm}Z")
+        ax_right.set_xticks(xs)
+        ax_right.set_xticklabels(labels, fontsize=8.5)
+        ax_right.set_xlabel("Relaunch session (attempt 1, UTC)")
+        ax_right.set_ylabel("savedBaselineDiffCm (cm)")
+        ax_right.set_title(
+            f"Relaunch baseline diff vs saved (n={len(diffs)}, {min(diffs):+.2f}..{max(diffs):+.2f} cm)"
+        )
+        ax_right.set_ylim(-max_abs * 1.32, max_abs * 1.32)
+        ax_right.grid(axis="y", linestyle=":", alpha=0.4)
     else:
         seen_attempts: set[int] = set()
         for g_idx, group in enumerate(groups):

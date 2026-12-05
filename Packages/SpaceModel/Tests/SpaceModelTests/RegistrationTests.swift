@@ -76,4 +76,51 @@ final class RegistrationTests: XCTestCase {
                                        frame: try frame(.zero, SIMD3(0.5, 0, 0)), floorSource: "planeDetection")
         XCTAssertTrue(short.logDescription.contains("short baseline"))
     }
+
+    func testCompatibleCSVReusesTheDefaultFile() throws {
+        try withCSVDirectory { directory in
+            let record = try record()
+            let url = try RegistrationCSV.append(record, in: directory)
+            XCTAssertEqual(url.lastPathComponent, "registration.csv")
+            XCTAssertEqual(try RegistrationCSV.append(record, in: directory), url)
+            let row = RegistrationCSV.row(record)
+            XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "\(RegistrationCSV.header)\n\(row)\n\(row)\n")
+        }
+    }
+
+    func testOldSchemaIsPreservedAndCompatibleRolloverIsReused() throws {
+        try withCSVDirectory { directory in
+            let original = directory.appendingPathComponent("registration.csv")
+            let legacy = Data("time,input\n14:00,pinch\n".utf8)
+            try legacy.write(to: original)
+            let record = try record()
+
+            let rotated = try RegistrationCSV.append(record, in: directory, at: Date(timeIntervalSince1970: 0))
+            XCTAssertTrue(rotated.lastPathComponent.hasPrefix("registration-1970-01-01T000000"))
+            let reused = try RegistrationCSV.append(record, in: directory)
+            XCTAssertEqual(reused.resolvingSymlinksInPath(), rotated.resolvingSymlinksInPath())
+            XCTAssertEqual(try Data(contentsOf: original), legacy)
+            let row = RegistrationCSV.row(record)
+            XCTAssertEqual(try String(contentsOf: rotated, encoding: .utf8), "\(RegistrationCSV.header)\n\(row)\n\(row)\n")
+        }
+    }
+
+    func testCompatibleHeaderWithCRLFAndAnUnterminatedRowAppendsCleanly() throws {
+        try withCSVDirectory { directory in
+            let url = directory.appendingPathComponent("registration.csv")
+            let record = try record()
+            let row = RegistrationCSV.row(record)
+            let existing = "\(RegistrationCSV.header)\r\n\(row)"
+            try Data(existing.utf8).write(to: url)
+            XCTAssertEqual(try RegistrationCSV.append(record, in: directory), url)
+            XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "\(existing)\n\(row)\n")
+        }
+    }
+
+    private func withCSVDirectory(_ test: (URL) throws -> Void) throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try test(directory)
+    }
 }

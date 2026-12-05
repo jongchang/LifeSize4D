@@ -53,6 +53,7 @@ final class FrameRenderer: @unchecked Sendable {
     private var placementAnchor: PlacementAnchor?
     /// Holds placement while head tracking is limited (issue #10, TrackingHold.swift).
     private var placementTracking = PlacementTrackingMonitor()
+    private var reportRestoredPlacement: (@Sendable (FloorRegistrationLink.RestorePlacement) -> Void)?
     /// Last applied world placement and the source of its floor height.
     private var renderedPlacement = RenderedPlacement()
     private var renderedFloorSource: WorldSensing.FloorSource = .unknown
@@ -82,6 +83,8 @@ final class FrameRenderer: @unchecked Sendable {
     private var statEncodeMs = 0.0
     private var lastPresentation: TimeInterval?
     private var statIntervals = FrameIntervalStats()
+    /// The last reason an edge-depth pass was skipped that has its own log line (issue #50 review).
+    private var loggedEdgeDepthSkipReason: SplatRenderer.EdgeDepthSkipReason?
     private let gpuLock = NSLock()
     private var statGpuMs = 0.0
     private var statGpuFrames = 0
@@ -139,6 +142,7 @@ final class FrameRenderer: @unchecked Sendable {
                                    assetSplatCount: asset.count, osVersion: FrameRecorder.osVersion(),
                                    deviceModel: FrameRecorder.deviceModel())
         recorder = FrameRecorder.fromEnvironment(info: runInfo)
+        publishEdgeDepthSupport()
     }
 
     private static func layoutName(_ layout: LayerRenderer.Layout) -> String {
@@ -177,6 +181,7 @@ final class FrameRenderer: @unchecked Sendable {
             if layerRenderer.state == .invalidated {
                 appLog("layer invalidated, render loop ends")
                 state.placementTracking = PlacementTrackingStatus()   // the window must not show a stale state
+                reportRestoredPlacement?(.interrupted)
                 world.stop()
                 return
             } else if layerRenderer.state == .paused {
@@ -283,10 +288,13 @@ final class FrameRenderer: @unchecked Sendable {
             testBoxPlacement = placement.pose.base.resolved(in: anchor)
         }
         // A layout anchor comes from world-space floor marks, so accepting it does not need head tracking.
-        if let restored = state.floorRegistration.takeAnchorRequest() {
+        let restored = state.floorRegistration.takeAnchorRequest()
+        if let restored {
             placementAnchor = restored.anchor
             placement = restored.placement
             reanchored = true
+            reportRestoredPlacement = restored.reportPlacement
+            if !canApplyPlacement { restored.reportPlacement(.waitingForTracking) }
             // A held "Place in front of me" is dropped (#39); one placed this same frame is overridden, and said so.
             placementTracking.acceptRestoredPlacement(state: state, overridesPlacement: tracking.placeReason != nil)
         }
@@ -330,6 +338,7 @@ final class FrameRenderer: @unchecked Sendable {
         splatRenderer.lowPassPx2 = settings.lowPassPx2
         splatRenderer.depthAlphaThreshold = settings.depthAlphaThreshold
         splatRenderer.isDepthCullEnabled = settings.isDepthCullEnabled
+        splatRenderer.isEdgeDepthEnabled = settings.isEdgeDepthEnabled
         extras.showOccluderWireframe = settings.showRoomMeshWireframe
 
         var occluders = settings.roomMeshOcclusion ? world.occluderMeshes() : []
@@ -356,7 +365,7 @@ final class FrameRenderer: @unchecked Sendable {
             var drawableSplatCount = 0
             for (passIndex, viewIndices) in passes.enumerated() {
                 let encodeStart = DispatchTime.now().uptimeNanoseconds
-                guard let splatFrame = splatRenderer.prepareFrame(commandBuffer: commandBuffer, eyeWorld: head) else { continue }
+                guard var splatFrame = splatRenderer.prepareFrame(commandBuffer: commandBuffer, eyeWorld: head) else { continue }
                 lastDrawCount = splatFrame.drawCount
                 drawableSplatCount = splatFrame.drawCount
 
@@ -389,6 +398,9 @@ final class FrameRenderer: @unchecked Sendable {
                 let rateMaps = drawable.rasterizationRateMaps
                 if !rateMaps.isEmpty { pass.rasterizationRateMap = rateMaps[min(textureIndex, rateMaps.count - 1)] }
                 if layered { pass.renderTargetArrayLength = drawable.views.count }
+                // Edge depth (issue #50): a memoryless stencil, shaped like the depth texture, marks what has depth.
+                splatRenderer.configureEdgeDepth(pass: pass, frame: &splatFrame)
+                logEdgeDepthSkip()
 
                 guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { continue }
                 encoder.label = "LifeSize4D pass \(passIndex)"
@@ -403,7 +415,8 @@ final class FrameRenderer: @unchecked Sendable {
                 }
 
                 // DESIGN.md section 5: occluders -> translucent layer (ghost, issue #9) -> wireframe -> decals ->
-                // splat color -> splat depth. The layer must come before anything else writes color.
+                // splat color -> splat depth -> edge depth (issue #50). The layer must come before anything else writes
+                // color, and edge depth after everything that writes color or depth.
                 extras.encodeOccluders(occluders, encoder: encoder, frame: splatFrame)
                 splatRenderer.encodeTranslucentLayer(encoder: encoder, frame: splatFrame)
                 extras.encodeOccluderWireframe(occluders, encoder: encoder, frame: splatFrame)
@@ -420,6 +433,7 @@ final class FrameRenderer: @unchecked Sendable {
                 extras.encodeDecals(decals, encoder: encoder, frame: splatFrame,
                                     shouldDrawUnderExistingColor: splatFrame.translucentLayerOpacity != nil)
                 splatRenderer.encodeDraw(encoder: encoder, frame: splatFrame, writeDepth: settings.splatDepthPass)
+                splatRenderer.encodeEdgeDepth(encoder: encoder, frame: splatFrame)
                 encoder.endEncoding()
 
                 drawableSortMs += splatFrame.sortMilliseconds
@@ -452,6 +466,10 @@ final class FrameRenderer: @unchecked Sendable {
             commandBuffer.commit()
         }
         frame.endSubmission()
+        if canApplyPlacement, let reportRestoredPlacement {
+            self.reportRestoredPlacement = nil
+            reportRestoredPlacement(restored == nil && tracking.placeReason != nil ? .placedInFront : .applied)
+        }
 
         // Log every statWindowFrames frames. The interval mean divides by the intervals actually measured
         // (one fewer than the frames only in the first window).
@@ -466,15 +484,47 @@ final class FrameRenderer: @unchecked Sendable {
             // Drawn / splats of the objects on screen (the placed object, plus the ghost while it is shown).
             let shownSplatCount = splatRenderer.objects.reduce(0) { $0 + ($1.isDrawn ? $1.asset.count : 0) }
             let line = String(format: "frame %d | interval avg %.2f ms max %.2f ms | cpu sort %.2f ms encode %.2f ms | gpu %.2f ms | "
-                              + "splats %d/%d | t %.2f | floor %.3f (%@) planes %d meshes %d | head (%.2f, %.2f, %.2f) %@ | depthPass %@",
+                              + "splats %d/%d | t %.2f | floor %.3f (%@) planes %d meshes %d | head (%.2f, %.2f, %.2f) %@ | depthPass %@ "
+                              + "| edgeDepth %@",
                               frameCount, statIntervals.meanMs, statIntervals.maxMs, statSortMs / n, statEncodeMs / n, gpu,
                               lastDrawCount, shownSplatCount, t, floor.y, floor.source.rawValue, world.floorPlaneCount,
                               world.meshAnchorCount, head.x, head.y, head.z,
                               deviceAnchor.map { $0.isTracked ? "tracked" : "untracked" } ?? "no-anchor",
-                              settings.splatDepthPass ? (settings.isDepthCullEnabled ? "on, culled" : "on") : "off")
+                              settings.splatDepthPass ? (settings.isDepthCullEnabled ? "on, culled" : "on") : "off",
+                              edgeDepthLogText(isEnabled: settings.isEdgeDepthEnabled))
             appLog(line)
             state.status = line
+            publishEdgeDepthSupport()
             statFrames = 0; statSortMs = 0; statEncodeMs = 0; statIntervals.reset()
         }
+    }
+
+    /// Tells the window whether edge depth can run (issue #50) and logs when that changes. The renderer builds the
+    /// edge-depth pipelines the first time edge depth is used, so a failure shows up only then.
+    private func publishEdgeDepthSupport() {
+        let isSupported = splatRenderer.isEdgeDepthSupported
+        guard state.isEdgeDepthSupported != isSupported else { return }
+        state.isEdgeDepthSupported = isSupported
+        appLog(isSupported ? "edge depth: available"
+               : "edge depth: not supported (\(splatRenderer.edgeDepthUnsupportedReason ?? "unknown")), drawing without it")
+    }
+
+    /// One log line when an enabled, supported edge-depth pass first draws without its fill for a given reason (for
+    /// example the stencil allocation failed), so the device log tells the fallback from edge depth that ran.
+    private func logEdgeDepthSkip() {
+        guard let reason = splatRenderer.edgeDepthUsage.lastSkipReason, reason != loggedEdgeDepthSkipReason else { return }
+        loggedEdgeDepthSkipReason = reason
+        appLog("edge depth: pass skipped (\(reason.rawValue)), drawing it without the fill")
+    }
+
+    /// The `edgeDepth` field of the frame log line: unsupported, off, on, or on with the passes of this window that ran
+    /// without the fill. Starts a new count and tells the window the latest skip reason (nil when none).
+    private func edgeDepthLogText(isEnabled: Bool) -> String {
+        let usage = splatRenderer.takeEdgeDepthUsage()
+        state.edgeDepthSkipReason = usage.skippedPasses > 0 ? usage.lastSkipReason?.rawValue : nil
+        guard splatRenderer.isEdgeDepthSupported else { return "unsupported" }
+        guard isEnabled else { return "off" }
+        guard usage.skippedPasses > 0, let reason = usage.lastSkipReason else { return "on" }
+        return "on, skipped \(usage.skippedPasses)/\(usage.activePasses + usage.skippedPasses) passes (\(reason.rawValue))"
     }
 }

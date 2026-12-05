@@ -40,6 +40,14 @@ struct ObjectUniforms {
     var saturation: Float = ColorAdjustment.neutral.saturation
 }
 
+/// Mirror of EdgeDepthUniforms in Shaders/EdgeDepthShaders.metal (issue #50).
+struct EdgeDepthUniforms {
+    /// xyz = world point whose view depth fills the pixels (an object centroid), w = 1.
+    var point: SIMD4<Float>
+    /// x = alpha threshold: pixels with color alpha at or below it are left alone.
+    var params: SIMD4<Float>
+}
+
 /// Per-object color grading so that an object can be matched to the room lighting (issue #1).
 /// Applied to the splat color only, in the blend space (linear in the app); alpha and depth are untouched.
 public struct ColorAdjustment: Equatable, Sendable {

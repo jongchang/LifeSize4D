@@ -41,13 +41,17 @@ struct FloorRegistrationControlsView: View {
                                                             set: { appModel.setShowsFloorMarks($0) }))
             Text(appModel.floorRegistration.status)
                 .font(.caption)
+            if appModel.floorRegistration.isRestoreWaitingForTracking {
+                Text("Position will update when tracking recovers.")
+                    .font(.caption)
+            }
         }
     }
 }
 
 // MARK: - Rows
 
-/// Pinch (look at the mark and pinch) or head ray + "Mark here" (the fallback when the pinch ray is off).
+/// Pinch aims with the event ray. Head ray aims with the white reticle and confirms with either control.
 struct FloorMarkInputPicker: View {
     @Environment(AppModel.self) private var appModel
 

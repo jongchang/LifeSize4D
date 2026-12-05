@@ -57,6 +57,27 @@ class AnalyzeRegistrationTests(unittest.TestCase):
         self.assertIn("줄자 실측 복원 오차가 전달되지 않았습니다", md)
         self.assertNotIn("-0.00", md)
 
+    def test_device_registration_csv_relaunch_without_tape(self):
+        device_csv = REPO_ROOT / "docs" / "evidence" / "device-2026-12-01" / "registration.csv"
+        rows = ar.read_registration_csv(device_csv)
+        self.assertEqual(len(rows), 12)
+        groups = ar.build_groups(rows)
+        md = ar.render_summary([device_csv], rows, groups, [], ar.infer_tape_input(rows, None))
+        self.assertIn("같은 실행 안 재지정 (5회)", md)
+        self.assertIn("2.32..2.92 cm", md)
+        self.assertIn("2.30..2.71 cm", md)
+        self.assertIn("3.64..8.21 cm", md)
+        self.assertIn("-1.58 .. +0.91°", md)
+        self.assertIn("재실행 첫 지정 기준선 차 (`attempt == 1`, 6회)", md)
+        self.assertIn("-3.53 .. +2.78 cm", md)
+        self.assertNotIn("%", md)
+
+        if importlib.util.find_spec("matplotlib") is not None:
+            with tempfile.TemporaryDirectory() as tmp:
+                out_png = ar.render_plot(groups, [], "pinch", Path(tmp))
+                self.assertTrue(out_png.is_file())
+                self.assertGreater(out_png.stat().st_size, 1000)
+
     def test_rejects_negative_distances_and_allows_signed_deviations(self):
         with tempfile.TemporaryDirectory() as tmp:
             bad = Path(tmp) / "bad.csv"
