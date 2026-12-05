@@ -23,3 +23,14 @@ out/frame-tools-env/bin/python tools/analyze_registration.py \
 ```
 
 결과는 `out/registration-analysis/summary.md`와 `registration_summary.png`에 저장된다. 단위 테스트는 `python3 -m unittest tools/test_analyze_registration.py`로 실행한다.
+
+## Tracking-hold console log example
+
+`tracking-console-synthetic.txt`는 `tools/plot_tracking_log.py` 검증용 합성 콘솔 로그다(실제 기기 로그가 아니다). Xcode 이중 출력(`[LifeSize4D]` 접두어 + 비접두어 중복 줄), `noAnchor`/`limited` 보류 구간, 회복 직후 바닥 높이 튐(0.520 m → 120프레임 뒤 0.002 m 복귀), 세션 종료 시 미회복 보류를 포함한다.
+
+```sh
+out/frame-tools-env/bin/python tools/plot_tracking_log.py \
+  tools/fixtures/tracking-console-synthetic.txt
+```
+
+결과는 `out/tracking-analysis/tracking_summary.md`와 `tracking_timeline.png`에 저장된다. 단위 테스트는 `python3 -m unittest tools/test_plot_tracking_log.py`로 실행한다.
