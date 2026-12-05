@@ -3,6 +3,17 @@ import XCTest
 import simd
 
 final class MarkCaptureTests: XCTestCase {
+    func testHeadRayModeIgnoresEventRayAndHandPose() {
+        XCTAssertEqual(MarkCapture.pinchAim(usesHeadRay: true, hasSelectionRay: true, hasHandPose: true), .headRay)
+        XCTAssertEqual(MarkCapture.pinchAim(usesHeadRay: true, hasSelectionRay: false, hasHandPose: false), .headRay)
+    }
+
+    func testPinchModePrefersSelectionRayAndFallsBackToHand() {
+        XCTAssertEqual(MarkCapture.pinchAim(usesHeadRay: false, hasSelectionRay: true, hasHandPose: true), .selectionRay)
+        XCTAssertEqual(MarkCapture.pinchAim(usesHeadRay: false, hasSelectionRay: false, hasHandPose: true), .hand)
+        XCTAssertNil(MarkCapture.pinchAim(usesHeadRay: false, hasSelectionRay: false, hasHandPose: false))
+    }
+
     private let head = SIMD3<Float>(0, 0, 0)
     private let floorY: Float = -1.6
 
