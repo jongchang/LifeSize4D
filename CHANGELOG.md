@@ -5,7 +5,14 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-05
+
+기기 검증판. Apple Vision Pro(M2, visionOS 27.0.1)에서 2026-12-01~02에 실기 확인을 하고(기기 반납 2026-12-02), 그 결과로 찾은 문제를 반납 뒤 고친 버전이다. 반납 뒤 바꾼 것(이슈 #49~#52·#48·#39·#66)은 단위 테스트·Mac 하네스·visionOS 27.2 시뮬레이터까지 확인했고, 기기에서만 보이는 효과는 `docs/HANDOFF.md` '기기 미확인 목록'에 있다. 기기 측정값과 그래프는 `docs/evidence/device-2026-12-01/`.
+
 ### Added
+- 기기 확인 결과와 그래프(이슈 #53): `docs/evidence/device-2026-12-01/`에 프레임 시간표·그래프, 두 점 정합 `registration.csv` 사본·요약, 추적 보류·바닥 높이 시간축. 새 스크립트 `tools/plot_tracking_log.py`(합성 fixture와 테스트 포함)
+- 계측 스크립트: 프레임 CSV 요약 `tools/analyze_frames.py`(PR #19), 두 점 정합 반복 편차·줄자 복원 오차 요약 `tools/analyze_registration.py`(PR #47)
+- 문서: `README.md`(PR #29), `docs/ARCHITECTURE.md`(데이터 흐름·패스 순서, PR #26), 실패 유형 표 `docs/evidence/failure-cases.md`(PR #32), 걷기 루프 경계 기록 `docs/evidence/issue-14/`(PR #18), 에이전트 규칙 `AGENTS.md`(PR #17), git 도입 전 AI 수정 기록 `docs/ai-log-before-git.md`(PR #31)
 - Head ray 바닥 표시점은 몰입 공간 핀치로도 확정한다. 창의 'Mark here'도 같은 조준점을 쓴다(이슈 #52).
 - 바닥 표시점 정합(이슈 #11): 바닥 테이프 표시점 두 개로 로컬 좌표계를 정하고 배치(원안·수정안 포함)·t·색감을 그 좌표계 기준으로 `Documents/layout.lifesize4d.json`에 저장, 다시 연 뒤 같은 점을 지정하면 같은 물리 자리에 복원. 입력은 핀치(`selectionRay`)와 머리 광선 + 'Mark here' 스위치, 지정마다 편차를 로그와 `Documents/registration.csv`에. 창에 접힌 'Floor marks', 바닥에 표시점·배치점. 계산·형식은 새 패키지 `Packages/SpaceModel`(테스트 27개), 시험 훅 `LS4D_MARKS`·`LS4D_MARKS_ACTION`
 - 손 관절 기록(이슈 #13): 창 Debug 안 'Hand joint log'에서 조명·반지·소매 태그를 고르고 Start/Stop, 손 업데이트마다 양손 관절 27개(손 앵커 좌표 + 앵커 방 자세, 119열)를 `Documents/hands-<시각>-<태그>.csv`에. 손 추적은 기록하는 동안만 켜는 별도 세션. 서식 `SplatCore/HandJointTelemetry.swift`(테스트 6개), 시험 훅 `LS4D_HAND_LOG=1`
@@ -17,6 +24,9 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - 원안 위치 반투명 잔상(이슈 #9): 창의 배치 영역에 'Ghost at original' 토글(원안을 저장해야 켜짐). 저장한 원안 자리에 같은 자산을 같은 t·색감으로 30% 레이어로 그리고, 원안을 보는 중이면 숨김. 렌더러에 오브젝트 전체 불투명도 `SplatObject.opacity`(0 = 생략, 0~1 = 반투명 레이어: 정렬 결과를 CPU에서 나눠 레이어를 먼저 그리고 화면 전체를 ×opacity), 레이어가 있으면 바닥 데칼은 'under' 블렌드. 잔상은 깊이를 쓰지 않음. 하네스 `--ghost-x`·`--ghost-z`·`--ghost-opacity`, 시험용 환경 변수 `LS4D_GHOST=1`, `placement:` 로그에 `ghost (x, z) yaw … | off`. 끄면 바꾸기 전과 바이트까지 같은 영상
 
 ### Changed
+- README를 D83 서사로 정리(이슈 #55): '실제 장소에 실제 크기로 띄워 눈앞에 있는 것처럼 보이게 하려고 무엇을 시험·구현했는가'를 앞에 두고, 원안 ↔ 수정안·잔상은 보조 기능으로 낮춤
+- 기기 결과에 따른 문서 정정(이슈 #54): '안 보이면 Room mesh occlusion 끔' 안내 정정(가림과 깊이 단계를 모두 끄면 펭귄이 사라짐), 추적 가정 ②(카메라 가림은 `limited`가 아니라 `noAnchor`), `realHeightM` 1.0 m를 1:1로 확정(D84 ①), `out/captures/`·`out/device-2026-12-01/` 정리 금지 안내
+- 기기 반납(2026-12-02)에 맞춰 `docs/HANDOFF.md`의 기기 상태·현재 상태·기기 미확인 목록·기기 측정값, `CLAUDE.md` 기기 상태, `penguin_walk.meta.json`의 `realHeightM` 메모를 정리(이슈 #56). 교차 리뷰에서 보류(🟡)로 남긴 6건은 이슈 #68
 - splat 깊이 단계 기본값을 켬으로(이슈 #49, D84). 기기 프레임 CSV에서 켜도 90 Hz 유지(간격 p95 11.11 ms, GPU p95 끔 7.5~7.6 / 켬 7.9~8.9 ms). 끄면 방 메시가 없는 곳에서 합성기가 깊이 0 픽셀을 블록으로 버린다. `LS4D_DEPTH_PASS=0`·Debug 토글로 끌 수 있음. DESIGN.md 9절의 ×3~4 보수 가정을 기기 실측으로 교체
 - 'Restore layout'(이슈 #11)이 추적 제한 중 보류된 'Place in front of me'(#10)를 지운다(이슈 #39, 사용자 결정) — 회복해도 복원한 자리에서 다시 놓지 않음, 로그 `placement: held request dropped …`. 시험 훅 `LS4D_MARKS_ACTION=restore@<초>`
 - 촬영 모드 창(이슈 #3): 창에는 Pause · t · 배치 · 원안/수정안 · 색감만 보이고, 개발용 스위치(Immersive space, 깊이 단계·가림·그림자·솔리드·격자·와이어프레임, Render quality, 상태 줄)는 접힌 'Debug' 안으로 옮김(기능 그대로). 몰입 공간이 닫혀 있을 때만 창 위에 'Open immersive space' 버튼. 시험용 환경 변수 `LS4D_SHOW_DEBUG=1`이면 펼친 채로 시작
@@ -55,5 +65,6 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ### Fixed
 - 포비에이션이 꺼진 환경(시뮬레이터)에서 몰입 공간을 열면 `Code=-18`(`unsupported_render_quality`)로 중단되던 문제: render quality를 포비에이션이 켜졌을 때만 설정
 
-[Unreleased]: https://github.com/jongchang/LifeSize4D/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/jongchang/LifeSize4D/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/jongchang/LifeSize4D/compare/v0.1.0...v1.0.0
 [0.1.0]: https://github.com/jongchang/LifeSize4D/releases/tag/v0.1.0

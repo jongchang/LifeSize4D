@@ -4,7 +4,9 @@ LifeSize4D brings 4D Gaussian Splatting (`.splatv`) assets from a 2D web viewer 
 
 **팀 프로젝트 「Dynamic Scene Creator」에서 2D 모니터(웹 뷰어)로 보던 4D Gaussian Splatting(`.splatv`)을 Apple Vision Pro로 옮겨, 실제 장소에 실제 크기(1:1)로 띄웠을 때 눈앞에 있는 것처럼 보이게 하려고 무엇을 시험·구현했는가를 정리한 visionOS 프로젝트입니다.**
 
-> 현재 상태: Apple Vision Pro(M2, `RealityDevice14,1`, visionOS 27.0.1)에서 2026-12-01~02 실기 확인을 마쳤습니다(기기 반납 2026-12-02). 실측 데이터·그래프는 [docs/evidence/device-2026-12-01/](docs/evidence/device-2026-12-01/)에, 항목별 기기 확인 상태(완료·건너뜀·미확인)는 [docs/HANDOFF.md](docs/HANDOFF.md)에 정리되어 있습니다.
+> 현재 상태: **v1.0.0 기기 검증판**(2026-12-05). Apple Vision Pro(M2, `RealityDevice14,1`, visionOS 27.0.1)에서 2026-12-01~02 실기 확인을 마쳤습니다(기기 반납 2026-12-02). 실측 데이터·그래프는 [docs/evidence/device-2026-12-01/](docs/evidence/device-2026-12-01/)에, 항목별 기기 확인 상태(완료·건너뜀·미확인)는 [docs/HANDOFF.md](docs/HANDOFF.md)에 정리되어 있습니다.
+>
+> 반납 뒤에는 실기에서 찾은 문제를 고쳤습니다: splat 깊이 단계 기본 켬, 흐린 테두리·잔상 픽셀에도 깊이를 남기는 Edge depth, 추적 회복 직후 바닥 높이 튐 보류, Head ray 핀치 확정 등. 이 변경은 단위 테스트·Mac 하네스·visionOS 시뮬레이터까지 확인했고, **기기에서의 효과는 아직 확인하지 못했습니다**(HANDOFF '기기 미확인 목록'). 변경 목록은 [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -100,7 +102,7 @@ LifeSize4D/
 
 ### 1. 단위 테스트 (서명 불필요)
 ```bash
-# Renderer(98개) + Packages/ScenePath(45개) + Packages/SpaceModel(27개)
+# Renderer(110개) + Packages/ScenePath(45개) + Packages/SpaceModel(32개)
 ./tools/verify.sh
 
 # Python 분석 스크립트 단위 테스트
