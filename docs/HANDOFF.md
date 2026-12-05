@@ -57,6 +57,7 @@
     - 흐린 테두리가 손을 가리는 범위가 조금 커진 것이 보이는지.
 
 ## 실행 방법 (지금 상태로)
+- **추적 회복 바닥 높이(#51)**. 기존에 감지한 바닥에서 10cm를 넘는 회복 직후 변화만 1.5초 안정될 때까지 보류한다. 0.669m·109프레임 회귀를 단위 테스트로 확인했다. **기기 미확인**. 실제 평면 감지에서 재현하면 `tracking:`, `floor: deferring recovery height`, 후속 `frame`의 바닥 높이를 함께 확인한다.
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
 - 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 106개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 27개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`
