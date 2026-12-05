@@ -56,6 +56,7 @@ final class FrameRenderer: @unchecked Sendable {
     /// Last applied world placement and the source of its floor height.
     private var renderedPlacement = RenderedPlacement()
     private var renderedFloorSource: WorldSensing.FloorSource = .unknown
+    private var floorRecovery = FloorRecovery()
     /// Renderer objects: the placed object (the window values) and the translucent ghost of the saved original
     /// (issue #9). The ghost always exists and has opacity 0 while it is off, so the switch never reallocates.
     private static let placedObjectIndex = 0
@@ -290,10 +291,18 @@ final class FrameRenderer: @unchecked Sendable {
             // A held "Place in front of me" is dropped (#39); one placed this same frame is overridden, and said so.
             placementTracking.acceptRestoredPlacement(state: state, overridesPlacement: tracking.placeReason != nil)
         }
+        let floorDecision = floorRecovery.step(tracking: tracking.tracking, sensedY: sensedFloor.y,
+                                               renderedY: renderedPlacement.floorY,
+                                               hadDetectedFloor: renderedFloorSource == .planeDetection, time: presentation)
+        if floorDecision == .deferLargeChange {
+            appLog(String(format: "floor: deferring recovery height %.3f m (keeping %.3f m)",
+                          sensedFloor.y, renderedPlacement.floorY))
+        }
+        let applyFloor = floorDecision == .accept
         let didResumePlacement = renderedPlacement.update(tracking: tracking.tracking, anchor: placementAnchor,
-                                                            pose: placement.pose, ghostPose: placement.ghostPose,
-                                                            floorY: sensedFloor.y)
-        if canApplyPlacement { renderedFloorSource = sensedFloor.source }
+                                                           pose: placement.pose, ghostPose: placement.ghostPose,
+                                                           floorY: applyFloor ? sensedFloor.y : renderedPlacement.floorY)
+        if applyFloor { renderedFloorSource = sensedFloor.source }
         let floor = (y: renderedPlacement.floorY, source: renderedFloorSource)
         let place = renderedPlacement.object
         let ghostPlace = renderedPlacement.ghost
