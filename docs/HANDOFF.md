@@ -183,6 +183,10 @@ Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 대상을 Vision Pro로(팀·�
 - 시뮬레이터 카메라(머리 (0,0,0), 정면)는 약 3 m 안쪽 바닥을 못 본다 → 바닥 점·격자를 보려면 표시점·오브젝트를 3 m 넘게 둔다(이슈 #11).
 - 창의 Debug를 펼치면 창이 시뮬레이터 화면보다 길어진다(아래 'Hand joint log'의 상태 줄이 잘림, 이슈 #13). 기기에서는 창을 옮겨 본다.
 
+## 2026-12-05 (Codex) — 이슈 #39 등록 CSV 헤더
+
+- **바닥 등록 CSV 파일 찾기(#39)**. `Documents/registration.csv`의 헤더가 다르면 기존 파일을 보존한다. 현재 헤더와 같은 `registration-<UTC시각>.csv`를 쓰거나 처음이면 만든다. 분석 도구에는 보고 싶은 파일을 명시한다. **기기 미확인**. 실제 기기 앱 업그레이드의 Documents 유지 여부는 확인하지 않았다.
+
 ## 2026-12-01 (Opus 5.5) 바꾼 파일 — 이슈 #39 앞 건(복원과 보류 요청)
 - `Renderer/Sources/SplatCore/PlacementHold.swift`(`acceptRestoredPlacement`), `Renderer/Tests/SplatCoreTests/PlacementHoldTests.swift`(4개 추가)
 - 연결만: `App/LifeSize4D/TrackingHold.swift`(`PlacementTrackingMonitor.acceptRestoredPlacement` — 로그·창 상태), `FrameRenderer.swift`(복원 블록 1줄), `FloorRegistrationModel.swift`(시험 훅 `restore@<초>`)
