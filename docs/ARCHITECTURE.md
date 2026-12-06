@@ -32,7 +32,7 @@ flowchart LR
         PD["PlaneDetectionProvider (최대 면적 바닥 y / 미지원 시 가짜 바닥)"]
         SR["SceneReconstructionProvider (방 메시 → OccluderMesh 복사)"]
         EL["EnvironmentLightEstimationProvider (cube 프로브 → RoomLightTracker GPU 평균)"]
-        HT["HandTrackingProvider (기록 시 별도 세션 → HandRecorder, 기기 기록 0행)"]
+        HT["HandTrackingProvider (기록 시 별도 세션 → HandRecorder, 기기 기록 0행·R6-2 건너뜀)"]
     end
 
     subgraph Space["5. 바닥 표시점 로컬 좌표계 (Packages/SpaceModel)"]
@@ -48,7 +48,7 @@ flowchart LR
         SORT["CPU SplatSorter (pos(t) 거리 16비트 계수 정렬 · 보통/잔상 분할 · 무게중심 산출)"]
     end
 
-    subgraph Pass["7. 단일 Metal 렌더 패스 합성 (역방향 Z + 패스 내 memoryless stencil8)"]
+    subgraph Pass["7. 단일 Metal 렌더 패스 합성 (역방향 Z + Edge depth 시 패스 내 memoryless stencil8)"]
         S1["1: SceneExtras.encodeOccluders (방 메시 깊이 · bias 0.03 m · stencil bit 0)"]
         S2["2: 원안 잔상 레이어 (선택 #9: 잔상 → ×0.3 → stencil bit 1 표시)"]
         S3["3: SceneExtras.encodeDecals (접촉 그림자 · 격자 · 바닥 표시점)"]
@@ -87,7 +87,7 @@ flowchart LR
     PLACE --> S3
     SR --> S1
     EL --> LIGHT
-    HT --> HCSV["Documents/hands-*.csv (119열, 기기 0행)"]
+    HT --> HCSV["Documents/hands-*.csv (119열, 기기 기록 0행·R6-2 건너뜀)"]
 
     MARK --> FRAME --> PLACE
     FRAME --> S3
@@ -163,7 +163,7 @@ flowchart LR
 | `FloorRegistrationControls.swift` | 접힌 `Floor marks` 그룹에서 입력 방식(Pinch / Head ray), 표시점 지정·저장·복원 버튼, 상태 줄, 추적 제한 중 복원 대기 문구(#48)를 제공한다. |
 | `RoomLight.swift` | `EnvironmentProbeAnchor` 큐브 텍스처를 별도 커맨드 큐에서 GPU 평균해 `SharedRenderState`의 `AmbientLightEstimator`로 전달한다. |
 | `FrameRecorder.swift` | `LS4D_CSV=1`일 때 조건 변경 게이트와 직렬 유틸리티 큐 파일 I/O로 `Documents/frames-*.csv`(13열 + `#` 헤더)를 기록한다. |
-| `HandRecorder.swift` | 기록 중에만 별도 `ARKitSession` + `HandTrackingProvider`를 열어 양손 관절 27개 업데이트를 `Documents/hands-*.csv`(119열)에 기록한다(기기 기록 0행). |
+| `HandRecorder.swift` | 기록 중에만 별도 `ARKitSession` + `HandTrackingProvider`를 열어 양손 관절 27개 업데이트를 `Documents/hands-*.csv`(119열)에 기록한다(기기 기록 0행, R6-2 건너뜀). |
 | `HandRecordingControls.swift` | Debug 안 `Hand joint log`에서 조명·반지·소매 조건 태그 선택, Start/Stop 버튼, 실시간 행 수를 표시한다. |
 | `ControlView.swift` | 촬영 모드 기본 창(재열기 버튼·재생/`t`·배치·색감 및 Auto 토글·접힌 `Floor marks`·접힌 `Debug`)을 구성한다. |
 | `PlacementControls.swift` | 거리·X·Z·Yaw 슬라이더, 최소 앞 거리 경고, `Place in front of me`, 추적 상태, `Save original/revision`, `Original ↔ Revision`, `Ghost at original`을 제공한다. |
@@ -217,13 +217,13 @@ flowchart LR
 | 항목 | macOS `SplatHarness` / `swift test` | visionOS 시뮬레이터 (27.2 실측) | Apple Vision Pro 기기 (M2, visionOS 27.0.1 실기 2026-12-01\~02) |
 |---|---|---|---|
 | **렌더 · 최적화** | PSNR 62.1\~68.6 dB, 정렬 0.30 ms, GPU 4.5\~4.7 ms(깊이 끔 2.66 ms, 컬링 3.30 ms, 잔상 켬 6.65\~6.70 ms, M3 Pro 1920²×2); 깊이 컬링 차이 13\~42 px / 1.8만\~10만 px; Edge depth(#50): 끔 39파일 바이트 동일, 켬 10개 출력 모두 `alpha > 1/255` 중 `depth = 0` **0 px** · 기존 깊이 변경 0 px · GPU +0.02\~0.07 ms(잔상 시 +0.17\~0.20 ms); 단위 테스트 **SplatCore 110 + ScenePath 45 + SpaceModel 32 + Python 21개** 통과 | `layered` 레이아웃, 뷰 1개, 포비에이션 끔, 60 Hz(간격 p50/p95 16.67 ms, `LS4D_CSV=1` 300행 확인); 잔상·배치 전환(16\~71 ms), `#49` 기본 깊이 켬(`depthPass on`) 확인; **Edge depth(#50)는 미지원**(시뮬레이터 Metal의 결합 깊이·스텐실 검증 단언으로 자동 비활성, Debug `Not supported here`) | `layered` 양안 2뷰, 포비에이션 켬, **90 Hz 유지**(Release, `penguin_walk` 60,091개, Render quality 0.50, Block 2 CSV 11개: 유효 간격 2,777개 전 구간 p95 **11.11 ms**, 12 ms 초과 0건, 전 행 `nominal`; 300프레임 × 3 GPU p95 깊이 끔 **7.51\~7.60 ms**, 켬 **7.93\~8.90 ms**, 켬+컬링 **7.86\~8.71 ms**). 방 메시 가림·접촉 그림자(약함)·손 앞뒤 가림·`Solid` 클립 끝 억제·원안 잔상 반투명 표시 확인. 배경 방 메시 없는 곳에서 깊이 0 픽셀이 사각 블록으로 빠지는 합성기 한계 발견. 반납 뒤 변경(`#49` 1.0.0 기본 부팅, `#50` Edge depth 실기 효과·스텐실 조합)은 **기기 미확인** |
-| **ARKit · 공간 · 조명 · 손** | `--world` 가짜 바닥 + `--extras` 테스트 상자; `AmbientLightTests` 16개 · `FloorRecoveryTests`(`0.669 m × 109프레임` 재현) · `EdgeDepthTests` 8개 통과 | `world = true`, `plane/mesh/hand/light = false` → 가짜 바닥 + `LS4D_TEST_BOX=1`; 추적 보류(`LS4D_TRACKING_TEST=4`), 보류 중 복원·안내(`restore@5`, #39 · #48), 표시점 복원(`LS4D_MARKS`, 기대값과 0.38 mm 이내), CSV 헤더 회전(#39), 관절 27개 순서 일치 확인 | `ARKit support` 전 항목 `true`. `planeDetection` 바닥 접지(`penguin_walk` `realHeightM = 1.0 m` 1:1 확정, 줄자 약 1.1 m). 방 조명 수동 보정(주광색 형광등 `−0.5 EV` · `+0.20` · `×1.00`) 및 `Auto (room light)` 지연 후 2\~3단계 이산 적용(어두운 방 `−2.00 EV` 하한 포화) 확인. **카메라 가림 8회 모두 `noAnchor`**(`limited` 0회, 세션 끝 미회복 1건 별도), 8회 모두 X/Z `(1.68, −0.77)` m·yaw `−90.5°` 유지, 첫 회복 바닥 높이 `+0.669 m` × 109프레임(약 1.21 s) 튐 뒤 `+0.001 m` 복귀(나머지 7회 ±3 cm). 두 점 정합(물리 기준점 정합, SLAM 아님, `registration.csv` 12행): 같은 실행 재지정 5회 오브젝트 차 **2.32\~2.92 cm**, 재실행 첫 지정 기준선 차 6회 **−3.53\~+2.78 cm**, 복원 육안 확인(`window check 0.0 mm`, 줄자 실측 건너뜀). `HandRecorder` 기기 기록 **0행**(R6-2 생략). 반납 뒤 변경(`#51` 회복 바닥 보류, `#52` Head ray 핀치, `#41`·`#39`·`#48` 제한 중 조작·복원 안내·CSV 회전)은 **기기 미확인** |
+| **ARKit · 공간 · 조명 · 손** | `--world` 가짜 바닥 + `--extras` 테스트 상자; `AmbientLightTests` 16개 · `FloorRecoveryTests`(`0.669 m × 109프레임` 재현) · `EdgeDepthTests` 8개 통과 | `world = true`, `plane/mesh/hand/light = false` → 가짜 바닥 + `LS4D_TEST_BOX=1`; 추적 보류(`LS4D_TRACKING_TEST=4`), 보류 중 복원·안내(`restore@5`, #39 · #48), 표시점 복원(`LS4D_MARKS`, 기대값과 0.38 mm 이내), CSV 헤더 회전(#39), 관절 27개 순서 일치 확인 | `ARKit support` 전 항목 `true`. `planeDetection` 바닥 접지(`penguin_walk` `realHeightM = 1.0 m` 1:1 확정, 줄자 약 1.1 m). 방 조명 수동 보정(주광색 형광등 `−0.5 EV` · `+0.20` · `×1.00`) 및 `Auto (room light)` 지연 후 2\~3단계 이산 적용(어두운 방 `−2.00 EV` 하한 포화, `R2_console.txt`) 확인. **카메라 가림 8회 모두 `noAnchor`**(`limited` 0회, 세션 끝 미회복 1건 별도), 8회 모두 X/Z `(1.68, −0.77)` m·yaw `−90.5°` 유지, 첫 회복 바닥 높이 `+0.669 m` × 109프레임(약 1.21 s) 튐 뒤 `+0.001 m` 복귀(나머지 7회 ±3 cm). 두 점 정합(물리 기준점 정합, SLAM 아님, `registration.csv` 12행): 같은 실행 재지정 5회 오브젝트 차 **2.32\~2.92 cm**, 재실행 첫 지정 기준선 차 6회 **−3.53\~+2.78 cm**, 복원 육안 확인(`window check 0.0 mm`, 줄자 실측 건너뜀). `HandRecorder` 기기 기록 **0행**(R6-2 건너뜀). 반납 뒤 변경(`#51` 회복 바닥 보류, `#52` Head ray 핀치, `#41`·`#39`·`#48` 제한 중 조작·복원 안내·CSV 회전)은 **기기 미확인** |
 
 - **반납 뒤 변경(R3)과 기기 미확인 항목**: Vision Pro 반납(2026-12-02) 이후 반영한 `#49`·`#50`·`#51`·`#52`·`#48`·`#39`·`#66`은 모두 단위 테스트·Mac 하네스·시뮬레이터까지만 확인했으며 **기기 미확인**이다. 항목별 변경·확인 방법과 재대여 시 검증 순서는 [HANDOFF.md](HANDOFF.md)의 **'반납 뒤 바꾼 것(R3)'** 및 **'기기 미확인 목록'**에 정리되어 있다.
 
 ### 남은 미결·미연결 항목 (2026-12-06, 기기 반납 뒤 기준)
 - `Packages/ScenePath`: **앱 미연결**(`SpaceModel`을 통한 `intersectFloor`만 연결). `FollowWalk`(이슈 #14, 0단계 Mac 하네스 루프 경계 비교 [evidence/issue-14/penguin-walk-loop.png](evidence/issue-14/penguin-walk-loop.png))와 손 경로 그리기는 보류(`on-hold`, D82) 상태다.
-- `HandRecorder`(이슈 #13): 코드는 앱에 연결되어 있으나 2026-12-02 R6-2 사용자 판단으로 생략해 **기기 기록 0행**이다(손 관절 기록 도구만 있고 제스처 인식은 미구현).
+- `HandRecorder`(이슈 #13): 코드는 앱에 연결되어 있으나 2026-12-02 R6-2 사용자 판단으로 건너뛰어 **기기 기록 0행**이다(손 관절 기록 도구만 있고 제스처 인식은 미구현).
 - 시스템이 몰입 공간을 닫은 뒤 창 재열기 동기화(이슈 #23): 기기 재현 절차([HANDOFF.md](HANDOFF.md) 10번)를 실행하지 못해 `needs-device`로 보류 중이다.
 - E-2 움직이는 천 자산(이슈 #20 · Draft PR #21)과 R3 교차 리뷰 🟡 후속 후보 6건(이슈 #68): 모두 `on-hold` 상태다.
 - 반납 뒤 R3 수정의 실기 검증: 기기 반납으로 미확인이며, 재대여 시 [HANDOFF.md](HANDOFF.md) **'기기 미확인 목록'** 순서로 진행한다.
