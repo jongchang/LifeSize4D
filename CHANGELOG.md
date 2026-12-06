@@ -14,6 +14,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - README·HANDOFF에서 [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)와 첨부 데모 영상 2개로 링크한다('첨부 예정' 문구 정리, 이슈 #70)
 - 기기에서 어두운 방일 때 자동 노출 보정이 하한 `−2.00 EV`에 걸린 사실(`R2_console.txt`, Auto를 적용한 room light 로그 35줄 중 11줄)을 기준 문서인 HANDOFF '측정값'과 `docs/evidence/device-2026-12-01/README.md` 2-5절에 적는다. 같은 README와 ARCHITECTURE에서 범위 표시 `~`가 취소선으로, 굵게 `**`가 글자 그대로 보이던 곳도 고친다(이슈 #76)
 - 나머지 문서도 GitHub에서 제대로 보이게 고친다: README 굵게 5곳, DESIGN 굵게 3곳·취소선 16곳, `Packages/ScenePath/README.md` 굵게 1곳, INTERACTION·BRIEF·SPLATV_SPEC·ai-log-before-git 취소선 각 1곳. 범위 표시는 `\~`로, 굵게는 안쪽으로 옮겼고 글 내용은 그대로다(이슈 #78)
+- README 정보 위계·문체·경계 정리(이슈 #80): 상단에 '핵심 실측 요약' 6행 표와 검증 경계 콜아웃을 두고, 중복된 '왜 옮겼나' 7개 불릿을 '7대 실공간 정합 · 렌더링 과제' 표로 통합했다. '검증 범위 및 한계'(실기 확인 완료 vs 반납 후 기기 미확인)와 '출처 · 기여 경계 · AI 협업 방식'(1인 단독 범위 · 타사 코드 비복제 · 멀티 에이전트 분담)을 분리하고 내부 기호(`D84 ①`·`G1`·`R6-2`)를 정리했으며 Python 단위 테스트 개수(`21개`)를 명시했다
 
 ## [1.0.0] - 2026-12-05
 
