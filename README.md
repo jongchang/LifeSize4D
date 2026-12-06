@@ -103,7 +103,7 @@ Xcode 27.2 SDK 확인 기준 RealityKit `GaussianSplatResource`는 `position · 
 
 ## 구조
 
-전체 데이터 흐름(Mermaid), 단일 렌더 패스 합성 순서, 모듈별 책임, 시스템 제공 vs 직접 구현 경계는 **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**에 정리되어 있습니다.
+전체 데이터 흐름(Mermaid), 단일 렌더 패스 합성 순서, 모듈별 책임, 시스템 제공 vs 직접 구현 경계는 [**docs/ARCHITECTURE.md**](docs/ARCHITECTURE.md)에 정리되어 있습니다.
 
 ```text
 LifeSize4D/
@@ -195,7 +195,7 @@ python3 tools/plot_tracking_log.py tools/fixtures/tracking-console-synthetic.txt
 ## AI와 함께 만든 방식
 
 - **역할과 통제**: 사람이 문제 정의·범위·설계 승인·기기 확인·PR 머지를 책임지고, 구현과 분석 도구·문서화는 에이전트별 담당 라벨(`agent:claude`, `agent:codex`, `agent:gemini`)을 나누어 독립 `git worktree`에서 진행합니다.
-- **운영 규칙**: 저장소 워크플로와 코딩·검증 기준은 **[CLAUDE.md](CLAUDE.md)**와 **[AGENTS.md](AGENTS.md)**에 고정되어 있습니다(이슈 1개 = 작업 1개, Conventional Commits, PR 템플릿, `tools/verify.sh`, 교차 리뷰 후 사람 검수 Squash merge).
+- **운영 규칙**: 저장소 워크플로와 코딩·검증 기준은 [**CLAUDE.md**](CLAUDE.md)와 [**AGENTS.md**](AGENTS.md)에 고정되어 있습니다(이슈 1개 = 작업 1개, Conventional Commits, PR 템플릿, `tools/verify.sh`, 교차 리뷰 후 사람 검수 Squash merge).
 - **투명한 변경·검증 추적**:
   - 모든 기능·도구·문서 변경은 [GitHub Pull Requests](https://github.com/jongchang/LifeSize4D/pulls)에서 `AI 활용 기록`(사람이 정한 것 / AI에게 맡긴 것 / 고치거나 거절한 것)과 `🔴 / 🟡 / 🟢` 리뷰 결과와 함께 기록합니다.
-  - AI가 낸 코드·주장을 실행 로그·SDK 헤더·실측으로 반증해 수정한 사례는 **[docs/ai-log.md](docs/ai-log.md)**에, 버전 관리 도입 이전(2026-11-17\~18)의 주요 수정 사례는 **[docs/ai-log-before-git.md](docs/ai-log-before-git.md)**에 정리되어 있습니다.
+  - AI가 낸 코드·주장을 실행 로그·SDK 헤더·실측으로 반증해 수정한 사례는 [**docs/ai-log.md**](docs/ai-log.md)에, 버전 관리 도입 이전(2026-11-17\~18)의 주요 수정 사례는 [**docs/ai-log-before-git.md**](docs/ai-log-before-git.md)에 정리되어 있습니다.

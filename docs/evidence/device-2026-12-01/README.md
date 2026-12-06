@@ -64,6 +64,6 @@
 ### 2-5. 그 밖의 기기 관찰 (`block1_memo.txt`, `block3_memo.txt`, `R2_memo.txt`, `R2_console.txt`, `R6_memo.txt`)
 - **실제 크기(`block1_memo.txt`)**: `realHeightM = 1.0 m` 설정으로 세운 펭귄을 줄자로 잰 높이 약 **1.1 m**.
 - **색감(`block3_memo.txt`, `R2_memo.txt`)**: 주광색 형광등 방 기준 수동 보정값 `Exposure −0.5 EV`, `Temperature +0.20`, `Saturation ×1.00`. `Auto (room light)`는 밝기 변화 감지 후 지연이 있으며 연속 대신 2\~3단계 이산적으로 적용됨.
-- **자동 노출 하한 포화(`R2_console.txt`)**: 조명을 어둡게 한 두 구간에서 자동 노출 보정이 하한 **−2.00 EV**에 걸려 멈춤. `room light` 로그 50줄 중 11줄(모두 `applied`)이 `auto -2.00 EV`이고, 그때 `log2 L`은 **−6.29\~+3.15**로 기준 `+9.22`보다 6 EV 넘게 낮음. 하한은 코드 범위 `AmbientLightEstimator.exposureEVRange`(−2\~+1 EV)라, 기준보다 2 EV 넘게 어두워진 만큼은 보정하지 않음.
+- **자동 노출 하한 포화(`R2_console.txt`)**: 조명을 어둡게 한 두 구간에서 자동 노출 보정이 하한 **−2.00 EV**에 걸려 멈춤. `room light` 로그 50줄 가운데 Auto를 적용한(`applied`) 35줄 중 11줄이 `auto -2.00 EV`이고(앞 15줄은 Auto를 켜기 전 `off`), 그때 `log2 L`은 **−6.29\~+3.15**로 기준 `+9.22`보다 6 EV 넘게 낮음. 하한은 코드 범위 `AmbientLightEstimator.exposureEVRange`(−2\~+1 EV)라, 기준보다 2 EV 넘게 어두워진 만큼은 보정하지 않음.
 - **원안 잔상(`R6_memo.txt`)**: `Ghost at original`을 켜면 실제 방 위에서 반투명하게 표시되며 너머 가구가 비쳐 보임(`r6_ghost*`).
 - **남은 한계**: 가구 관통(`r5_penetration*`), 왕복 재생(`pingpong`)에 따른 뒤로 걷기(`r5_pingpong`).

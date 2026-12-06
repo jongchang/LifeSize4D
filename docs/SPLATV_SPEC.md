@@ -24,7 +24,7 @@
 | 14 | ω2,ω3 |
 | 15 | trbf_center, trbf_scale (half; scale은 exp 적용값) |
 
-- 시간 t ∈ [0,1]에서의 평가 (웹 셰이더 `viewer/web_viewer_final/hybrid.js` 350~440행과 동일):
+- 시간 t ∈ [0,1]에서의 평가 (웹 셰이더 `viewer/web_viewer_final/hybrid.js` 350\~440행과 동일):
   - `dt = t - trbf_center`
   - `topacity = exp(-(dt / trbf_scale)^2)`; `topacity < 0.02`면 그리지 않음
   - `pos(t) = p + (m0,m1,m2)·dt + (m3,m4,m5)·dt² + (m6,m7,m8)·dt³`
@@ -43,15 +43,15 @@
 | bear.splatv | 58,368 | 0.94 × 1.15 × 0.58 | |
 | cat_rotate.splatv | 57,344 | 1.53 × 1.12 × 0.33 | |
 | seal.splatv | 52,224 | 1.84 × 1.14 × 0.74 | |
-| (그 밖) bear2, penguin_slide, fluffy_fur, `asset/real/penguin_jump (1).splatv` | 3.8만~7.5만 추정 | | |
+| (그 밖) bear2, penguin_slide, fluffy_fur, `asset/real/penguin_jump (1).splatv` | 3.8만\~7.5만 추정 | | |
 | **쓰지 말 것**: pikachu_v2, nemo, grok | | | 저작권 캐릭터 |
-- 모든 오브젝트: trbf_center 0~0.5, trbf_scale 0.5 고정, 스케일 중앙값 3~9 mm(파일 단위).
+- 모든 오브젝트: trbf_center 0\~0.5, trbf_scale 0.5 고정, 스케일 중앙값 3\~9 mm(파일 단위).
 - 파일 단위는 미터가 아님(생성형 파이프라인 SV4D·SC4D·4DGaussians 출력을 정규화한 값). **실제 크기는 자산별 메타데이터로 준다(BRIEF 4.2).**
 
 ## 2. `.splat` (정적 3DGS, 배경)
 - splat 하나당 32바이트: `float32 pos[3]` · `float32 scale[3]`(선형) · `uint8 rgba[4]` · `uint8 rot[4]` (`(v-128)/128` → 쿼터니언)
 - 배경 자산: `viewer/asset/map_normalized2.splat` 3,699,589개 · `icemap.splat` 2,000,000개 · `scene_0.splat` 2,109,568개 → **Vision Pro에서는 줄여야 함**(BRIEF 5.3).
-- 원본은 World Labs(Marble) SPZ → `.splat` 변환(`viewer/convert_spz_to_splat.py`). 웹은 시점마다 CPU 워커에서 정렬(`hybrid.js` 61~98행, 16비트 카운팅 정렬).
+- 원본은 World Labs(Marble) SPZ → `.splat` 변환(`viewer/convert_spz_to_splat.py`). 웹은 시점마다 CPU 워커에서 정렬(`hybrid.js` 61\~98행, 16비트 카운팅 정렬).
 
 ## 3. 경로 JSON (`*_path.json`)
 - `{"type":"bezier_object_path","settings":{"duration":5,…},"controlPoints":[{"id":3,"position":[x,y,z]},…]}`
