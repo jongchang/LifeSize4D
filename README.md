@@ -2,7 +2,7 @@
 
 Custom Metal + `CompositorServices` renderer for Apple Vision Pro that composites dynamic 4D Gaussian Splatting (`.splatv`) assets into passthrough space at 1:1 physical scale (90 Hz stereo).
 
-팀 프로젝트 「Dynamic Scene Creator」의 2D 웹 뷰어에 머물던 동적 4DGS(`.splatv`) 자산을 Apple Vision Pro 패스스루 실공간에 1:1 물리 치수로 세우고, 양안 렌더링·실물 가림·공간 정합 과제를 구현·계측한 visionOS 프로젝트입니다. 범용 3D 저작·편집기나 배치 검수 도구를 표방하지 않으며, 정적 버퍼만 지원하는 RealityKit 기본 스플랫 렌더러의 한계를 넘어 동적 스플랫이 실제 방 안에 놓이기 위한 조건을 검증합니다.
+팀 프로젝트 「Dynamic Scene Creator」의 2D 웹 뷰어에 머물던 동적 4DGS(`.splatv`) 자산을 Apple Vision Pro 패스스루 실공간에 1:1 물리 치수로 배치하고, 정적 버퍼만 지원하는 RealityKit 기본 스플랫 렌더러 대신 커스텀 파이프라인으로 양안 렌더링·실물 가림·공간 정합 과제를 구현·계측한 visionOS 프로젝트입니다. 동적 스플랫이 실제 방 안에 놓이기 위한 조건 검증에 집중하며, 범용 3D 저작·편집기나 배치 검수 도구는 표방하지 않습니다.
 
 [![실제 거실에 1:1 크기로 선 4DGS 펭귄(발은 앞 탁자에 가려짐) — Apple Vision Pro 실기 캡처](docs/media/hero_penguin_room.jpg)](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)
 
@@ -10,14 +10,14 @@ Custom Metal + `CompositorServices` renderer for Apple Vision Pro that composite
 
 ## 핵심 검증 결과
 
-기기 수치는 **2026-12-01\~02 반납 전 Release 빌드**(Apple Vision Pro M2, visionOS 27.0.1, 전 구간 발열 `nominal`) 측정값입니다.
+기기 수치는 **2026-12-01\~02 반납 전 빌드**(Apple Vision Pro M2, visionOS 27.0.1)에서 측정했습니다.
 
 | 항목 | 측정 수치 | 측정 환경 · 조건 |
 | --- | --- | --- |
-| **기기 프레임 간격** | **90 Hz**, 간격 p95 **11.11 ms** (`12 ms` 초과 **0 / 2,777**) | 반납 전 Release, `60,091` splats, Render quality `0.50`, 포비에이션 켬, 양안 단일 텍스처 배열(`layered`), CSV 11개 |
-| **기기 GPU 시간** | p95 **7.51\~8.90 ms** (깊이 패스 끔 **7.51\~7.60** / 켬 **7.93\~8.90** / 켬+컬링 **7.86\~8.71 ms**) | 반납 전 Release(깊이 켬은 Debug 토글), 조건별 `300`프레임 × 3구간 ([frames_summary.md](docs/evidence/device-2026-12-01/frames_summary.md)) |
-| **추적 상실 보류** | 회복 **8/8**(`noAnchor`, 월드 앵커 소실)에서 수평 위치(X/Z)·방향(yaw) 유지 | `limited` 0회, 8회 모두 `(1.68, −0.77)` m · `yaw −90.5°` 유지; 첫 회복 직후 바닥 `+0.669 m` 튐(`109`프레임, 약 `1.2 s`) 포착 |
-| **물리 기준점 정합** | 재지정 편차 **2.32\~2.92 cm** / 재실행 기준선 차 **−3.53\~+2.78 cm** | **물리 기준점 기반 로컬 좌표계 정합**(SLAM·VIO 아님), 기기 `registration.csv`(12행: 재지정 5회·재실행 6회) |
+| **기기 프레임 간격** | **90 Hz**, 간격 p95 **11.11 ms** (`12 ms` 초과 **0 / 2,777**) | 반납 전 Release, `60,091` splats, Render quality `0.50`, 포비에이션 켬, 양안 단일 텍스처 배열(`layered`), 프레임 CSV 11개 전 행 발열 `nominal` |
+| **기기 GPU 시간** | p95 **7.51\~8.90 ms** (깊이 패스 끔 **7.51\~7.60** / 켬 **7.93\~8.90** / 켬+컬링 **7.86\~8.71 ms**) | 반납 전 Release(깊이 켬은 Debug 토글, 프레임 CSV 11개 전 행 `nominal`), 조건별 `300`프레임 × 3구간 ([frames_summary.md](docs/evidence/device-2026-12-01/frames_summary.md)) |
+| **추적 상실 보류** | 회복 **8/8**(해당 프레임 기기 포즈 미수신, `noAnchor`)에서 수평 위치(X/Z)·방향(yaw) 유지 | `limited` 0회, 8회 모두 `(1.68, −0.77)` m · `yaw −90.5°` 유지; 첫 회복 직후 바닥 `+0.669 m` 튐(`109`프레임, 약 `1.2 s`) 포착 |
+| **물리 기준점 정합** | 재지정 편차 **2.32\~2.92 cm** / 재실행 기준선 차 **−3.53\~+2.78 cm** | **물리 기준점 기반 로컬 좌표계 정합**(SLAM·VIO 아님), 기기 `registration.csv` 12행(8개 세션 — 재지정 비교 5회 · 재실행 기준선 비교 6회) |
 | **기준 렌더 일치도** | PSNR **62.1 / 67.6 / 68.6 dB** (솔리드 `t = 0`: **68.7 dB**) | Mac(M3 Pro) Metal 하네스 vs Python CPU 기준 이미지(`tools/ref_render.py`) 비교 (`t = 0 / 0.25 / 0.5`, `800×800`) |
 | **자동화 테스트** | Swift **187개** (`110` + `45` + `32`) + Python **21개** | `SplatCore` 110 · `ScenePath` 45 · `SpaceModel` 32 · `tools/test_*.py` 21 (서명 불필요) |
 
@@ -187,7 +187,7 @@ python3 tools/plot_tracking_log.py tools/fixtures/tracking-console-synthetic.txt
 ### 1. 팀 프로젝트 출처와 본 저장소 범위
 - **원본 팀 프로젝트**: 부스트캠프 AI Tech 8기 CV-09 최종 프로젝트 「Dynamic Scene Creator」 (5인 팀, 2025-12\~2026-02)
   - 팀 내 본인 담당: 주제 제안, 파이프라인 모듈 구조·단일 CLI 설계 일부, 웹 4DGS 뷰어 및 Scene Composer 개발, AI 협업 개발 흐름 정리
-- **본 저장소(`LifeSize4D`)의 경계**: 팀 프로젝트에서 생성한 동물 `.splatv` 자산(`penguin_walk.splatv` 등)과 웹 뷰어의 4D 평가 수식을 입력으로 재사용하되, 팀 종료 후 **1인 프로젝트**로 분리해 진행했습니다. visionOS용 Metal 4DGS 렌더러(`SplatCore`), 1:1 접지·축 정합, ARKit 방 메시 가림, 깊이 패스·컬링·`Edge depth`, 방 조명 색감 보정, 추적 보류·바닥 회복, 바닥 두 점 정합(`SpaceModel`), 계측·오프라인 검증 하네스를 새로 구성했으며, **문제 정의·범위 및 스케일 확정·설계 승인·Vision Pro 기기 측정·PR 검수 머지는 본인이 맡고 코드·분석 도구·문서 구현은 멀티 에이전트(`Claude Code` · `Codex` · `Gemini`)에 분담**했습니다(아래 3절).
+- **본 저장소(`LifeSize4D`)의 경계**: 팀 프로젝트에서 생성한 동물 `.splatv` 자산(`penguin_walk.splatv` 등)과 웹 뷰어의 4D 평가 수식을 입력으로 재사용하되, 팀 종료 후 **1인 프로젝트**로 분리해 visionOS용 Metal 4DGS 렌더러(`SplatCore`), 1:1 접지·축 정합, ARKit 방 메시 가림, 깊이 패스·컬링·`Edge depth`, 방 조명 색감 보정, 추적 보류·바닥 회복, 바닥 두 점 정합(`SpaceModel`), 계측·오프라인 검증 하네스를 새로 구성했습니다. **범위·설계 승인·기기 실측·PR 머지는 본인이 맡고 코드·도구·문서 구현은 멀티 에이전트에 분담**했습니다(아래 3절).
 - **자산·코드 사용 권한**: 팀원 전원으로부터 팀 4DGS 자산 및 웹 뷰어 코드의 공개·재사용·추가 개발 동의를 받았습니다(2026-11-30). 저작권 캐릭터 자산은 제외하고 동물 자산만 사용합니다.
 
 ### 2. 참고 코드 및 라이선스
