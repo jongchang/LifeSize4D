@@ -17,7 +17,7 @@ Custom Metal + `CompositorServices` renderer for Apple Vision Pro that composite
 | **기기 프레임 간격** | **90 Hz**, 간격 p95 **11.11 ms** (`12 ms` 초과 **0 / 2,777**) | 반납 전 Release, `60,091` splats, Render quality `0.50`, 포비에이션 켬, 양안 단일 텍스처 배열(`layered`), 프레임 CSV 11개 전 행 발열 `nominal` |
 | **기기 GPU 시간** | p95 **7.51\~8.90 ms** (깊이 패스 끔 **7.51\~7.60** / 켬 **7.93\~8.90** / 켬+컬링 **7.86\~8.71 ms**) | 반납 전 Release(깊이 켬은 Debug 토글, 프레임 CSV 11개 전 행 `nominal`), 조건별 `300`프레임 × 3구간 ([frames_summary.md](docs/evidence/device-2026-12-01/frames_summary.md)) |
 | **추적 상실 보류** | 회복 **8/8**(해당 프레임 기기 포즈 미수신, `noAnchor`)에서 수평 위치(X/Z)·방향(yaw) 유지 | `limited` 0회, 8회 모두 `(1.68, −0.77)` m · `yaw −90.5°` 유지; 첫 회복 직후 바닥 `+0.669 m` 튐(`109`프레임, 약 `1.2 s`) 포착 |
-| **물리 기준점 정합** | 재지정 편차 **2.32\~2.92 cm** / 재실행 기준선 차 **−3.53\~+2.78 cm** | **물리 기준점 기반 로컬 좌표계 정합**(SLAM·VIO 아님), 기기 `registration.csv` 12행(8개 세션 — 재지정 비교 5회 · 재실행 기준선 비교 6회) |
+| **물리 기준점 정합** | 재지정 편차 **2.32\~2.92 cm** / 재실행 기준선 차 **−3.53\~+2.78 cm** | **물리 기준점 기반 로컬 좌표계 정합**(SLAM·VIO 아님), 기기 `registration.csv` 12행(앱 실행 7회 — 재지정 비교 5회 · 재실행 기준선 비교 6회) |
 | **기준 렌더 일치도** | PSNR **62.1 / 67.6 / 68.6 dB** (솔리드 `t = 0`: **68.7 dB**) | Mac(M3 Pro) Metal 하네스 vs Python CPU 기준 이미지(`tools/ref_render.py`) 비교 (`t = 0 / 0.25 / 0.5`, `800×800`) |
 | **자동화 테스트** | Swift **187개** (`110` + `45` + `32`) + Python **21개** | `SplatCore` 110 · `ScenePath` 45 · `SpaceModel` 32 · `tools/test_*.py` 21 (서명 불필요) |
 
