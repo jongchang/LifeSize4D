@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-06 (이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
+- 마지막 갱신: 2026-12-06 (이슈 #82 — README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춤: '빌드 및 검증' → '검증 방법', 실행 명령은 아래 '실행 방법'으로, 서명·권리 문장 정리. 이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
 - 작성 모델: Opus 5.5 · Gemini (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -43,7 +43,7 @@
 
 ## 사용자 작업 (Claude가 고치지 않는 것: 서명·기기·런타임)
 - ~~visionOS 27.x 시뮬레이터 런타임 설치~~ → 완료(27.2, 2026-11-18 확인).
-- **서명·번들 ID**: 지금 번들 ID는 임시 `com.example.LifeSize4D`. 기기 빌드 전에 Xcode에서 팀·번들 ID를 바꿔 준다(위 시뮬레이터 명령의 `simctl launch … com.example.LifeSize4D`도 그 ID로 바뀐다).
+- **서명·번들 ID**: 소유자 개인 Apple Developer 계정의 자동 서명(`CODE_SIGN_STYLE = Automatic`, Team ID는 `project.pbxproj`에 있음 — 정상, 4dgs `AGENTS.md` 공통 규칙 13). 번들 ID는 지금 임시 `com.example.LifeSize4D`이고, 출시를 준비할 때 정식 값으로 정한다(D91). 그때 아래 시뮬레이터 명령의 `simctl launch … com.example.LifeSize4D`도 같이 바꾼다.
 - **자산별 `realHeightM` 정하기**: `App/LifeSize4D/Assets/*.meta.json`. **penguin_walk는 1.0 m를 1:1로 확정**(D84 ①, 기기 줄자 약 1.1 m — 0.5\~99.5 백분위 높이라 보이는 윗끝이 더 높음, 추론). 다른 자산은 아직 `null`(앱은 1.0 m로 대체)이고 `suggestedRealHeightM`에 제안값·근거만 있다.
 - 서명 관련 오류: 없음(2026-11-18·12-01 기기 빌드·실행 때 보고 없음).
 
@@ -92,11 +92,12 @@
 
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
-- G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`
+- G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`. 기본 자산 경로는 `../final/…`이라, `../final`이 없는 워크트리에서는 앱 번들 사본을 넘긴다: `zsh tools/g1_check.sh App/LifeSize4D/Assets/penguin_walk.splatv`(README에서 옮김, #82)
 - 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 110개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 32개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`. Python 도구: `python3 -m unittest discover -s tools -p 'test_*.py'` → 21개 통과
 - 기기 자료 분석(Python, matplotlib 필요, 사용법 `tools/fixtures/README.md`): 프레임 `tools/analyze_frames.py`, 두 점 정합 `tools/analyze_registration.py`(줄자 오차는 `--tape-file`. 두 열 CSV면 둘째 열을 cm로 읽고, 빈 값·잘못된 값은 파일과 줄 번호로 알린다 — #66. 미측정이면 옵션을 생략), 추적 보류 시간축 `tools/plot_tracking_log.py`. 기기 결과는 `docs/evidence/device-2026-12-01/`에 이미 만들어 두었다
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
 - Metal 하네스: `cd Renderer && swift run -c release SplatHarness --asset ../../final/pro-cv-finalproject-cv-09/viewer/asset/penguin_walk.splatv --t 0.25 --out ../out/g1/metal_t025`
+  - `../final` 없이 앱 번들 사본으로: `--asset ../App/LifeSize4D/Assets/penguin_walk.splatv --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --world --extras --solid --color linear --t 0.25 --depth-cull --out ../out/preview`(README에서 옮김, #82)
   - 바닥에 세운 실제 크기 + 격자·그림자·상자 가림: `--world --extras --solid --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json --real-height 1.0 --color linear`
   - 접지 숫자: `--ground`, 스테레오: `--stereo`, 성능: `--bench 300 --stereo --size 1920 --world --color linear --focal 1700`
   - 색감 조절: `--exposure 0.5 --temperature 0.5 --saturation 0.5`(배수 · −1\~1 · 배수, 기본 1 · 0 · 1)

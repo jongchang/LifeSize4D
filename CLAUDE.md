@@ -2,6 +2,9 @@
 
 이 파일은 Claude Code가 이 폴더에서 자동으로 읽는 작업 규칙이다. 먼저 `docs/BRIEF.md`(무엇을·왜), `docs/SPLATV_SPEC.md`(데이터 형식), `docs/HANDOFF.md`(지금 어디까지 했나)를 읽어라.
 
+- 사용자 확정 사실(개인 개발·서명, Dynamic Scene Creator 리드·소유·권리)은 4dgs/AGENTS.md 공통 규칙 13을 따른다. 다시 묻거나 경고하지 않는다.
+- README에 쓰는 것과 쓰지 않는 것은 4dgs/AGENTS.md 공통 규칙 14를 따른다.
+
 ## 환경 (사용자 확인, 2026-11-17)
 - Apple Vision Pro: visionOS 27 (대여, 약 2주). Xcode 27.2. 맥북 Apple Silicon(M3 Pro).
 - 원격 GPU 없음. 집 PC(RTX 5080, WSL2 Ubuntu)는 있음 — 새 4DGS 학습이 필요할 때만.
@@ -68,7 +71,7 @@
 
 ### 저장소에 넣지 않는 것
 - `build/`, `out/`, `.build/`, `DerivedData`, `xcuserdata`, `reference/`(타사 코드), 영상(`*.mov`, `*.mp4`)
-- 개인정보·인증서·키. (팀 자산·코드는 사용자가 팀원 전원의 공개·추가 개발 동의를 받음, 2026-11-30) 증거로 남길 작은 파일(PNG·로그 일부)은 `docs/evidence/`로 골라 옮긴다.
+- 개인정보·인증서·키. (권리 관련 사항은 4dgs/AGENTS.md 공통 규칙 13) 증거로 남길 작은 파일(PNG·로그 일부)은 `docs/evidence/`로 골라 옮긴다.
 - 큰 영상과 데모는 GitHub Release에 첨부한다.
 
 ### Swift 스타일 (팀 스타일 가이드에서 가져온 것)
