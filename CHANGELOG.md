@@ -12,7 +12,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 
 ### Changed
 - README·HANDOFF에서 [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)와 첨부 데모 영상 2개로 링크한다('첨부 예정' 문구 정리, 이슈 #70)
-- 기기에서 어두운 방일 때 자동 노출 보정이 하한 `−2.00 EV`에 걸린 사실(`R2_console.txt` room light 로그 50줄 중 11줄)을 기준 문서인 HANDOFF '측정값'과 `docs/evidence/device-2026-12-01/README.md` 2-5절에 적는다. 같은 README와 ARCHITECTURE에서 범위 표시 `~`가 취소선으로, 굵게 `**`가 글자 그대로 보이던 곳도 고친다(이슈 #76)
+- 기기에서 어두운 방일 때 자동 노출 보정이 하한 `−2.00 EV`에 걸린 사실(`R2_console.txt`, Auto를 적용한 room light 로그 35줄 중 11줄)을 기준 문서인 HANDOFF '측정값'과 `docs/evidence/device-2026-12-01/README.md` 2-5절에 적는다. 같은 README와 ARCHITECTURE에서 범위 표시 `~`가 취소선으로, 굵게 `**`가 글자 그대로 보이던 곳도 고친다(이슈 #76)
 
 ## [1.0.0] - 2026-12-05
 
