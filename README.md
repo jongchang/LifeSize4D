@@ -2,7 +2,7 @@
 
 Custom Metal + `CompositorServices` renderer for Apple Vision Pro that composites dynamic 4D Gaussian Splatting (`.splatv`) assets into passthrough space at 1:1 physical scale (90 Hz stereo).
 
-팀 프로젝트 「Dynamic Scene Creator」의 2D 웹 뷰어에 머물던 동적 4DGS(`.splatv`) 자산을 Apple Vision Pro 패스스루 실공간에 1:1 물리 치수로 배치하고, 정적 버퍼만 지원하는 RealityKit 기본 스플랫 렌더러 대신 커스텀 파이프라인으로 양안 렌더링·실물 가림·공간 정합 과제를 구현·계측한 visionOS 프로젝트입니다. 동적 스플랫이 실제 방 안에 놓이기 위한 조건 검증에 집중하며, 범용 3D 저작·편집기나 배치 검수 도구는 표방하지 않습니다.
+팀 프로젝트 「Dynamic Scene Creator」의 2D 웹 뷰어에 머물던 동적 4DGS(`.splatv`) 자산을 Apple Vision Pro 패스스루 실공간에 1:1 물리 치수로 배치하고, 정적 버퍼만 지원하는 RealityKit 기본 스플랫 렌더러 대신 커스텀 파이프라인으로 양안 렌더링·실물 가림·공간 정합 과제를 구현·계측한 visionOS 프로젝트입니다. 동적 스플랫이 실제 방 안에 놓이기 위한 조건 검증에 집중합니다.
 
 [![실제 거실에 1:1 크기로 선 4DGS 펭귄(발은 앞 탁자에 가려짐) — Apple Vision Pro 실기 캡처](docs/media/hero_penguin_room.jpg)](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)
 
@@ -19,7 +19,7 @@ Custom Metal + `CompositorServices` renderer for Apple Vision Pro that composite
 | **추적 상실 보류** | 회복 **8/8**(해당 프레임 기기 포즈 미수신, `noAnchor`)에서 수평 위치(X/Z)·방향(yaw) 유지 | `limited` 0회, 8회 모두 `(1.68, −0.77)` m · `yaw −90.5°` 유지; 첫 회복 직후 바닥 `+0.669 m` 튐(`109`프레임, 약 `1.2 s`) 포착 |
 | **물리 기준점 정합** | 재지정 편차 **2.32\~2.92 cm** / 재실행 기준선 차 **−3.53\~+2.78 cm** | **물리 기준점 기반 로컬 좌표계 정합**(SLAM·VIO 아님), 기기 `registration.csv` 12행(앱 실행 7회 — 재지정 비교 5회 · 재실행 기준선 비교 6회) |
 | **기준 렌더 일치도** | PSNR **62.1 / 67.6 / 68.6 dB** (솔리드 `t = 0`: **68.7 dB**) | Mac(M3 Pro) Metal 하네스 vs Python CPU 기준 이미지(`tools/ref_render.py`) 비교 (`t = 0 / 0.25 / 0.5`, `800×800`) |
-| **자동화 테스트** | Swift **187개** (`110` + `45` + `32`) + Python **21개** | `SplatCore` 110 · `ScenePath` 45 · `SpaceModel` 32 · `tools/test_*.py` 21 (서명 불필요) |
+| **자동화 테스트** | Swift **187개** (`110` + `45` + `32`) + Python **21개** | `SplatCore` 110 · `ScenePath` 45 · `SpaceModel` 32 · `tools/test_*.py` 21 |
 
 > **검증 경계 ([v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0))**: 기기(`RealityDevice14,1`)는 2026-12-02에 반납했습니다. 반납 뒤 반영한 수정(깊이 패스 기본 활성화, `Edge depth`, 회복 직후 바닥 높이 튐 보류, `Head ray` 핀치 확정 등)은 각 항목의 비기기 환경에서만 검증했으며 **실기 미확인**입니다 → [검증 범위 및 한계](#검증-범위-및-한계) · [docs/HANDOFF.md](docs/HANDOFF.md) · [CHANGELOG.md](CHANGELOG.md)
 
@@ -99,7 +99,7 @@ Xcode 27.2 SDK 기준 RealityKit `GaussianSplatResource`는 `position · scale �
 
 ### 2. 검증 증거 및 데이터 그래프 색인
 
-대용량 기기 원본(`out/captures/` 107개)과 전체 콘솔 로그는 저장소 밖에 보관하며, 저장소에는 요약 문서·원시 CSV 사본·데이터 그래프·시뮬레이터 증거를 포함합니다(전체 목록 및 재대여 검증 순서: [docs/HANDOFF.md](docs/HANDOFF.md)).
+대용량 기기 원본(`out/captures/` 107개)과 전체 콘솔 로그는 저장소 밖에 보관하며, 저장소에는 요약 문서·원시 CSV 사본·데이터 그래프·시뮬레이터 증거를 포함합니다(항목별 확인 상태: [docs/HANDOFF.md](docs/HANDOFF.md)).
 
 - **Vision Pro 기기 실측 요약 및 그래프**: [docs/evidence/device-2026-12-01/](docs/evidence/device-2026-12-01/)
   - 90 Hz 프레임·GPU 시간표 및 그래프: `frames_summary.md`, `frame_timings.png`, `abc_comparison.png`
@@ -123,7 +123,7 @@ LifeSize4D/
 ├── App/LifeSize4D/            # visionOS 앱 (CompositorServices, ARKit, 추적 보류/바닥 회복, 표시점 정합, CSV/손 기록, 방 조명, UI)
 ├── Renderer/
 │   ├── Sources/SplatCore/     # 공용 Metal 4DGS 렌더러, 셰이더, 접지, 정렬, 배치, 잔상, 깊이 컬링, Edge depth, 조명, 텔레메트리
-│   ├── Sources/SplatHarness/  # macOS CLI 검증·벤치마크·보폭·잔상·깊이 컬링·Edge depth 하네스 (서명 불필요)
+│   ├── Sources/SplatHarness/  # macOS CLI 검증·벤치마크·보폭·잔상·깊이 컬링·Edge depth 하네스
 │   └── Tests/SplatCoreTests/  # SplatCore 단위 테스트 (110개)
 ├── Packages/
 │   ├── SpaceModel/            # 바닥 두 표시점 로컬 좌표계·지정 상태 기계·편차 CSV·레이아웃 저장 v1 (32개 테스트)
@@ -136,49 +136,17 @@ LifeSize4D/
 
 ---
 
-## 빌드 및 검증
+## 검증 방법
 
-### 요구 환경
-- macOS (Apple Silicon), Xcode 27.2, visionOS 27.2 시뮬레이터 런타임
-- 배포 대상: **visionOS 27.0** (기기 실행 시 Apple Vision Pro visionOS 27 필요)
+| 층 | 무엇을 확인했나 | 근거 |
+| --- | --- | --- |
+| Swift 단위 테스트 | **187개** — 렌더러 코어(`SplatCore`) 110 · 경로·상호작용(`ScenePath`) 45 · 바닥 표시점 좌표계(`SpaceModel`) 32 | [SplatCoreTests](Renderer/Tests/SplatCoreTests/) · [ScenePathTests](Packages/ScenePath/Tests/ScenePathTests/) · [SpaceModelTests](Packages/SpaceModel/Tests/SpaceModelTests/) |
+| Python 단위 테스트 | **21개** — 두 점 정합 CSV·추적 로그 분석과 깊이 커버리지 검사 스크립트 | [tools/](tools/)의 `test_*.py` · [합성 fixture](tools/fixtures/) |
+| Mac Metal 하네스 vs CPU 기준 렌더 | 앱과 같은 셰이더를 쓰는 macOS 하네스 출력을 Python 기준 렌더러와 PSNR로 대조: **62.1 / 67.6 / 68.6 dB**(`t = 0 / 0.25 / 0.5`) | [DESIGN.md](docs/DESIGN.md) 7절 'G1 결과' |
+| visionOS 시뮬레이터 | 27.2 시뮬레이터 빌드·실행, 프레임 CSV와 기본 깊이 패스 로그 확인(`Edge depth`는 시뮬레이터 미지원이라 꺼진 경로로 실행) | [프레임 계측(issue-4)](docs/evidence/issue-4/) · [기본 깊이 켬(issue-49)](docs/evidence/issue-49/) · [ARCHITECTURE.md](docs/ARCHITECTURE.md) 5절 |
+| 기기 실측 | Apple Vision Pro(M2, visionOS 27.0.1), 2026-12-01\~02: 프레임·GPU 시간, 추적 보류, 두 점 정합 | [기기 실측 요약](docs/evidence/device-2026-12-01/) |
 
-### 1. 단위 테스트 (서명 불필요)
-```bash
-# Swift 단위 테스트: Renderer(110개) + Packages/ScenePath(45개) + Packages/SpaceModel(32개)
-./tools/verify.sh
-
-# Python 분석 스크립트 단위 테스트 (21개)
-python3 -m unittest discover -s tools -p "test_*.py" -v
-```
-
-### 2. macOS 하네스 및 기준 렌더 대조 (서명 불필요)
-```bash
-# Python CPU 기준 렌더러 vs Metal 하네스 PSNR 검증
-zsh tools/g1_check.sh App/LifeSize4D/Assets/penguin_walk.splatv
-
-# 단일 프레임 렌더 / 깊이 컬링 검증 (예시)
-cd Renderer
-swift run -c release SplatHarness \
-  --asset ../App/LifeSize4D/Assets/penguin_walk.splatv \
-  --meta ../App/LifeSize4D/Assets/penguin_walk.meta.json \
-  --world --extras --solid --color linear --t 0.25 --depth-cull --out ../out/preview
-```
-
-### 3. 데이터 분석 및 그래프 스크립트 (Python)
-```bash
-# matplotlib 환경에서 합성 fixture 검증 (상세 사용법: tools/fixtures/README.md)
-python3 tools/analyze_frames.py tools/fixtures/frames-synthetic-*.csv
-python3 tools/analyze_registration.py tools/fixtures/registration-synthetic.csv --tape-cm 1.5 2.0 1.0 2.5 1.5
-python3 tools/plot_tracking_log.py tools/fixtures/tracking-console-synthetic.txt
-```
-
-### 4. visionOS 시뮬레이터 빌드 (서명 불필요)
-```bash
-./tools/verify.sh --sim
-```
-
-### 5. Apple Vision Pro 기기 빌드 (개인 서명 설정)
-저장소에는 인증서·개발자 팀 설정을 포함하지 않으며 기본 Bundle Identifier는 임시값(`com.example.LifeSize4D`)입니다. Xcode에서 `App/LifeSize4D.xcodeproj`를 열고 `LifeSize4D` 타깃의 **Signing & Capabilities**에서 본인 **Development Team**과 고유 **Bundle Identifier**를 지정한 뒤 페어링된 기기로 빌드합니다(기기 점검 순서: [docs/HANDOFF.md](docs/HANDOFF.md)).
+개발 환경: Xcode 27.2, visionOS 27.2 SDK(배포 대상 visionOS 27.0), Apple Silicon Mac(M3 Pro).
 
 ---
 
@@ -186,9 +154,8 @@ python3 tools/plot_tracking_log.py tools/fixtures/tracking-console-synthetic.txt
 
 ### 1. 팀 프로젝트 출처와 본 저장소 범위
 - **원본 팀 프로젝트**: 부스트캠프 AI Tech 8기 CV-09 최종 프로젝트 「Dynamic Scene Creator」 (5인 팀, 2025-12\~2026-02)
-  - 팀 내 본인 담당: 주제 제안, 파이프라인 모듈 구조·단일 CLI 설계 일부, 웹 4DGS 뷰어 및 Scene Composer 개발, AI 협업 개발 흐름 정리
-- **본 저장소(`LifeSize4D`)의 경계**: 팀 프로젝트에서 생성한 동물 `.splatv` 자산(`penguin_walk.splatv` 등)과 웹 뷰어의 4D 평가 수식을 입력으로 재사용하되, 팀 종료 후 **1인 프로젝트**로 분리해 visionOS용 Metal 4DGS 렌더러(`SplatCore`), 1:1 접지·축 정합, ARKit 방 메시 가림, 깊이 패스·컬링·`Edge depth`, 방 조명 색감 보정, 추적 보류·바닥 회복, 바닥 두 점 정합(`SpaceModel`), 계측·오프라인 검증 하네스를 새로 구성했습니다. **범위·설계 승인·기기 실측·PR 머지는 본인이 맡고 코드·도구·문서 구현은 멀티 에이전트에 분담**했습니다(아래 3절).
-- **자산·코드 사용 권한**: 팀원 전원으로부터 팀 4DGS 자산 및 웹 뷰어 코드의 공개·재사용·추가 개발 동의를 받았습니다(2026-11-30). 저작권 캐릭터 자산은 제외하고 동물 자산만 사용합니다.
+  - 펭귄 자산과 웹 4D 평가 수식은 Dynamic Scene Creator(본인이 주제를 제안하고 개발을 리드한 5인 팀 프로젝트)에서 이어받았다.
+- **본 저장소(`LifeSize4D`)의 경계**: Dynamic Scene Creator에서 이어받아, 팀 종료 후 **1인 프로젝트**로 분리해 visionOS용 Metal 4DGS 렌더러(`SplatCore`), 1:1 접지·축 정합, ARKit 방 메시 가림, 깊이 패스·컬링·`Edge depth`, 방 조명 색감 보정, 추적 보류·바닥 회복, 바닥 두 점 정합(`SpaceModel`), 계측·오프라인 검증 하네스를 새로 구성했습니다. **범위·설계 승인·기기 실측·PR 머지는 본인이 맡고 코드·도구·문서 구현은 멀티 에이전트에 분담**했습니다(아래 3절).
 
 ### 2. 참고 코드 및 라이선스
 - **[MetalSplatter](https://github.com/scier/MetalSplatter)** (MIT License, Copyright (c) 2026 Sean Cier): 3D→2D 공분산 투영·고유분해 구조, 별도 깊이 출력 아이디어, 동기 렌더 스레드 루프 변형(`VisionSceneRenderer.swift`)을 참고했습니다. 원본 소스를 복제하지 않고 4D 평가·정렬 파이프라인에 맞춰 별도 구현했으며, 관련 파일 상단에 출처 주석을 명시했습니다.
