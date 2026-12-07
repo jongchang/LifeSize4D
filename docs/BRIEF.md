@@ -7,7 +7,7 @@
 
 ## 2. 왜 이걸 만드나 (포트폴리오 주장)
 - "같은 4D 장면 편집기를 마우스·화면에서 손·방(1:1)으로 옮기면 무엇이 바뀌는가"를 동작하는 앱과 작은 측정으로 보여 준다.
-- 기술 증거: 4D Gaussian(splaTV 형식)을 Compositor Services + Metal로 직접 렌더링(RealityKit의 Gaussian splat API는 정적 전용으로 보임 — DESIGN.md G0에서 재확인), ARKit 바닥·방 메시로 접지·가림, 실제 크기 보정.
+- 기술 증거: 4D Gaussian(splaTV 형식)을 Compositor Services + Metal로 직접 렌더링(RealityKit의 Gaussian splat API는 정적 전용으로 보임 — DESIGN.md G0에서 재확인)(2026-12-08: 재확인하지 않았고, SDK 설명 주석은 반대 — DESIGN 1절 정정), ARKit 바닥·방 메시로 접지·가림, 실제 크기 보정.
 - 디자인 증거: 1:1 스케일 고정 원칙, 손으로 바닥에 경로 그리기, 시간 문지르기, 혼합 ↔ 점진적 몰입 전환.
 
 ## 3. 범위
