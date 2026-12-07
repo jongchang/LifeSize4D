@@ -156,7 +156,7 @@
 2. 기기를 다시 대여하면: 위 '기기 미확인 목록' 순서로.
 3. G5(Opus): `TODO(opus)` 검색 — 자산 선택(지금은 penguin_walk 하나만 번들, 다른 `.splatv`는 메타만 있음), 여러 오브젝트(렌더러는 8개까지 지원, 앱은 1개), 손으로 배치·회전, UI. 따라 걷기(#14)·E-2(#20·#21)는 보류(D82).
 4. 기기에서 더 보고 정할 값: `occluderBiasM`(0.03), 그림자 크기·세기, `lowPassPx2`. (깊이 단계 기본값은 켬으로 결정, 이슈 #49)
-5. RealityKit 비교 시험(이슈 #85, Vision Pro 불필요): `GaussianSplatComponent`의 `LowLevelBuffer`를 `evaluateSplats` 결과로 매 프레임 갱신해 움직임·정렬·화질·프레임 시간을 우리 렌더러와 비교한다. macOS 27 또는 iOS 27 기기가 필요하고(개발용 맥은 2026-12-08 현재 26.6.2), 기기와 담당은 소유자가 정한 뒤 착수.
+5. RealityKit 비교 시험(이슈 #85, Vision Pro 불필요): `GaussianSplatComponent`의 `LowLevelBuffer`를 `evaluateSplats` 결과로 매 프레임 갱신해 움직임·정렬·화질·프레임 시간을 우리 렌더러와 비교한다. iOS 27 iPhone에서 먼저 한다(소유자 결정 2026-12-08. 개발용 맥은 26.6.2라 RealityKit 쪽을 실행할 수 없다). 구현 계획 승인 뒤 착수.
 
 ## 기기 확인 순서 ('기기 준비됨' 이후 — 2026-12-01\~02 실기 결과 표시)
 > 2026-12-01 저녁 \~ 2026-12-02 새벽 Apple Vision Pro(M2, visionOS 27.0.1) 실기 확인 결과(`out/device-2026-12-01/`, `out/captures/` 107개)를 각 항목에 표시했다(기기 반납 2026-12-02).

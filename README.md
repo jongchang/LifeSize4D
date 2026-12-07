@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/a0a366f2-211b-46d3-aaf1-e1c4a4933b8d
 
 ### 1. 커스텀 Metal 4DGS 렌더러 (`Renderer/Sources/SplatCore`)
 
-동적 4DGS 평가와 패스스루 깊이 합성을 `CompositorServices` 기반 단일 역방향 Z 렌더 패스로 직접 구현했습니다.
+동적 4DGS는 Metal 컴퓨트 패스에서 평가하고, `CompositorServices`에 넘길 색과 깊이는 단일 역방향 Z 렌더 패스에서 그리도록 직접 구현했습니다.
 
 - **자산 정준화**: `64 B/splat` `.splatv` 원자료 파싱 및 0 패딩 제거(`penguin_walk`: `60,416` → 유효 `60,091`개)
 - **GPU 4D 평가**: 프레임당 1회 Metal 컴퓨트 커널(`evaluateSplats`)에서 시간 다항식 위치·회전 및 3D 공분산(`float32`, `Vrk = 4·MᵀM`) 계산
