@@ -17,8 +17,12 @@
 ## 1. 렌더 경로 — Compositor Services(혼합 몰입) + Metal 직접 렌더
 - **결정**: `ImmersiveSpace { CompositorLayer }` + `LayerRenderer`, Apple 샘플의 프레임 루프(`queryNextFrame → predictTiming → queryDrawable → optimalInputTime까지 대기 → deviceAnchor 조회 → encodePresent`)를 그대로 쓰고 그리기 부분만 교체. 색 `rgba16Float`, 깊이 `depth32Float`, 역방향 Z(clearDepth 0, compare greater) — 샘플과 동일.
 - **이유(SDK로 확인)**: RealityKit의 `GaussianSplatResource`(`XROS27.2.sdk/.../RealityFoundation.swiftmodule/arm64e-apple-xros.swiftinterface` 7259\~7337행)는 버퍼가 `position · scale · rotation · opacity · sphericalHarmonics` 5개뿐이다. 시간·속도·trbf 입력이 없다 → 4D(시간에 따라 위치·회전·불투명도가 바뀜)를 직접 표현할 수 없다. 또 시뮬레이터 SDK(`XRSimulator27.2.sdk`)의 같은 인터페이스에는 `GaussianSplat` 문자열이 0건이고, Apple 샘플도 시뮬레이터에서는 `throw`한다(`SplatEntityBuilder.swift` 44\~49행) → 오늘(기기 없음) 검증할 수 없다.
+  - **〔2026-12-08 정정, 이슈 #84〕** 버퍼가 5개이고 시간 입력이 없다는 것은 맞지만, 거기서 이끌어 낸 '정적 전용'은 확인되지 않은 가정이었다. SDK 설명 주석(`XROS.sdk`의 `RealityFoundation.swiftmodule/arm64e-apple-xros.swiftdoc`)과 [Apple 문서](https://developer.apple.com/documentation/realitykit/gaussiansplatresource)는 `LowLevelBuffer` 내용을 갱신해 스플랫을 움직일 수 있다고 적는다: "The framework references the resource's buffers rather than copying them, so you can update the contents of the underlying `LowLevelBuffer` instances to animate the splats over time."
+  - 11-17에는 설명 주석이 없는 `.swiftinterface`만 읽었고, 기기를 쓴 11-18\~12-02에도 RealityKit 경로를 써 보지 않았다. [Apple 포럼](https://developer.apple.com/forums/thread/831663)의 Apple 직원(Vision Pro Engineer) 답변은 4D 런타임 갱신에 회의적이다: "I don't think this is supported, but … could be possible. I would suggest filing feedback"(소유자가 제공한 인용). 공식 문서와 엇갈리므로 어느 쪽도 확정된 사실로 쓰지 않는다.
+  - 현재 상태: RealityKit 경로는 **미시험** — 이슈 #85.
 - **검토한 대안**
   - RealityKit `GaussianSplatComponent` + 매 프레임 `LowLevelBuffer` 갱신(컴퓨트로 pos·rot·opacity를 다시 써 넣기): 접지 그림자·가림을 RealityKit이 해 주는 장점. 기각 — 매 프레임 갱신이 지원되는지·정렬이 따라오는지 확인 불가(**가정: 정적 전용**), 시뮬레이터 불가, 정렬·블렌드·깊이를 제어할 수 없음.
+    - **〔2026-12-08 정정, 이슈 #84〕** '정적 전용' 가정은 SDK 설명 주석과 어긋난다(위 정정). '정렬을 제어할 수 없음'도 그대로는 맞지 않다: 같은 `.swiftinterface` 범위에 `sortingMode`(`.depth` / `.distance`)가 있어 정렬 기준 두 가지 중 하나를 고를 수 있다. 버퍼를 매 프레임 갱신할 때 정렬이 따라오는지는 미시험이다(이슈 #85).
   - MetalSplatter를 의존성으로 그대로 사용: 정적 `Splat` 구조(위치·색·공분산 고정)와 비동기 정렬 전제. 4D는 매 프레임 순서가 바뀌므로 구조를 바꿔야 함 → 셰이더 수식(공분산 투영·고유분해)과 깊이 방식만 참고하고 새로 씀(출처 주석).
 - **가정**: 혼합 몰입에서 `CompositorLayer` 출력은 알파 사전곱(premultiplied)으로 패스스루 위에 합성된다(샘플 셰이더 주석 "Premultiply color channel by alpha channel"에 근거, 기기에서 확인).
 
@@ -335,7 +339,7 @@
 3. 알파 0 영역의 방 메시 깊이가 부작용이 없다.
 4. ARKit 월드 원점 y = 0 ≈ 바닥.
 5. 시뮬레이터에서 WorldTracking이 되고 PlaneDetection·SceneReconstruction·HandTracking은 안 된다(실행 중 `isSupported` 로그로 확인).
-6. RealityKit `GaussianSplatResource`는 매 프레임 버퍼 갱신을 전제로 하지 않는다(공개 인터페이스에 시간 입력이 없다는 것만 확인).
+6. RealityKit `GaussianSplatResource`는 매 프레임 버퍼 갱신을 전제로 하지 않는다(공개 인터페이스에 시간 입력이 없다는 것만 확인). **〔2026-12-08 정정, 이슈 #84〕** SDK 설명 주석과 Apple 문서는 반대로 적는다(1절 정정). 실제 동작은 미시험 — 이슈 #85.
 7. 한 번의 정렬을 두 눈이 공유해도 눈에 띄는 오류가 없다.
 8. 27.x 런타임·기기에서 `queryDrawables`가 드로어블 1개(layered, 뷰 2개)를 준다. 여러 개를 주면 드로어블마다 다시 정렬한다(코드는 대응, 실행 안 해 봄).
 9. 시뮬레이터에서 정렬 시간이 실행 초반 0.31 ms(하네스와 같음 → 패키지의 `-O`는 적용된 것으로 판단)에서 1.1\~1.9 ms로 올라간다. 시뮬레이터와 CPU를 나눠 쓰기 때문으로 본다(가정). 기기에서 `cpu sort` 값을 보고 1 ms를 넘으면 원인을 다시 본다.

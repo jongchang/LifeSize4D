@@ -2,7 +2,7 @@
 
 Custom Metal + `CompositorServices` renderer for Apple Vision Pro that composites dynamic 4D Gaussian Splatting (`.splatv`) assets into passthrough space at 1:1 physical scale (90 Hz stereo).
 
-팀 프로젝트 「Dynamic Scene Creator」의 2D 웹 뷰어에 머물던 동적 4DGS(`.splatv`) 자산을 Apple Vision Pro 패스스루 실공간에 1:1 물리 치수로 배치하고, 정적 버퍼만 지원하는 RealityKit 기본 스플랫 렌더러 대신 커스텀 파이프라인으로 양안 렌더링·실물 가림·공간 정합 과제를 구현·계측한 visionOS 프로젝트입니다. 동적 스플랫이 실제 방 안에 놓이기 위한 조건 검증에 집중합니다.
+팀 프로젝트 「Dynamic Scene Creator」의 2D 웹 뷰어에 머물던 동적 4DGS(`.splatv`) 자산을 Apple Vision Pro 패스스루 실공간에 1:1 물리 치수로 배치하고, `CompositorServices`와 Metal로 직접 만든 렌더러로 양안 렌더링·실물 가림·공간 정합 과제를 구현·계측한 visionOS 프로젝트입니다. 동적 스플랫이 실제 방 안에 놓이기 위한 조건 검증에 집중합니다.
 
 [![실제 거실에 1:1 크기로 선 4DGS 펭귄(발은 앞 탁자에 가려짐) — Apple Vision Pro 실기 캡처](docs/media/hero_penguin_room.jpg)](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)
 
@@ -41,7 +41,7 @@ https://github.com/user-attachments/assets/a0a366f2-211b-46d3-aaf1-e1c4a4933b8d
 
 ### 1. 커스텀 Metal 4DGS 렌더러 (`Renderer/Sources/SplatCore`)
 
-Xcode 27.2 SDK 기준 RealityKit `GaussianSplatResource`는 `position · scale · rotation · opacity · sphericalHarmonics` 5개 정적 버퍼만 제공하며 시간·속도 입력을 지원하지 않습니다([docs/DESIGN.md](docs/DESIGN.md) 1절). 동적 4DGS 평가와 패스스루 깊이 합성을 직접 제어하기 위해 `CompositorServices` 기반 단일 역방향 Z 렌더 패스를 구현했습니다.
+동적 4DGS 평가와 패스스루 깊이 합성을 `CompositorServices` 기반 단일 역방향 Z 렌더 패스로 직접 구현했습니다.
 
 - **자산 정준화**: `64 B/splat` `.splatv` 원자료 파싱 및 0 패딩 제거(`penguin_walk`: `60,416` → 유효 `60,091`개)
 - **GPU 4D 평가**: 프레임당 1회 Metal 컴퓨트 커널(`evaluateSplats`)에서 시간 다항식 위치·회전 및 3D 공분산(`float32`, `Vrk = 4·MᵀM`) 계산
@@ -159,7 +159,7 @@ LifeSize4D/
 
 ### 2. 참고 코드 및 라이선스
 - **[MetalSplatter](https://github.com/scier/MetalSplatter)** (MIT License, Copyright (c) 2026 Sean Cier): 3D→2D 공분산 투영·고유분해 구조, 별도 깊이 출력 아이디어, 동기 렌더 스레드 루프 변형(`VisionSceneRenderer.swift`)을 참고했습니다. 원본 소스를 복제하지 않고 4D 평가·정렬 파이프라인에 맞춰 별도 구현했으며, 관련 파일 상단에 출처 주석을 명시했습니다.
-- **Apple 샘플 코드**: *Interacting with virtual content blended with passthrough*(`CompositorServices` 혼합 몰입 구조·프레임 루프 순서) 및 *Gaussian splats on visionOS*(RealityKit `GaussianSplatResource` 정적 버퍼 범위 확인)를 참고했습니다. 타사 참고 코드(`reference/`)는 저장소에 포함하지 않습니다(`.gitignore`).
+- **Apple 샘플 코드**: *Interacting with virtual content blended with passthrough*(`CompositorServices` 혼합 몰입 구조·프레임 루프 순서)를 참고했습니다. 타사 참고 코드(`reference/`)는 저장소에 포함하지 않습니다(`.gitignore`).
 
 ### 3. 멀티 에이전트 협업 및 검증 통제
 - **역할 분담과 통제**: 본인이 문제 정의·비목표 범위 결정, `penguin_walk` `1.0 m` 실제 크기 확정, 렌더링·정합 설계 승인(예: 스플랫 알파 곱셈의 불투명 누적 한계를 확인하고 풀스크린 `×0.3` 레이어 감쇠로 전환 지정), Vision Pro 기기 실측 직접 수행(캡처 107개·프레임 CSV 11개·줄자 측정·가림/추적/정합 시험), 최종 PR 검수·머지를 담당했습니다. 코드 구현·분석 도구·문서 작성은 에이전트별 담당 라벨(`agent:claude`, `agent:codex`, `agent:gemini`)로 분리된 독립 `git worktree`에서 진행합니다.
