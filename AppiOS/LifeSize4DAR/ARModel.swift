@@ -22,7 +22,6 @@ import UIKit
     private(set) var renderingStatus = "no event"
     private(set) var framesPerSecond = 0
     private(set) var isCapturing = false
-    private(set) var isRecording = false
 
     @ObservationIgnored let captureStore = CaptureStore()
     @ObservationIgnored private(set) var stage: ARStage?
@@ -45,7 +44,7 @@ import UIKit
     func start() {
         guard framework == nil, stage == nil else { return }
         UIApplication.shared.isIdleTimerDisabled = true
-        AppLog.write("launch \(AppFiles.deviceDescription)")
+        AppLog.write("launch \(AppFiles.buildDescription)")
         AppLog.write(ARStage.supportSummary)
         do {
             let penguin = try SplatSource.penguin()
@@ -61,7 +60,8 @@ import UIKit
     /// Stops the current AR session first, then shows the other framework.
     func switchFramework(to next: ARSettings.Framework) async {
         guard let current = framework, current != next else { return }
-        stopRecording()
+        recorder?.finish()
+        recorder = nil
         captureStore.cancelCapture()
         isCapturing = false
         framework = nil
@@ -82,6 +82,7 @@ import UIKit
         frameTimes = []
         AppLog.write("framework \(framework.rawValue) | \(settings.summary)")
         rebuildContent()
+        startRecording()
         return stage
     }
 
@@ -143,17 +144,6 @@ import UIKit
         }
     }
 
-    func toggleRecording() {
-        if isRecording {
-            stopRecording()
-        } else if let framework {
-            let recorder = FrameRecorder(header: "\(AppFiles.deviceDescription) | \(framework.rawValue) | \(settings.summary)")
-            self.recorder = recorder
-            isRecording = true
-            report("recording \(recorder.fileName)")
-        }
-    }
-
     /// Finds where RealityKit refuses a splat resource. Nothing is drawn.
     func probeSplatLimit() {
         for count in Self.probedSplatCounts {
@@ -197,7 +187,7 @@ import UIKit
     private func applyChange(from old: ARSettings) {
         AppLog.write("settings | \(settings.summary)")
         if settings.resourceKey != old.resourceKey || settings.isShadowOn != old.isShadowOn { rebuildContent() }
-        if isRecording { stopRecording() }      // one CSV = one set of conditions
+        startRecording()
     }
 
     /// Shows new splats for the current settings. The log lines tell how far it got if the app ever stops here.
@@ -273,12 +263,10 @@ import UIKit
         }
     }
 
-    private func stopRecording() {
-        guard let recorder else { return }
-        recorder.finish()
-        self.recorder = nil
-        isRecording = false
-        report("saved \(recorder.fileName)")
+    /// Starts a new frame CSV. Called for every change, so that one file has one set of conditions.
+    private func startRecording() {
+        recorder?.finish()
+        recorder = framework.map { FrameRecorder(header: "\(AppFiles.buildDescription) | \($0.rawValue) | \(settings.summary)") }
     }
 
     private func finishCapture(name: String, result: Result<Void, Error>) {

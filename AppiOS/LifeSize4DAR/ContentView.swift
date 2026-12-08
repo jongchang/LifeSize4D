@@ -76,7 +76,6 @@ struct ControlButtons: View {
         HStack {
             Button("Place", action: model.place)
             Button("Capture", action: model.capture).disabled(model.isCapturing)
-            Button(model.isRecording ? "Stop" : "CSV", action: model.toggleRecording)
             Button("Hide") { isClean = true }
             Button("Settings") { isShowingSettings.toggle() }
         }

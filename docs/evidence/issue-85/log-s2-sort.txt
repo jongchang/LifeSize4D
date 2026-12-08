@@ -1,0 +1,56 @@
+20261208-133704-647 launch iPhone16,2 iOS 27.2.1
+20261208-133704-648 AR support: mesh=true smoothedSceneDepth=true personSegmentationWithDepth=true both=true
+20261208-133705-384 framework R1 RealityView | content=Penguin motion=still t=0.0 copies=1 sorting=depth projection=tangential color=sRGB occlusion=true shadow=true person=true grain=true motionBlur=true cameraHidden=false
+20261208-133705-384 rebuild: old content stopped
+20261208-133705-386 rebuild: buffers filled
+20261208-133705-386 rebuild: done, splats 60091
+20261208-133705-429 tracking session: occlusion=true shadow=true all available
+20261208-133706-122 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261208-133706-139 tracking notAvailable
+20261208-133706-139 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261208-133706-155 tracking notAvailable
+20261208-133706-156 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261208-133706-472 tracking notAvailable
+20261208-133706-489 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261208-133706-972 tracking normal
+20261208-133718-667 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261208-133720-525 tracking normal
+20261208-133726-805 settings | content=Sort test motion=still t=0.0 copies=1 sorting=depth projection=tangential color=sRGB occlusion=true shadow=true person=true grain=true motionBlur=true cameraHidden=false
+20261208-133726-805 rebuild: old content stopped
+20261208-133728-215 rebuild: buffers filled
+20261208-133728-215 rebuild: done, splats 882
+20261208-133728-238 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261208-133729-510 tracking normal
+20261208-133735-404 settings | content=Sort test motion=inPlace t=0.0 copies=1 sorting=depth projection=tangential color=sRGB occlusion=true shadow=true person=true grain=true motionBlur=true cameraHidden=false
+20261208-133735-404 rebuild: old content stopped
+20261208-133735-407 rebuild: buffers filled
+20261208-133735-407 rebuild: done, splats 882
+20261208-133741-615 placed at SIMD3<Float>(0.55015004, -0.657492, -0.14839458)
+20261208-133842-168 settings | content=Sort test motion=inPlace t=0.0 copies=1 sorting=distance projection=tangential color=sRGB occlusion=true shadow=true person=true grain=true motionBlur=true cameraHidden=false
+20261208-133842-169 rebuild: old content stopped
+20261208-133842-173 rebuild: buffers filled
+20261208-133842-173 rebuild: done, splats 882
+20261208-133846-794 no floor in the middle of the screen
+20261208-133848-226 placed at SIMD3<Float>(0.27115643, -0.09785196, -0.07602423)
+20261208-133852-027 placed at SIMD3<Float>(0.5284388, -0.8096763, -0.50253546)
+20261208-133905-098 placed at SIMD3<Float>(0.5517662, -0.81261456, 0.06262777)
+20261208-133928-244 settings | content=Penguin motion=inPlace t=0.0 copies=1 sorting=distance projection=tangential color=sRGB occlusion=true shadow=true person=true grain=true motionBlur=true cameraHidden=false
+20261208-133928-245 rebuild: old content stopped
+20261208-133928-248 rebuild: buffers filled
+20261208-133928-248 rebuild: done, splats 60091
+20261208-134001-918 settings | content=Penguin motion=still t=0.0 copies=1 sorting=distance projection=tangential color=sRGB occlusion=true shadow=true person=true grain=true motionBlur=true cameraHidden=false
+20261208-134001-918 rebuild: old content stopped
+20261208-134001-921 rebuild: buffers filled
+20261208-134001-921 rebuild: done, splats 60091
+20261208-134022-522 settings | content=Penguin motion=inPlace t=0.0 copies=1 sorting=distance projection=tangential color=sRGB occlusion=true shadow=true person=true grain=true motionBlur=true cameraHidden=false
+20261208-134022-522 rebuild: old content stopped
+20261208-134022-525 rebuild: buffers filled
+20261208-134022-525 rebuild: done, splats 60091
+20261208-134050-053 settings | content=Penguin motion=recreate t=0.0 copies=1 sorting=distance projection=tangential color=sRGB occlusion=true shadow=true person=true grain=true motionBlur=true cameraHidden=false
+20261208-134050-054 rebuild: old content stopped
+20261208-134050-059 rebuild: buffers filled
+20261208-134050-060 rebuild: done, splats 60091
+20261208-134114-134 settings | content=Penguin motion=inPlace t=0.0 copies=1 sorting=distance projection=tangential color=sRGB occlusion=true shadow=true person=true grain=true motionBlur=true cameraHidden=false
+20261208-134114-135 rebuild: old content stopped
+20261208-134114-138 rebuild: buffers filled
+20261208-134114-139 rebuild: done, splats 60091

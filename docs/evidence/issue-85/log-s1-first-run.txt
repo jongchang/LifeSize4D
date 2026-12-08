@@ -1,0 +1,15 @@
+20261208-131718-120 launch iPhone16,2 iOS 27.2.1
+20261208-131718-124 AR support: mesh=true smoothedSceneDepth=true personSegmentationWithDepth=true both=true
+20261208-131720-589 framework R1 RealityView | content=Penguin t=0.0 copies=1 sorting=depth projection=tangential color=sRGB occlusion=true shadow=true person=true grain=true motionBlur=true cameraHidden=false
+20261208-131720-592 splats 60091
+20261208-131720-647 tracking session: occlusion=true shadow=true all available
+20261208-131723-535 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261208-131725-224 tracking normal
+20261208-131752-299 no floor in the middle of the screen
+20261208-131803-568 placed at SIMD3<Float>(0.88915086, -0.6701555, 0.7719603)
+20261208-131805-449 placed at SIMD3<Float>(1.0096526, -0.7952047, 0.9503085)
+20261208-131806-132 placed at SIMD3<Float>(1.0259517, -0.79440826, 0.99076897)
+20261208-131807-166 placed at SIMD3<Float>(0.92945063, -0.7936859, 1.1057216)
+20261208-131817-254 no floor in the middle of the screen
+20261208-131820-368 placed at SIMD3<Float>(0.8186235, -0.79679674, 0.48457617)
+20261208-131916-178 placed at SIMD3<Float>(0.5740547, -0.80933464, 0.25211346)
