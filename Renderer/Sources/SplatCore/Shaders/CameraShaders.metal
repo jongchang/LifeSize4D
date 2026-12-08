@@ -115,17 +115,13 @@ struct GrainUniforms {
     float padding;
 };
 
-static inline float3 linearToSRGB(float3 c)
-{
-    return select(1.055 * pow(c, float3(1.0 / 2.4)) - 0.055, c * 12.92, c <= float3(0.0031308));
-}
-
-// Adds camera noise to the virtual part of every pixel, in the encoding of the camera image.
+// Camera noise on the virtual part of every pixel, in proportion to its linear brightness. For a dark room this is
+// calculated to be close to the noise of the camera image (DESIGN.md section 13); adding the noise to sRGB values was 13 to 23 times too strong.
 fragment float4 grainFragment(CameraVertexOut in [[stage_in]], float4 target [[color(0)]],
                               constant GrainUniforms &grain [[buffer(1)]], texture3d<float> noise [[texture(0)]])
 {
     constexpr sampler noiseSampler(filter::linear, s_address::repeat, t_address::repeat, r_address::clamp_to_edge);
     if (target.a <= 0.0) { discard_fragment(); }
     float3 value = noise.sample(noiseSampler, float3(in.imagePosition * grain.tileCount + grain.offset, grain.layer)).rgb;
-    return float4(srgbToLinear(saturate(linearToSRGB(saturate(target.rgb)) + value * target.a)), target.a);
+    return float4(target.rgb * max(1.0 + value * target.a, 0.0), target.a);
 }

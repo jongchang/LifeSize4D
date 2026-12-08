@@ -149,7 +149,10 @@ public final class CameraBackground {
     public func encodeGrain(_ input: Input, noise: MTLTexture, intensity: Float, offset: SIMD2<Float>, encoder: MTLRenderCommandEncoder) {
         guard intensity > 0 else { return }
         let imageSize = SIMD2(Float(input.luma.width), Float(input.luma.height))
-        var grain = GrainUniforms(tileCount: imageSize / SIMD2(Float(noise.width), Float(noise.height)), offset: offset, layer: intensity)
+        // The last layer of ARKit's texture is empty, so stop in the middle of the one before.
+        let lastLayer = (Float(noise.depth) - 1.5) / Float(noise.depth)
+        var grain = GrainUniforms(tileCount: imageSize / SIMD2(Float(noise.width), Float(noise.height)), offset: offset,
+                                  layer: min(intensity, lastLayer))
         encoder.setFragmentBytes(&grain, length: MemoryLayout<GrainUniforms>.stride, index: 1)
         encodeFullView(input, encoder: encoder, label: "Grain", pipeline: grainPipeline, depthState: noDepthState,
                        uniforms: makeUniforms(input, near: 0), noise: noise)

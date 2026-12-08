@@ -82,7 +82,7 @@ final class CameraBackgroundTests: XCTestCase {
         XCTAssertFalse(try isSplatVisible(personAt: 2, lidar: 0.5), "a chair in front still hides the splat")
     }
 
-    /// Constant "noise" of -0.2: the splat gets darker, the camera image around it stays as it is.
+    /// Constant "noise" of -0.2: the splat gets 20% darker, the camera image around it stays as it is.
     func testGrainChangesOnlyTheSplat() throws {
         let scene = try Scene(isSplatInView: true)
         let input = try scene.input()
@@ -99,7 +99,8 @@ final class CameraBackgroundTests: XCTestCase {
                                  drawLast: { scene.background.encodeGrain(input, noise: noise, intensity: intensity, offset: .zero, encoder: $0) }).color
         }
         let (clean, grainy) = (try render(intensity: 0), try render(intensity: 0.5))
-        XCTAssertLessThan(Float16(bitPattern: grainy[Self.center * 4]), Float16(bitPattern: clean[Self.center * 4]) - 0.1)
+        XCTAssertEqual(Float(Float16(bitPattern: grainy[Self.center * 4])), Float(Float16(bitPattern: clean[Self.center * 4])) * 0.8,
+                       accuracy: 0.02)
         XCTAssertEqual(grainy[0], clean[0], "corner: camera image only")
     }
 
