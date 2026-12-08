@@ -9,6 +9,8 @@ final class CameraTextures {
     static let portraitAngle: CGFloat = 90
 
     private let cache: CVMetalTextureCache
+    /// Half the camera resolution: 960x720 for a 1920x1440 image.
+    private let matteGenerator: ARMatteGenerator
     private var hasLoggedFormats = false
 
     init(device: MTLDevice) throws {
@@ -16,6 +18,7 @@ final class CameraTextures {
         CVMetalTextureCacheCreate(kCFAllocatorDefault, nil, device, nil, &cache)
         guard let cache else { throw SplatSource.SourceError.metalUnavailable }
         self.cache = cache
+        matteGenerator = ARMatteGenerator(device: device, matteResolution: .half)
     }
 
     /// Input for `CameraBackground`. The textures stay valid until `commandBuffer` has finished. Nil when the camera
@@ -37,10 +40,15 @@ final class CameraTextures {
         commandBuffer.addCompletedHandler { _ in withExtendedLifetime(inUse) {} }
 
         let toImage = frame.displayTransform(viewRotationAngle: Self.portraitAngle, viewportSize: viewportSize).inverted()
-        return CameraBackground.Input(luma: lumaTexture, chroma: chromaTexture, distances: distances.flatMap(CVMetalTextureGetTexture),
+        var input = CameraBackground.Input(luma: lumaTexture, chroma: chromaTexture, distances: distances.flatMap(CVMetalTextureGetTexture),
                                       viewToImage: simd_float3x2(SIMD2(Float(toImage.a), Float(toImage.b)),
                                                                  SIMD2(Float(toImage.c), Float(toImage.d)),
                                                                  SIMD2(Float(toImage.tx), Float(toImage.ty))))
+        if frame.segmentationBuffer != nil, frame.estimatedDepthData != nil {
+            input.people = .init(matte: matteGenerator.generateMatte(from: frame, commandBuffer: commandBuffer),
+                                 distances: matteGenerator.generateDilatedDepth(from: frame, commandBuffer: commandBuffer))
+        }
+        return input
     }
 
     private func makeTexture(_ buffer: CVPixelBuffer, plane: Int, format: MTLPixelFormat) -> CVMetalTexture? {

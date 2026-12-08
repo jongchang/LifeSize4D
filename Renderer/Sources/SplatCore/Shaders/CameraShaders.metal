@@ -8,8 +8,11 @@ struct CameraUniforms {
     float nearM;                // near plane of the reverse-Z projection
     float occlusionBiasM;       // the real world is pushed this far away from the camera
     uint isImageHidden;
-    uint padding;
+    float farthestPersonM;      // people farther away than this never cover the splats
 };
+
+// Measured depth this close to a person's distance belongs to the person.
+constant float personDepthRangeM = 0.3;
 
 struct CameraVertexOut {
     float4 position [[position]];
@@ -39,6 +42,23 @@ static inline float inverseDistance(texture2d<float> distances, int2 texel)
     return distanceM > 0.0 ? 1.0 / distanceM : 0.0;
 }
 
+// The camera image in linear light, from full-range BT.601 Y'CbCr.
+static inline float3 cameraColor(texture2d<float> luma, texture2d<float> chroma, float2 imagePosition, uint isImageHidden)
+{
+    constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+    float y = luma.sample(linearSampler, imagePosition).r;
+    float2 cbcr = chroma.sample(linearSampler, imagePosition).rg - 128.0 / 255.0;
+    float3 rgb = float3(y + 1.402 * cbcr.y, y - 0.344136 * cbcr.x - 0.714136 * cbcr.y, y + 1.772 * cbcr.x);
+    return isImageHidden != 0u ? float3(0.0) : srgbToLinear(saturate(rgb));
+}
+
+// Distance to the person at this place of the image, 0 without one.
+static inline float personDistance(texture2d<float> personDistances, float2 imagePosition)
+{
+    int2 size = int2(personDistances.get_width(), personDistances.get_height());
+    return personDistances.read(uint2(clamp(int2(imagePosition * float2(size)), int2(0), size - 1))).r;
+}
+
 struct CameraFragmentOut {
     float4 color [[color(0)]];
     float depth [[depth(any)]];
@@ -48,16 +68,11 @@ fragment CameraFragmentOut cameraFragment(CameraVertexOut in [[stage_in]],
                                           constant CameraUniforms &u [[buffer(0)]],
                                           texture2d<float> luma [[texture(0)]],
                                           texture2d<float> chroma [[texture(1)]],
-                                          texture2d<float> distances [[texture(2)]])
+                                          texture2d<float> distances [[texture(2)]],
+                                          texture2d<float> personDistances [[texture(3)]])
 {
-    constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
     CameraFragmentOut out;
-
-    // Full-range BT.601 Y'CbCr -> R'G'B'. The target takes linear light.
-    float y = luma.sample(linearSampler, in.imagePosition).r;
-    float2 cbcr = chroma.sample(linearSampler, in.imagePosition).rg - 128.0 / 255.0;
-    float3 rgb = float3(y + 1.402 * cbcr.y, y - 0.344136 * cbcr.x - 0.714136 * cbcr.y, y + 1.772 * cbcr.x);
-    out.color = float4(u.isImageHidden != 0u ? float3(0.0) : srgbToLinear(saturate(rgb)), 1.0);
+    out.color = float4(cameraColor(luma, chroma, in.imagePosition, u.isImageHidden), 1.0);
 
     // Bilinear by hand: 32-bit float textures are not filterable on every GPU.
     float2 position = in.imagePosition * float2(distances.get_width(), distances.get_height()) - 0.5;
@@ -66,6 +81,27 @@ fragment CameraFragmentOut cameraFragment(CameraVertexOut in [[stage_in]],
     float top = mix(inverseDistance(distances, texel), inverseDistance(distances, texel + int2(1, 0)), weight.x);
     float bottom = mix(inverseDistance(distances, texel + int2(0, 1)), inverseDistance(distances, texel + int2(1, 1)), weight.x);
     float inverse = mix(top, bottom, weight.y);
+    // People are left out here: peopleFragment covers the splats with their finer outline.
+    float personM = personDistance(personDistances, in.imagePosition);
+    if (personM > 0.0 && inverse > 0.0 && abs(1.0 / inverse - personM) < personDepthRangeM) { inverse = 0.0; }
     out.depth = saturate(u.nearM * inverse / (1.0 + u.occlusionBiasM * inverse));     // near / (distance + bias)
+    return out;
+}
+
+// The people in front of the splats, drawn over them. `matte` is how much of the pixel a person covers.
+fragment CameraFragmentOut peopleFragment(CameraVertexOut in [[stage_in]],
+                                          constant CameraUniforms &u [[buffer(0)]],
+                                          texture2d<float> luma [[texture(0)]],
+                                          texture2d<float> chroma [[texture(1)]],
+                                          texture2d<float> matte [[texture(2)]],
+                                          texture2d<float> personDistances [[texture(3)]])
+{
+    constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+    float coverage = matte.sample(linearSampler, in.imagePosition).r;
+    float personM = personDistance(personDistances, in.imagePosition);
+    if (coverage <= 0.0 || personM <= 0.0 || personM > u.farthestPersonM) { discard_fragment(); }
+    CameraFragmentOut out;
+    out.color = float4(cameraColor(luma, chroma, in.imagePosition, u.isImageHidden) * coverage, coverage);
+    out.depth = saturate(u.nearM / max(personM, u.nearM));
     return out;
 }

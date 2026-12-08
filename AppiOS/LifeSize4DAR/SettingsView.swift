@@ -88,10 +88,10 @@ private struct WorldSection: View {
                 ForEach(ARSettings.occlusionBiasesM, id: \.self) { Text("\(Int(($0 * 100).rounded())) cm") }
             }
             .disabled(!isMetal)
+            Toggle("People occlusion", isOn: $settings.isPersonOcclusionOn)
             Toggle("Floor shadow", isOn: $settings.isShadowOn)
             Toggle("Hide camera image", isOn: $settings.isCameraImageHidden)
             Group {
-                Toggle("People occlusion", isOn: $settings.isPersonOcclusionOn)
                 Toggle("Camera grain", isOn: $settings.isGrainOn)
                 Toggle("Motion blur", isOn: $settings.isMotionBlurOn)
             }

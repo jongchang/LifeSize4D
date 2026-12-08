@@ -108,9 +108,9 @@ struct ARSettings: Equatable {
     /// One line for the log, the CSV header and the capture metadata, with the switches that `framework` uses.
     func summary(for framework: Framework) -> String {
         let shared = "content=\(content.rawValue) motion=\(motion) t=\(time) occlusion=\(isOcclusionOn) shadow=\(isShadowOn) "
-            + "cameraHidden=\(isCameraImageHidden)"
+            + "person=\(isPersonOcclusionOn) cameraHidden=\(isCameraImageHidden)"
         guard framework != .metal else { return "\(shared) occlusionBiasM=\(occlusionBiasM)" }
         return "\(shared) copies=\(copyCount) sorting=\(sorting) projection=\(projection) color=\(colorEncoding) "
-            + "person=\(isPersonOcclusionOn) grain=\(isGrainOn) motionBlur=\(isMotionBlurOn)"
+            + "grain=\(isGrainOn) motionBlur=\(isMotionBlurOn)"
     }
 }

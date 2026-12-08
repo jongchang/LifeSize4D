@@ -6,6 +6,19 @@ import simd
 /// that real objects hide what is drawn afterwards (issue #87). First draw of the pass; one view. It takes plain textures,
 /// so it can be tested on the Mac without ARKit.
 public final class CameraBackground {
+    /// People found in the camera image.
+    public struct People {
+        /// How much of a pixel a person covers (0 to 1).
+        public var matte: MTLTexture
+        /// Meters from the plane of the camera, 0 where there is no person.
+        public var distances: MTLTexture
+
+        public init(matte: MTLTexture, distances: MTLTexture) {
+            self.matte = matte
+            self.distances = distances
+        }
+    }
+
     /// The camera data of one frame.
     public struct Input {
         /// Full-range BT.601 image: Y' (r8Unorm) and CbCr (rg8Unorm).
@@ -15,6 +28,8 @@ public final class CameraBackground {
         public var distances: MTLTexture?
         /// View position (x, y, 1) -> image position. Both run from 0 to 1 with y down.
         public var viewToImage: simd_float3x2
+        /// Left out of `distances` and drawn by `encodePeople` instead.
+        public var people: People?
 
         public init(luma: MTLTexture, chroma: MTLTexture, distances: MTLTexture?, viewToImage: simd_float3x2) {
             self.luma = luma
@@ -30,7 +45,7 @@ public final class CameraBackground {
         var nearM: Float
         var occlusionBiasM: Float
         var isImageHidden: UInt32
-        var padding: UInt32 = 0
+        var farthestPersonM: Float = 0
     }
 
     /// Meters the real world is pushed away from the camera. Without it, measurement noise of the floor cuts off feet.
@@ -39,7 +54,9 @@ public final class CameraBackground {
     public var isImageHidden = false
 
     private let pipeline: MTLRenderPipelineState
+    private let peoplePipeline: MTLRenderPipelineState
     private let depthState: MTLDepthStencilState
+    private let peopleDepthState: MTLDepthStencilState
     /// One pixel without a measurement, for frames without distances.
     private let emptyDistances: MTLTexture
 
@@ -58,17 +75,31 @@ public final class CameraBackground {
         descriptor.colorAttachments[0].pixelFormat = configuration.colorFormat
         descriptor.depthAttachmentPixelFormat = configuration.depthFormat
         pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+        descriptor.label = "people over splats"
+        descriptor.fragmentFunction = library.makeFunction(name: "peopleFragment")
+        let color = descriptor.colorAttachments[0]!
+        color.isBlendingEnabled = true
+        color.sourceRGBBlendFactor = .one
+        color.sourceAlphaBlendFactor = .one
+        color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+        color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        peoplePipeline = try device.makeRenderPipelineState(descriptor: descriptor)
 
         let write = MTLDepthStencilDescriptor()
         write.depthCompareFunction = .always
         write.isDepthWriteEnabled = true
+        let test = MTLDepthStencilDescriptor()
+        test.depthCompareFunction = .greaterEqual       // reverse-Z: nearer than the splats
+        test.isDepthWriteEnabled = false
         let empty = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r32Float, width: 1, height: 1, mipmapped: false)
         empty.storageMode = .shared
         guard let depthState = device.makeDepthStencilState(descriptor: write),
+              let peopleDepthState = device.makeDepthStencilState(descriptor: test),
               let emptyDistances = device.makeTexture(descriptor: empty) else {
             throw SplatRenderer.RendererError.allocationFailed
         }
         self.depthState = depthState
+        self.peopleDepthState = peopleDepthState
         self.emptyDistances = emptyDistances
         var noMeasurement: Float = 0
         emptyDistances.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &noMeasurement,
@@ -77,9 +108,32 @@ public final class CameraBackground {
 
     /// - Parameter near: near plane of the reverse-Z projection the splats are drawn with.
     public func encode(_ input: Input, encoder: MTLRenderCommandEncoder, near: Float) {
-        var uniforms = Uniforms(viewToImage: input.viewToImage, nearM: near, occlusionBiasM: occlusionBiasM,
-                                isImageHidden: isImageHidden ? 1 : 0)
-        encoder.pushDebugGroup("Camera background")
+        encoder.setFragmentTexture(input.distances ?? emptyDistances, index: 2)
+        encoder.setFragmentTexture(input.people?.distances ?? emptyDistances, index: 3)
+        encodeFullView(input, encoder: encoder, label: "Camera background", pipeline: pipeline, depthState: depthState,
+                       uniforms: makeUniforms(input, near: near))
+    }
+
+    /// Covers the splats with the people in front of them. Call it after the splats wrote their depth. Faint splat edges
+    /// have no depth, so people farther away than `farthestM` (a point behind the object) are skipped as a whole.
+    public func encodePeople(_ input: Input, encoder: MTLRenderCommandEncoder, near: Float, farthestM: Float) {
+        guard let people = input.people else { return }
+        var uniforms = makeUniforms(input, near: near)
+        uniforms.farthestPersonM = farthestM
+        encoder.setFragmentTexture(people.matte, index: 2)
+        encoder.setFragmentTexture(people.distances, index: 3)
+        encodeFullView(input, encoder: encoder, label: "People", pipeline: peoplePipeline, depthState: peopleDepthState,
+                       uniforms: uniforms)
+    }
+
+    private func makeUniforms(_ input: Input, near: Float) -> Uniforms {
+        Uniforms(viewToImage: input.viewToImage, nearM: near, occlusionBiasM: occlusionBiasM, isImageHidden: isImageHidden ? 1 : 0)
+    }
+
+    private func encodeFullView(_ input: Input, encoder: MTLRenderCommandEncoder, label: String, pipeline: MTLRenderPipelineState,
+                                depthState: MTLDepthStencilState, uniforms: Uniforms) {
+        var uniforms = uniforms
+        encoder.pushDebugGroup(label)
         encoder.setCullMode(.none)
         encoder.setRenderPipelineState(pipeline)
         encoder.setDepthStencilState(depthState)
@@ -87,7 +141,6 @@ public final class CameraBackground {
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
         encoder.setFragmentTexture(input.luma, index: 0)
         encoder.setFragmentTexture(input.chroma, index: 1)
-        encoder.setFragmentTexture(input.distances ?? emptyDistances, index: 2)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.popDebugGroup()
     }

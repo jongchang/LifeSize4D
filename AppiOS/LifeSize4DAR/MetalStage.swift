@@ -8,6 +8,8 @@ import SplatCore
     static let rendererConfiguration = SplatRenderer.Configuration(colorFormat: .bgra8Unorm_srgb, depthFormat: .depth32Float,
                                                                    viewCount: 1)
     private static let nearM: Float = 0.1
+    /// People farther behind the middle of the object than this are behind all of it.
+    private static let objectDepthM: Float = 0.5
     /// ARKit wants a far plane; `SplatMath.reverseZProjection(imageOf:near:)` drops it again.
     private static let unusedFarM: CGFloat = 100
 
@@ -106,7 +108,10 @@ import SplatCore
         background.encode(input, encoder: encoder, near: Self.nearM)
         if let splatFrame {
             extras.encodeDecals(contactShadows(frame: splatFrame), encoder: encoder, frame: splatFrame)
-            splats.encodeDraw(encoder: encoder, frame: splatFrame, writeDepth: isCapturing)
+            splats.encodeDraw(encoder: encoder, frame: splatFrame, writeDepth: isCapturing || input.people != nil)
+            let centroid = SIMD4(splatFrame.objectCentroidsWorld.first ?? .zero, 1)
+            background.encodePeople(input, encoder: encoder, near: Self.nearM,
+                                    farthestM: Self.objectDepthM - (camera.viewMatrix * centroid).z)
         }
         encoder.endEncoding()
         if isCapturing, let depth = pass.depthAttachment.texture {

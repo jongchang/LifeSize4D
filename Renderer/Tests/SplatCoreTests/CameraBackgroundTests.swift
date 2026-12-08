@@ -67,6 +67,21 @@ final class CameraBackgroundTests: XCTestCase {
         XCTAssertTrue(try isSplatVisible(distances: [0.97], bias: 0.05), "the bias gives it back")
     }
 
+    /// Black camera image, white splat 1 m away.
+    func testPersonInFrontCoversTheSplat() throws {
+        let scene = try Scene(isSplatInView: true)
+        func isSplatVisible(personAt distance: Float, matte: UInt8 = 255, lidar: Float? = nil) throws -> Bool {
+            var input = try scene.input(color: .zero, distances: lidar.map { [$0] })
+            input.people = try scene.people(matte: matte, distance: distance)
+            return Float16(bitPattern: try scene.render(input).color[Self.center * 4]) > 0.1
+        }
+        XCTAssertFalse(try isSplatVisible(personAt: 0.5))
+        XCTAssertTrue(try isSplatVisible(personAt: 1.2), "behind the splat, tested per pixel")
+        XCTAssertTrue(try isSplatVisible(personAt: 3), "far behind the splat")
+        XCTAssertTrue(try isSplatVisible(personAt: 0.5, matte: 0, lidar: 0.5), "outside the outline the coarse LiDAR depth of the person is dropped")
+        XCTAssertFalse(try isSplatVisible(personAt: 2, lidar: 0.5), "a chair in front still hides the splat")
+    }
+
     func testDepthIsNearOverDistancePlusBias() throws {
         let scene = try Scene(isSplatInView: false)
         scene.background.occlusionBiasM = 0.05
@@ -105,7 +120,10 @@ final class CameraBackgroundTests: XCTestCase {
         }
 
         func render(_ input: CameraBackground.Input) throws -> (color: [UInt16], depth: [Float]) {
-            try renderOriginView(renderer, device: device) { background.encode(input, encoder: $0, near: CameraBackgroundTests.near) }
+            let near = CameraBackgroundTests.near
+            return try renderOriginView(renderer, device: device,
+                                        drawFirst: { background.encode(input, encoder: $0, near: near) },
+                                        drawLast: { background.encodePeople(input, encoder: $0, near: near, farthestM: 1.5) })
         }
 
         /// One flat color (8-bit sRGB values), stored the way a camera stores it.
@@ -122,6 +140,11 @@ final class CameraBackgroundTests: XCTestCase {
                                    chroma: try texture(.rg8Unorm, width: 1, values: chroma),
                                    distances: try distances.map { try texture(.r32Float, width: width, values: $0) },
                                    viewToImage: CameraBackgroundTests.upright)
+        }
+
+        func people(matte: UInt8, distance: Float) throws -> CameraBackground.People {
+            CameraBackground.People(matte: try texture(.r8Unorm, width: 1, values: [matte]),
+                                    distances: try texture(.r32Float, width: 1, values: [distance]))
         }
 
         private func texture<Value>(_ format: MTLPixelFormat, width: Int, values: [Value]) throws -> MTLTexture {
