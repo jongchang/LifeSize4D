@@ -1,78 +1,74 @@
 import ARKit
-import RealityKit
 
-/// The AR session and the entities of one framework run. Switching the framework makes a new stage.
-@MainActor final class ARStage {
-    private static let minimumFloorBounds = SIMD2<Float>(0.3, 0.3)
-    private static let backdropRadiusM: Float = 30
+/// The AR session of one framework run and where the object stands in it. Switching the framework makes a new stage.
+@MainActor protocol ARStage: AnyObject {
+    var framework: ARSettings.Framework { get }
+    var session: ARSession { get }
+    /// Standing point -> world: +y up, +z forward, meters. Nil while the object stands nowhere.
+    var standingTransform: simd_float4x4? { get }
+    func place(at transform: simd_float4x4)
+    /// Puts the object back on the floor plane that the framework picks.
+    func returnToFloorAnchor()
+}
 
-    let framework: ARSettings.Framework
-    let session: ARSession
-    /// Where the object stands: +y up, +z forward, meters. Starts on the floor plane that RealityKit picks.
-    let standingPoint = Entity()
-    /// Carries the splats for the whole life of the stage. New splats replace its component; it is never removed, because
-    /// the app froze once while an entity with per-frame component changes was being removed (2026-12-08).
-    let splatEntity = Entity()
-    let floorAnchor = AnchorEntity(.plane(.horizontal, classification: .floor, minimumBounds: minimumFloorBounds))
-    let placedAnchor = AnchorEntity(world: .zero)
-    /// Black sphere around the camera that hides the camera image in RealityView (ARView has a setting for it).
-    let backdropAnchor = AnchorEntity(.camera)
-    /// Keeps the event handlers of this stage alive.
-    var subscriptions: [Any] = []
-    private let sessionLogger = SessionLogger()
+/// The smallest floor plane an object is put on without being asked.
+let minimumFloorBoundsM = SIMD2<Float>(0.3, 0.3)
 
-    init(framework: ARSettings.Framework, session: ARSession) {
-        self.framework = framework
-        self.session = session
-        session.delegate = sessionLogger
-        standingPoint.addChild(splatEntity)
-        floorAnchor.addChild(standingPoint)
-        var black = UnlitMaterial(color: .black)
-        black.faceCulling = .none
-        let sphere = ModelEntity(mesh: .generateSphere(radius: Self.backdropRadiusM), materials: [black])
-        backdropAnchor.addChild(sphere)
-        backdropAnchor.isEnabled = false
-    }
-
+extension ARStage {
     /// Moves the object to the floor point in the middle of the screen, facing the camera. Returns the point, or nil
     /// when the ray hits no horizontal surface.
     func placeAtScreenCenter() -> SIMD3<Float>? {
         guard let camera = session.currentFrame?.camera.transform else { return nil }
-        let origin = SIMD3(camera.columns.3.x, camera.columns.3.y, camera.columns.3.z)
         let direction = -SIMD3(camera.columns.2.x, camera.columns.2.y, camera.columns.2.z)
         let targets: [ARRaycastQuery.Target] = [.existingPlaneGeometry, .estimatedPlane]
         let hit = targets.lazy.compactMap { [session] target in
-            session.raycast(ARRaycastQuery(origin: origin, direction: direction, allowing: target, alignment: .horizontal)).first
+            session.raycast(ARRaycastQuery(origin: camera.position, direction: direction, allowing: target,
+                                           alignment: .horizontal)).first
         }.first
-        guard let column = hit?.worldTransform.columns.3 else { return nil }
-        let point = SIMD3(column.x, column.y, column.z)
-        let toCamera = origin - point
-        placedAnchor.addChild(standingPoint)
-        standingPoint.transform = Transform(rotation: simd_quatf(angle: atan2(toCamera.x, toCamera.z), axis: SIMD3(0, 1, 0)),
-                                            translation: point)
+        guard let point = hit?.worldTransform.position else { return nil }
+        place(at: .standing(at: point, facing: camera.position))
         return point
     }
+}
 
-    /// Puts the object back on the floor plane that RealityKit picks.
-    func returnToFloorAnchor() {
-        floorAnchor.addChild(standingPoint)
-        standingPoint.transform = .identity
+extension simd_float4x4 {
+    var position: SIMD3<Float> { SIMD3(columns.3.x, columns.3.y, columns.3.z) }
+
+    /// Column by column, for JSON.
+    var values: [Float] { (0..<4).flatMap { column in (0..<4).map { self[column][$0] } } }
+
+    /// Upright at `point` with +z turned toward `target`.
+    static func standing(at point: SIMD3<Float>, facing target: SIMD3<Float>) -> simd_float4x4 {
+        let direction = target - point
+        var transform = simd_float4x4(simd_quatf(angle: atan2(direction.x, direction.z), axis: SIMD3(0, 1, 0)))
+        transform.columns.3 = SIMD4(point, 1)
+        return transform
     }
+}
 
-    /// World tracking with gravity alignment, horizontal planes and the LiDAR mesh; people segmentation when asked for.
-    static func makeConfiguration(settings: ARSettings) -> ARWorldTrackingConfiguration {
-        let configuration = ARWorldTrackingConfiguration()
+extension ARSettings {
+    /// World tracking with gravity alignment and horizontal planes, plus what `framework` uses: RealityKit the LiDAR mesh,
+    /// environment light and people segmentation, our renderer the LiDAR depth image.
+    func makeConfiguration(for framework: Framework) -> ARWorldTrackingConfiguration {
+        typealias World = ARWorldTrackingConfiguration
+        let configuration = World()
         configuration.worldAlignment = .gravity
         configuration.planeDetection = .horizontal
+        if framework == .metal {
+            if isOcclusionOn, World.supportsFrameSemantics(.smoothedSceneDepth) {
+                configuration.frameSemantics.insert(.smoothedSceneDepth)
+            }
+            return configuration
+        }
         configuration.environmentTexturing = .automatic
-        if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) { configuration.sceneReconstruction = .mesh }
-        if settings.isPersonOcclusionOn, ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
+        if World.supportsSceneReconstruction(.mesh) { configuration.sceneReconstruction = .mesh }
+        if isPersonOcclusionOn, World.supportsFrameSemantics(.personSegmentationWithDepth) {
             configuration.frameSemantics.insert(.personSegmentationWithDepth)
         }
         return configuration
     }
 
-    /// What this device can run together. Written to the log once; the Metal renderer (issue #87) needs it.
+    /// What this device can run together. Written to the log once.
     static var supportSummary: String {
         typealias World = ARWorldTrackingConfiguration
         return "AR support: mesh=\(World.supportsSceneReconstruction(.mesh)) "
@@ -83,7 +79,7 @@ import RealityKit
 }
 
 /// Writes AR session problems and tracking changes to the log.
-private final class SessionLogger: NSObject, ARSessionDelegate {
+final class SessionLogger: NSObject, ARSessionDelegate {
     func session(_ session: ARSession, didFailWithError error: Error) {
         AppLog.write("AR session failed: \(error)")
     }

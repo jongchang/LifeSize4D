@@ -8,7 +8,7 @@ struct RealityViewScreen: View {
     let model: ARModel
     let settings: ARSettings
     let isCapturing: Bool
-    @State private var stage: ARStage?
+    @State private var stage: RealityKitStage?
 
     var body: some View {
         RealityView { content in
@@ -38,7 +38,7 @@ struct RealityViewScreen: View {
         var key: ARSettings.SessionKey
     }
 
-    private func apply(to content: inout RealityViewCameraContent, stage: ARStage) {
+    private func apply(to content: inout RealityViewCameraContent, stage: RealityKitStage) {
         content.renderingEffects.cameraGrain = settings.isGrainOn ? .enabled : .disabled
         content.renderingEffects.motionBlur = settings.isMotionBlurOn ? .enabled : .disabled
         content.renderingEffects.customPostProcessing = isCapturing ? .effect(CaptureEffect(store: model.captureStore)) : .none

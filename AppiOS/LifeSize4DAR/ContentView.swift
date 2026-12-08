@@ -33,6 +33,7 @@ struct FrameworkView: View {
         switch model.framework {
         case .realityView: RealityViewScreen(model: model, settings: model.settings, isCapturing: model.isCapturing)
         case .arView: ARViewScreen(model: model, settings: model.settings, isCapturing: model.isCapturing)
+        case .metal: MetalScreen(model: model, sessionKey: model.settings.sessionKey)
         case nil: Color.black
         }
     }

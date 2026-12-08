@@ -3,10 +3,10 @@ import MetalPerformanceShaders
 import RealityKit
 
 /// Copies one rendered frame (color and depth) to Documents as raw bytes with a JSON description;
-/// `tools/ios_capture_to_png.py` turns it into a PNG on the Mac. It runs inside RealityKit's post-process step, which is
-/// installed only while a capture is pending, so it does not change normal frames.
+/// `tools/ios_capture_to_png.py` turns it into a PNG on the Mac. With RealityKit it runs inside the post-process step, which
+/// is installed only while a capture is pending, so it does not change normal frames. `MetalStage` calls `captureIfDue`.
 final class CaptureStore: @unchecked Sendable {
-    /// Frames to wait after the post-process step is installed, so that a transition is not captured.
+    /// Frames to wait after the request, so that the switch to capturing is not captured.
     private static let warmUpFrameCount = 15
 
     private struct Request {
@@ -17,6 +17,8 @@ final class CaptureStore: @unchecked Sendable {
 
     private let lock = NSLock()
     private var request: Request?
+
+    var isPending: Bool { lock.withLock { request != nil } }
 
     /// Asks for one capture. `completion` gets the description of the written files, on an arbitrary thread.
     func requestCapture(name: String, completion: @escaping @Sendable ([String: Any]) -> Void) {
@@ -31,22 +33,25 @@ final class CaptureStore: @unchecked Sendable {
         }
     }
 
-    /// Passes the frame through to the screen and captures it when a request is due. Render thread.
+    /// RealityKit's post-process step: passes the frame through to the screen and captures it when a request is due.
+    /// Render thread.
     func process(device: MTLDevice, commandBuffer: MTLCommandBuffer, color: MTLTexture, depth: MTLTexture,
                  target: MTLTexture, projection: float4x4) {
         passThrough(device: device, commandBuffer: commandBuffer, source: color, target: target)
-        guard let due = takeDueRequest() else { return }
+        captureIfDue(commandBuffer: commandBuffer, color: color, depth: depth, projection: projection,
+                     drawn: ["targetPixelFormat": target.pixelFormat.rawValue])
+    }
 
-        var description: [String: Any] = [
-            "name": due.name,
-            "projection": (0..<4).flatMap { column in (0..<4).map { projection[column][$0] } },
-            "targetPixelFormat": target.pixelFormat.rawValue,
-        ]
+    /// Captures the textures when a request is due. `drawn` goes into the description: what this very frame was drawn with.
+    func captureIfDue(commandBuffer: MTLCommandBuffer, color: MTLTexture, depth: MTLTexture, projection: float4x4,
+                      drawn: [String: Any]) {
+        guard let due = takeDueRequest() else { return }
+        var description: [String: Any] = ["name": due.name, "projection": projection.values, "drawn": drawn]
         var files: [(url: URL, buffer: MTLBuffer)] = []
         for (label, texture) in [("color", color), ("depth", depth)] {
             var info: [String: Any] = ["pixelFormat": texture.pixelFormat.rawValue, "width": texture.width,
                                        "height": texture.height, "sampleCount": texture.sampleCount]
-            if let copy = copyToBuffer(texture, device: device, commandBuffer: commandBuffer) {
+            if let copy = copyToBuffer(texture, commandBuffer: commandBuffer) {
                 let fileName = "\(due.name)-\(label).raw"
                 info["file"] = fileName
                 info["bytesPerRow"] = copy.bytesPerRow
@@ -68,8 +73,6 @@ final class CaptureStore: @unchecked Sendable {
     }
 
     // MARK: - Private
-
-    private struct UncheckedBox<Value>: @unchecked Sendable { let value: Value }
 
     private func takeDueRequest() -> Request? {
         lock.withLock {
@@ -96,8 +99,7 @@ final class CaptureStore: @unchecked Sendable {
     }
 
     /// Returns nil for formats that this app has no reader for; the description still names the format.
-    private func copyToBuffer(_ texture: MTLTexture, device: MTLDevice,
-                              commandBuffer: MTLCommandBuffer) -> (buffer: MTLBuffer, bytesPerRow: Int)? {
+    private func copyToBuffer(_ texture: MTLTexture, commandBuffer: MTLCommandBuffer) -> (buffer: MTLBuffer, bytesPerRow: Int)? {
         let bytesPerPixel: Int
         switch texture.pixelFormat {
         case .rgba16Float, .bgra10_xr, .bgra10_xr_srgb: bytesPerPixel = 8
@@ -107,7 +109,7 @@ final class CaptureStore: @unchecked Sendable {
         }
         let bytesPerRow = texture.width * bytesPerPixel
         guard texture.sampleCount == 1, texture.storageMode != .memoryless,
-              let buffer = device.makeBuffer(length: bytesPerRow * texture.height, options: .storageModeShared),
+              let buffer = commandBuffer.device.makeBuffer(length: bytesPerRow * texture.height, options: .storageModeShared),
               let blit = commandBuffer.makeBlitCommandEncoder() else { return nil }
         blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(),
                   sourceSize: MTLSize(width: texture.width, height: texture.height, depth: 1),
