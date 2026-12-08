@@ -10,6 +10,18 @@ final class AmbientLightTests: XCTestCase {
 
     // MARK: - Reading
 
+    /// A phone that starts in a dark room: darker than neutral from the first reading on, also after a reset.
+    func testFixedReferenceDarkensFromTheFirstReading() throws {
+        let neutral = try XCTUnwrap(AmbientLightReading(intensity: 1000, colorTemperatureK: 6500))
+        var estimator = AmbientLightEstimator(fixedReference: neutral, exposureEVRange: -3...1)
+        for _ in 0..<2 {
+            estimator.add(try XCTUnwrap(AmbientLightReading(intensity: 250, colorTemperatureK: 6500)), time: 0)
+            XCTAssertEqual(estimator.correction.exposureEV, -2, accuracy: 0.01)
+            estimator.reset()
+            XCTAssertEqual(estimator.correction, .zero)
+        }
+    }
+
     /// The phone's light estimate (issue #87): half the light is -1 EV, a lamp at 3000 K is warmer than daylight.
     func testPhoneLightEstimateFollowsIntensityAndTemperature() throws {
         var estimator = AmbientLightEstimator()

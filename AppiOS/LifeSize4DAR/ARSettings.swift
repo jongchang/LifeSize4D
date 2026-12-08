@@ -84,7 +84,7 @@ struct ARSettings: Equatable {
     var occlusionBiasM: Float = 0.05
     var isShadowOn = true
     var isPersonOcclusionOn = true
-    /// Metal only: exposure and white balance follow ARKit's light estimate, from the light at the moment it is switched on.
+    /// Metal only: exposure and white balance follow ARKit's light estimate.
     var isLightMatchingOn = true
     var isGrainOn = true
     var isMotionBlurOn = true

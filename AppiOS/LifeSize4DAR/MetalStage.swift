@@ -31,7 +31,9 @@ import SplatCore
     private let textures: CameraTextures
     private let captureStore: CaptureStore
     private let gpuWork = GPUWork(name: "Metal frame")
-    private var light = AmbientLightEstimator()
+    /// Reference: what ARKit's documentation calls neutral light.
+    private var light = AmbientLightEstimator(fixedReference: AmbientLightReading(intensity: 1000, colorTemperatureK: 6500),
+                                              exposureEVRange: -3...1)
     private var source: SplatSource?
     private var lastClock: CFTimeInterval?
 
@@ -134,7 +136,8 @@ import SplatCore
                            sortMs: splatFrame?.sortMilliseconds, frameGPUMs: gpuWork.lastGPUTimeMs)
     }
 
-    /// The visionOS app's method (issue #15) with the phone's light estimate.
+    /// The visionOS app's method (issue #15) with the phone's light estimate and a fixed reference: with the first room as
+    /// the reference, an object placed in the dark kept its full brightness.
     private func followLight(of frame: ARFrame) {
         guard settings.isLightMatchingOn else {
             light.reset()

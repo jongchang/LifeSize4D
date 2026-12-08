@@ -92,11 +92,20 @@ public struct AmbientLightEstimator: Sendable {
     public static let exposureEVRange: ClosedRange<Float> = -2...1
     public static let temperatureRange: ClosedRange<Float> = -1...1
 
+    /// Stays the reference after `reset()`. Nil: the first reading becomes the reference.
+    private let fixedReference: AmbientLightReading?
+    private let exposureEVRange: ClosedRange<Float>
     public private(set) var reference: AmbientLightReading?
     public private(set) var smoothed: AmbientLightReading?
     private var lastTime: TimeInterval?
 
-    public init() {}
+    public init() { self.init(fixedReference: nil, exposureEVRange: Self.exposureEVRange) }
+
+    public init(fixedReference: AmbientLightReading?, exposureEVRange: ClosedRange<Float>) {
+        self.fixedReference = fixedReference
+        self.exposureEVRange = exposureEVRange
+        reference = fixedReference
+    }
 
     /// The correction to add to the manual values; zero until there is a reading.
     public var correction: AutoLightCorrection {
@@ -104,8 +113,8 @@ public struct AmbientLightEstimator: Sendable {
         let exposureEV = smoothed.log2Luminance - reference.log2Luminance
         // temperature t gives red / blue gains 2^(+-stops t), i.e. a ratio of 2^(2 stops t).
         let temperature = (smoothed.log2RedOverBlue - reference.log2RedOverBlue) / (2 * ColorAdjustment.temperatureStops)
-        return AutoLightCorrection(exposureEV: simd_clamp(exposureEV, Self.exposureEVRange.lowerBound,
-                                                          Self.exposureEVRange.upperBound),
+        return AutoLightCorrection(exposureEV: simd_clamp(exposureEV, exposureEVRange.lowerBound,
+                                                          exposureEVRange.upperBound),
                                    temperature: simd_clamp(temperature, Self.temperatureRange.lowerBound,
                                                            Self.temperatureRange.upperBound))
     }
@@ -129,9 +138,9 @@ public struct AmbientLightEstimator: Sendable {
         reference = smoothed
     }
 
-    /// Forgets everything; the next reading becomes the reference.
+    /// Forgets all readings; the next one becomes the reference unless there is a fixed one.
     public mutating func reset() {
-        reference = nil
+        reference = fixedReference
         smoothed = nil
         lastTime = nil
     }

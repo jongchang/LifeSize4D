@@ -93,7 +93,7 @@
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`. 기본 자산 경로는 `../final/…`이라, `../final`이 없는 워크트리에서는 앱 번들 사본을 넘긴다: `zsh tools/g1_check.sh App/LifeSize4D/Assets/penguin_walk.splatv`(README에서 옮김, #82)
-- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 129개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 32개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`. iPhone 앱 빌드까지(서명 없음): `--ios`. Python 도구: `python3 -m unittest discover -s tools -p 'test_*.py'` → 24개 통과
+- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 130개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 32개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`. iPhone 앱 빌드까지(서명 없음): `--ios`. Python 도구: `python3 -m unittest discover -s tools -p 'test_*.py'` → 24개 통과
 - 기기 자료 분석(Python, matplotlib 필요, 사용법 `tools/fixtures/README.md`): 프레임 `tools/analyze_frames.py`, 두 점 정합 `tools/analyze_registration.py`(줄자 오차는 `--tape-file`. 두 열 CSV면 둘째 열을 cm로 읽고, 빈 값·잘못된 값은 파일과 줄 번호로 알린다 — #66. 미측정이면 옵션을 생략), 추적 보류 시간축 `tools/plot_tracking_log.py`. 기기 결과는 `docs/evidence/device-2026-12-01/`에 이미 만들어 두었다
   - 합성 입력으로 바로 돌려 보기(README에서 옮김, #82): `python3 tools/analyze_frames.py tools/fixtures/frames-synthetic-*.csv` · `python3 tools/analyze_registration.py tools/fixtures/registration-synthetic.csv --tape-cm 1.5 2.0 1.0 2.5 1.5` · `python3 tools/plot_tracking_log.py tools/fixtures/tracking-console-synthetic.txt`. 결과는 기본으로 `out/frame-analysis/`·`out/registration-analysis/`·`out/tracking-analysis/`(`--out`으로 바꿀 수 있음)
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
@@ -156,7 +156,7 @@
 2. 기기를 다시 대여하면: 위 '기기 미확인 목록' 순서로.
 3. G5(Opus): `TODO(opus)` 검색 — 자산 선택(지금은 penguin_walk 하나만 번들, 다른 `.splatv`는 메타만 있음), 여러 오브젝트(렌더러는 8개까지 지원, 앱은 1개), 손으로 배치·회전, UI. 따라 걷기(#14)·E-2(#20·#21)는 보류(D82).
 4. 기기에서 더 보고 정할 값: `occluderBiasM`(0.03), 그림자 크기·세기, `lowPassPx2`. (깊이 단계 기본값은 켬으로 결정, 이슈 #49)
-5. iPhone AR 비교(소유자 결정 2026-12-08, Vision Pro 불필요): **#85** RealityKit S1 정지(iPhone에서 펭귄이 보임, 나머지 점검은 'iPhone 확인 순서') → S2 4D 관문(iPhone에서 움직임·정렬 확인) → 소유자 범위 확정(완료) → **#87** iPhone Metal AR(1차 iPhone 확인됨. 2차 구현 끝, 지금 여기: 그레인 세기 맞추기와 녹화) → **#88** 렌더 품질 후보 → **#89** 비교 측정과 문서.
+5. iPhone AR 비교(소유자 결정 2026-12-08, Vision Pro 불필요): **#85** RealityKit S1 정지(iPhone에서 펭귄이 보임, 나머지 점검은 'iPhone 확인 순서') → S2 4D 관문(iPhone에서 움직임·정렬 확인) → 소유자 범위 확정(완료) → **#87** iPhone Metal AR(1차 iPhone 확인됨. 2차 구현 끝, 지금 여기: 어두운 방 재확인과 녹화) → **#88** 렌더 품질 후보 → **#89** 비교 측정과 문서.
 
 ## iPhone Metal 확인 (이슈 #87)
 - **2026-12-09 00:00 실행(iPhone 15 Pro Max, iOS 27.2.1, Debug, 소유자 확인)**: 카메라 영상이 똑바르고 펭귄이 바닥 한 자리에 선다. 걷는다. 물건이 펭귄을 가린다. 발·그림자가 잘리는지, 여유 거리 5 cm와 10 cm의 차이는 눈으로 구분되지 않는다.
@@ -173,13 +173,13 @@
   - 그레인: 텍스처는 rgba16Float 256×256×10, 평균 0, 층 0\~8의 표준편차 0.016\~0.085, 층 9는 비어 있음. 세기는 캡처 두 번 모두 0. 적용함, 어두운 방에서 미확인.
   - 기록: `out/iphone-2026-12-09/documents-m2/`
 
-- **2026-12-09 00:35 실행(같은 iPhone, Debug)**: 'Place'를 눌러도 펭귄이 잘 안 보였다. 놓인 거리가 대부분 2.7\~3.7 m였다. 화면 가운데 선이 벽을 지나 닿은 먼 바닥에 놓았기 때문이다 → 보고 있는 면의 앞쪽 바닥, 0.5\~1.5 m 거리에 놓게 고침(`PhonePlacement`, 맥 시험 5개), iPhone 미확인. 앱 전환 뒤에는 ARKit이 매번 1\~2초 만에 원래 방을 다시 찾았다(로그). 기록: `out/iphone-2026-12-09/documents-m3/`
+- **2026-12-09 00:35 실행(같은 iPhone, Debug)**: 'Place'를 눌러도 펭귄이 잘 안 보였다. 놓인 거리가 대부분 2.7\~3.7 m였다. 화면 가운데 선이 벽을 지나 닿은 먼 바닥에 놓았기 때문이다 → 보고 있는 면의 앞쪽 바닥, 가까운 거리에 놓게 고침(`PhonePlacement`, 맥 시험 5개). 다시 실행해 눈앞에 놓이는 것을 소유자가 확인했다. 앱 전환 뒤에는 ARKit이 매번 1\~2초 만에 원래 방을 다시 찾았다(로그). 기록: `out/iphone-2026-12-09/documents-m3/`
 
 - **2026-12-09 00:48 실행(같은 iPhone, Debug, 소유자 확인)**: 'Place'하면 바로 앞에 보인다. 다른 앱에 갔다 와도 같은 자리다. 펭귄 앞의 손이 펭귄을 가린다(손가락 사이 경계는 살짝 깨짐). 어두운 방에서 그레인을 켜면 펭귄이 점묘화처럼 자글자글하다. 그레인 세기는 어두울수록 올라가 1까지 간다(CSV). 기록: `out/iphone-2026-12-09/documents-m4/`
 
-**이어서 할 때(다음 세션)**: 그레인이 실제 카메라 노이즈보다 강한지 잰다. 어두운 방의 M·R1 캡처에서 벽(카메라 노이즈)과 펭귄 배의 표준편차를 비교해 세기를 맞춘다. 층 9가 비어 있어 세기 0.9 위에서는 노이즈가 오히려 줄어드는 것도 함께 고친다. 그다음 녹화를 `docs/evidence/`에 정리하고 #87을 닫고 #88로 간다.
+- **2026-12-09 01:00 어두운 방 캡처(M 2장, R1 1장)**: 우리 그레인이 카메라 노이즈보다 13\~23배 강했고, 빛 보정이 +1 EV라 펭귄이 빛나 보였다 → 둘 다 고침(DESIGN 13절), iPhone 미확인. 같은 장면의 R1 펭귄도 밝기가 어두운 방을 따라가지 않고, 배에서 잰 노이즈는 0.003이다. 'Place' 거리는 0.6 m로 줄였다(소유자 요청). 기록: `out/iphone-2026-12-09/documents-m5/`, `png-m5/`
 
-**그레인 캡처**: 방을 어둡게 하고 'Place' → 펭귄 배와 빈 벽이 함께 보이게 → Camera grain 켬 → `M Metal`에서 'Capture' 한 번, `R1 RealityView`에서 한 번.
+**이어서 할 때(다음 세션)**: 어두운 방에서 그레인과 밝기를 소유자가 확인한다. 녹화를 받으면 `docs/evidence/`에 정리하고 #87을 닫고 #88로 간다.
 
 **녹화**: iPhone 화면 녹화를 켜고 'Hide'로 버튼을 숨긴다. Motion `A in place`. 같은 자리에서 `M Metal`로 한 번, `R1 RealityView`로 한 번, 같은 순서로 찍는다(각 1분).
 1. 'Place' 뒤 2 m까지 물러나 5초 멈춤 → 천천히 다가가 30 cm 앞까지 → 다시 2 m
