@@ -16,8 +16,7 @@ struct SettingsView: View {
             .listRowBackground(Color.clear)
         }
         .scrollContentBackground(.hidden)
-        // Keeps the white text readable in front of a bright room.
-        .shadow(color: .black, radius: 2)
+        .scrollEdgeEffectHidden()
     }
 }
 
