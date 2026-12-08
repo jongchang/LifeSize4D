@@ -239,9 +239,9 @@ import UIKit
             frameTimes = [now]
         }
         let isWorldKnown = isWorldKnown
-        if standingTransform == nil, isWorldKnown, let point = session.currentFrame?.floorCenter {
+        if standingTransform == nil, isWorldKnown, let point = session.floorPointInView() {
             stand(at: point)
-            AppLog.write("standing on a floor plane at \(point)")
+            AppLog.write("standing on the floor at \(point)")
         }
         stage?.standingTransform = isWorldKnown ? standingTransform : nil
         updateMotion(clock: now)

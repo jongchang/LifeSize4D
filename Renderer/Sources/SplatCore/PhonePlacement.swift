@@ -4,8 +4,9 @@ import simd
 /// it is in view (issue #87).
 public enum PhonePlacement {
     /// Used when nothing is measured in the middle of the image.
-    static let defaultDistanceM: Float = 1.5
-    static let distanceRangeM: ClosedRange<Float> = 0.5...4
+    static let defaultDistanceM: Float = 1
+    /// Close enough to check the object without walking (owner's choice, 2026-12-09).
+    static let distanceRangeM: ClosedRange<Float> = 0.5...1.5
     /// Room left between the point and a wall or furniture.
     static let clearanceM: Float = 0.4
     /// A surface this close to the height of the floor is the floor.
@@ -16,11 +17,12 @@ public enum PhonePlacement {
     ///   - forward: viewing direction.
     ///   - floorY: height of the floor.
     ///   - surface: the real surface in the middle of the image, if there is one.
-    /// - Returns: a point at `floorY`. The floor itself when the camera looks at it; otherwise in the same direction, in front
-    ///   of the surface.
+    /// - Returns: a point at `floorY` in the viewing direction, within `distanceRangeM`. The floor that the camera looks at, or
+    ///   in front of another surface.
     public static func floorPoint(eye: SIMD3<Float>, forward: SIMD3<Float>, floorY: Float, surface: SIMD3<Float>?) -> SIMD3<Float> {
-        if let surface, abs(surface.y - floorY) <= floorToleranceM { return SIMD3(surface.x, floorY, surface.z) }
-        let surfaceDistance = surface.map { simd_length(SIMD2($0.x - eye.x, $0.z - eye.z)) - clearanceM }
+        let surfaceDistance = surface.map {
+            simd_length(SIMD2($0.x - eye.x, $0.z - eye.z)) - (abs($0.y - floorY) <= floorToleranceM ? 0 : clearanceM)
+        }
         let distance = min(max(surfaceDistance ?? defaultDistanceM, distanceRangeM.lowerBound), distanceRangeM.upperBound)
         let heading = SIMD2(forward.x, forward.z)
         let step = simd_length(heading) > 0 ? simd_normalize(heading) * distance : .zero

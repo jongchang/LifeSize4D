@@ -9,12 +9,12 @@ final class PhonePlacementTests: XCTestCase {
     }
 
     func testLookingAtTheFloorUsesThatPoint() {
-        XCTAssertEqual(place(forward: SIMD3(0, -0.5, -1), surface: SIMD3(0.2, -0.96, -2)), SIMD3(0.2, -1, -2))
+        XCTAssertEqual(place(forward: SIMD3(0, -0.8, -1), surface: SIMD3(0, -0.96, -1.2)), SIMD3(0, -1, -1.2))
     }
 
     /// The old rule followed the ray through the wall to the floor 5 m away.
     func testLookingAtAWallStaysInFrontOfIt() {
-        XCTAssertEqual(place(forward: SIMD3(0, -0.2, -1), surface: SIMD3(0, -0.4, -2)), SIMD3(0, -1, -1.6))
+        XCTAssertEqual(place(forward: SIMD3(0, -0.2, -1), surface: SIMD3(0, -0.25, -1.25)).z, -0.85, accuracy: 1e-5)
     }
 
     func testBagOrTableIsNotTheFloor() {
