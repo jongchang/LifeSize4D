@@ -1,0 +1,282 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		4DA000000000000000000020 /* SplatCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4DA000000000000000000021 /* SplatCore */; };
+		4DA000000000000000000030 /* penguin_walk.splatv in Resources */ = {isa = PBXBuildFile; fileRef = 4DA000000000000000000031 /* penguin_walk.splatv */; };
+		4DA000000000000000000032 /* penguin_walk.meta.json in Resources */ = {isa = PBXBuildFile; fileRef = 4DA000000000000000000033 /* penguin_walk.meta.json */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		4DA000000000000000000007 /* LifeSize4DAR.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LifeSize4DAR.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4DA000000000000000000031 /* penguin_walk.splatv */ = {isa = PBXFileReference; lastKnownFileType = file; name = penguin_walk.splatv; path = ../App/LifeSize4D/Assets/penguin_walk.splatv; sourceTree = SOURCE_ROOT; };
+		4DA000000000000000000033 /* penguin_walk.meta.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = penguin_walk.meta.json; path = ../App/LifeSize4D/Assets/penguin_walk.meta.json; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		4DA000000000000000000008 /* LifeSize4DAR */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = LifeSize4DAR;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4DA000000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4DA000000000000000000020 /* SplatCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		4DA000000000000000000009 = {
+			isa = PBXGroup;
+			children = (
+				4DA000000000000000000008 /* LifeSize4DAR */,
+				4DA000000000000000000031 /* penguin_walk.splatv */,
+				4DA000000000000000000033 /* penguin_walk.meta.json */,
+				4DA00000000000000000000A /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		4DA00000000000000000000A /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4DA000000000000000000007 /* LifeSize4DAR.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4DA000000000000000000002 /* LifeSize4DAR */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4DA00000000000000000000C /* Build configuration list for PBXNativeTarget "LifeSize4DAR" */;
+			buildPhases = (
+				4DA000000000000000000003 /* Sources */,
+				4DA000000000000000000004 /* Frameworks */,
+				4DA000000000000000000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4DA000000000000000000008 /* LifeSize4DAR */,
+			);
+			name = LifeSize4DAR;
+			packageProductDependencies = (
+				4DA000000000000000000021 /* SplatCore */,
+			);
+			productName = LifeSize4DAR;
+			productReference = 4DA000000000000000000007 /* LifeSize4DAR.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4DA000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					4DA000000000000000000002 = {
+						CreatedOnToolsVersion = 27.0;
+					};
+				};
+			};
+			buildConfigurationList = 4DA00000000000000000000B /* Build configuration list for PBXProject "LifeSize4DAR" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 4DA000000000000000000009;
+			packageReferences = (
+				4DA000000000000000000022 /* XCLocalSwiftPackageReference "../Renderer" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 4DA00000000000000000000A /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4DA000000000000000000002 /* LifeSize4DAR */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		4DA000000000000000000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4DA000000000000000000030 /* penguin_walk.splatv in Resources */,
+				4DA000000000000000000032 /* penguin_walk.meta.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		4DA000000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		4DA00000000000000000000D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		4DA00000000000000000000E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		4DA00000000000000000000F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8U8S6CBZ9D;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Life-size 4D AR";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Shows life-size 4D objects on your real floor.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.LifeSize4DAR;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		4DA000000000000000000010 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8U8S6CBZ9D;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Life-size 4D AR";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_NSCameraUsageDescription = "Shows life-size 4D objects on your real floor.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.1;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.LifeSize4DAR;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4DA00000000000000000000B /* Build configuration list for PBXProject "LifeSize4DAR" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4DA00000000000000000000D /* Debug */,
+				4DA00000000000000000000E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4DA00000000000000000000C /* Build configuration list for PBXNativeTarget "LifeSize4DAR" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4DA00000000000000000000F /* Debug */,
+				4DA000000000000000000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		4DA000000000000000000022 /* XCLocalSwiftPackageReference "../Renderer" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Renderer;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		4DA000000000000000000021 /* SplatCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = SplatCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 4DA000000000000000000001 /* Project object */;
+}

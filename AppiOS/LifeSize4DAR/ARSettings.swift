@@ -1,0 +1,93 @@
+import CoreGraphics
+import RealityKit
+
+/// Every switch of the S1 checks (issue #85). A change is written to the log, so a screen recording can be matched to it.
+struct ARSettings: Equatable {
+    /// Which RealityKit view draws the scene.
+    enum Framework: String, CaseIterable, Identifiable {
+        case realityView = "R1 RealityView"
+        case arView = "R2 ARView"
+        var id: Self { self }
+    }
+
+    enum Content: String, CaseIterable, Identifiable {
+        case penguin = "Penguin"
+        case colorChart = "Color chart"
+        var id: Self { self }
+    }
+
+    enum Sorting: String, CaseIterable, Identifiable {
+        case depth, distance
+        var id: Self { self }
+        var mode: GaussianSplatResource.SortingMode { self == .depth ? .depth : .distance }
+    }
+
+    enum Projection: String, CaseIterable, Identifiable {
+        case tangential, perspective
+        var id: Self { self }
+        var mode: GaussianSplatResource.ProjectionMode { self == .tangential ? .tangential : .perspective }
+    }
+
+    /// How the file's 8-bit sRGB colors are handed over: as they are, or converted to linear light first.
+    enum ColorEncoding: String, CaseIterable, Identifiable {
+        case sRGB, linear
+        var id: Self { self }
+        var isLinear: Bool { self == .linear }
+        var colorSpaceName: CFString { isLinear ? CGColorSpace.linearSRGB : CGColorSpace.sRGB }
+    }
+
+    static let copyCounts = [1, 2, 4, 8, 16]
+
+    var content = Content.penguin
+    /// 4D time in [0, 1]. Fixed while drawing in S1.
+    var time: Float = 0
+    /// Copies of the penguin inside one splat resource, to load the renderer.
+    var copyCount = 1
+
+    // Splat resource. The first three values are RealityKit's defaults.
+    var sorting = Sorting.depth
+    var projection = Projection.tangential
+    var colorEncoding = ColorEncoding.sRGB
+
+    // Blending with the real world.
+    var isOcclusionOn = true
+    var isShadowOn = true
+    var isPersonOcclusionOn = true
+    var isGrainOn = true
+    var isMotionBlurOn = true
+    /// Black instead of the camera image, to separate the virtual layer.
+    var isCameraImageHidden = false
+
+    /// The part that needs a new splat resource when it changes.
+    var resourceKey: ResourceKey {
+        ResourceKey(content: content, time: time, copyCount: copyCount, sorting: sorting, projection: projection,
+                    colorEncoding: colorEncoding)
+    }
+
+    struct ResourceKey: Equatable {
+        var content: Content
+        var time: Float
+        var copyCount: Int
+        var sorting: Sorting
+        var projection: Projection
+        var colorEncoding: ColorEncoding
+    }
+
+    /// The part that needs the AR session to run again when it changes.
+    var sessionKey: SessionKey {
+        SessionKey(isOcclusionOn: isOcclusionOn, isShadowOn: isShadowOn, isPersonOcclusionOn: isPersonOcclusionOn)
+    }
+
+    struct SessionKey: Equatable {
+        var isOcclusionOn: Bool
+        var isShadowOn: Bool
+        var isPersonOcclusionOn: Bool
+    }
+
+    /// One line for the log, the CSV header and the capture metadata.
+    var summary: String {
+        "content=\(content.rawValue) t=\(time) copies=\(copyCount) sorting=\(sorting) projection=\(projection) "
+            + "color=\(colorEncoding) occlusion=\(isOcclusionOn) shadow=\(isShadowOn) person=\(isPersonOcclusionOn) "
+            + "grain=\(isGrainOn) motionBlur=\(isMotionBlurOn) cameraHidden=\(isCameraImageHidden)"
+    }
+}
