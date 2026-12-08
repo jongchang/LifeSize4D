@@ -1,0 +1,71 @@
+// Camera image and real-world depth for the phone renderer (issue #87). Compiled at run time like SplatShaders.metal.
+#include <metal_stdlib>
+using namespace metal;
+
+// Mirror of CameraBackground.Uniforms.
+struct CameraUniforms {
+    float3x2 viewToImage;       // view position (0..1, y down, 1) -> position in the camera image (0..1, y down)
+    float nearM;                // near plane of the reverse-Z projection
+    float occlusionBiasM;       // the real world is pushed this far away from the camera
+    uint isImageHidden;
+    uint padding;
+};
+
+struct CameraVertexOut {
+    float4 position [[position]];
+    float2 imagePosition;
+};
+
+// One triangle that covers the view.
+vertex CameraVertexOut cameraVertex(uint vertexID [[vertex_id]], constant CameraUniforms &u [[buffer(0)]])
+{
+    float2 viewPosition = float2((vertexID << 1) & 2, vertexID & 2);
+    CameraVertexOut out;
+    out.position = float4(viewPosition.x * 2.0 - 1.0, 1.0 - viewPosition.y * 2.0, 0.0, 1.0);
+    out.imagePosition = u.viewToImage * float3(viewPosition, 1.0);
+    return out;
+}
+
+static inline float3 srgbToLinear(float3 c)
+{
+    return select(pow((c + 0.055) / 1.055, float3(2.4)), c / 12.92, c <= float3(0.04045));
+}
+
+// 1 / distance, which is linear across the image of a flat surface. 0 (infinitely far) where there is no measurement.
+static inline float inverseDistance(texture2d<float> distances, int2 texel)
+{
+    int2 last = int2(distances.get_width(), distances.get_height()) - 1;
+    float distanceM = distances.read(uint2(clamp(texel, int2(0), last))).r;
+    return distanceM > 0.0 ? 1.0 / distanceM : 0.0;
+}
+
+struct CameraFragmentOut {
+    float4 color [[color(0)]];
+    float depth [[depth(any)]];
+};
+
+fragment CameraFragmentOut cameraFragment(CameraVertexOut in [[stage_in]],
+                                          constant CameraUniforms &u [[buffer(0)]],
+                                          texture2d<float> luma [[texture(0)]],
+                                          texture2d<float> chroma [[texture(1)]],
+                                          texture2d<float> distances [[texture(2)]])
+{
+    constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
+    CameraFragmentOut out;
+
+    // Full-range BT.601 Y'CbCr -> R'G'B'. The target takes linear light.
+    float y = luma.sample(linearSampler, in.imagePosition).r;
+    float2 cbcr = chroma.sample(linearSampler, in.imagePosition).rg - 128.0 / 255.0;
+    float3 rgb = float3(y + 1.402 * cbcr.y, y - 0.344136 * cbcr.x - 0.714136 * cbcr.y, y + 1.772 * cbcr.x);
+    out.color = float4(u.isImageHidden != 0u ? float3(0.0) : srgbToLinear(saturate(rgb)), 1.0);
+
+    // Bilinear by hand: 32-bit float textures are not filterable on every GPU.
+    float2 position = in.imagePosition * float2(distances.get_width(), distances.get_height()) - 0.5;
+    int2 texel = int2(floor(position));
+    float2 weight = position - floor(position);
+    float top = mix(inverseDistance(distances, texel), inverseDistance(distances, texel + int2(1, 0)), weight.x);
+    float bottom = mix(inverseDistance(distances, texel + int2(0, 1)), inverseDistance(distances, texel + int2(1, 1)), weight.x);
+    float inverse = mix(top, bottom, weight.y);
+    out.depth = saturate(u.nearM * inverse / (1.0 + u.occlusionBiasM * inverse));     // near / (distance + bias)
+    return out;
+}
