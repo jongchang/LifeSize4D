@@ -17,9 +17,9 @@ struct ARViewScreen: UIViewRepresentable {
 
     func makeUIView(context: Context) -> ARView {
         let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
-        let stage = model.makeStage(framework: .arView, session: view.session)
-        view.scene.addAnchor(stage.floorAnchor)
-        view.scene.addAnchor(stage.placedAnchor)
+        view.session = model.session
+        let stage = model.makeStage(framework: .arView)
+        view.scene.addAnchor(stage.worldAnchor)
         stage.subscriptions = [
             view.scene.subscribe(to: GaussianSplatEvents.RenderingChanged.self) { model.renderingChanged($0) },
             view.scene.subscribe(to: SceneEvents.Update.self) { model.sceneUpdated(deltaTime: $0.deltaTime) },
@@ -49,10 +49,6 @@ struct ARViewScreen: UIViewRepresentable {
             context.coordinator.sessionKey = settings.sessionKey
             Task { await model.runSession(of: stage) }
         }
-    }
-
-    static func dismantleUIView(_ view: ARView, coordinator: Coordinator) {
-        view.session.pause()
     }
 
     private func makePostProcess() -> (ARView.PostProcessContext) -> Void {

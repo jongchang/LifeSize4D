@@ -12,8 +12,7 @@ import SplatCore
     private static let unusedFarM: CGFloat = 100
 
     let framework = ARSettings.Framework.metal
-    let session = ARSession()
-    private(set) var standingTransform: simd_float4x4?
+    var standingTransform: simd_float4x4?
     var settings = ARSettings()
     /// 4D time of the next frame.
     var time: Float = 0
@@ -22,6 +21,7 @@ import SplatCore
     /// Called before every frame with the seconds since the last one.
     var onFrame: ((TimeInterval) -> Void)?
 
+    private let session: ARSession
     private let queue: MTLCommandQueue
     private let splats: SplatRenderer
     private let extras: SceneExtrasRenderer
@@ -29,14 +29,14 @@ import SplatCore
     private let textures: CameraTextures
     private let captureStore: CaptureStore
     private let gpuWork = GPUWork(name: "Metal frame")
-    private let sessionLogger = SessionLogger()
     private var source: SplatSource?
     private var lastClock: CFTimeInterval?
 
-    init(captureStore: CaptureStore) throws {
+    init(session: ARSession, captureStore: CaptureStore) throws {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
             throw SplatSource.SourceError.metalUnavailable
         }
+        self.session = session
         self.queue = queue
         self.captureStore = captureStore
         splats = try SplatRenderer(device: device, configuration: Self.rendererConfiguration)
@@ -44,7 +44,6 @@ import SplatCore
         background = try CameraBackground(device: device, configuration: Self.rendererConfiguration)
         textures = try CameraTextures(device: device)
         super.init()
-        session.delegate = sessionLogger
     }
 
     /// Draws `source` from the next frame on; nil draws the camera image only.
@@ -52,24 +51,6 @@ import SplatCore
         guard source !== self.source else { return }
         self.source = source
         try splats.setObjects(source.map { [SplatObject(asset: $0.asset, solidOpacity: true)] } ?? [])
-    }
-
-    // MARK: - Placement
-
-    func place(at transform: simd_float4x4) { standingTransform = transform }
-
-    func returnToFloorAnchor() { standingTransform = nil }
-
-    /// Stands the object in the middle of the first floor plane, facing the camera. It stays there when the plane grows.
-    private func standOnFloor(of frame: ARFrame) {
-        let floor = frame.anchors.lazy.compactMap { $0 as? ARPlaneAnchor }.first {
-            $0.classification == .floor && $0.planeExtent.width >= minimumFloorBoundsM.x
-                && $0.planeExtent.height >= minimumFloorBoundsM.y
-        }
-        guard let floor else { return }
-        let center = floor.transform * SIMD4(floor.center, 1)
-        place(at: .standing(at: SIMD3(center.x, center.y, center.z), facing: frame.camera.transform.position))
-        AppLog.write("standing on a floor plane at \(center)")
     }
 
     // MARK: - MTKViewDelegate
@@ -93,7 +74,6 @@ import SplatCore
         commandBuffer.addCompletedHandler { gpuWork.finish($0) }
         // Committed in every case, so that the count of frames in flight stays right.
         defer { commandBuffer.commit() }
-        if standingTransform == nil { standOnFloor(of: frame) }
         encode(frame, in: view, commandBuffer: commandBuffer)
     }
 

@@ -53,7 +53,7 @@ private struct ContentSection: View {
             .disabled(model.settings.motion != .still || model.framework == .metal)
             Button("Find splat limit", action: model.probeSplatLimit)
                 .disabled(model.framework == .metal)
-            Button("Back to floor anchor", action: model.returnToFloorAnchor)
+            Button("Back to floor plane", action: model.returnToFloorPlane)
         }
         .onAppear { time = model.settings.time }
     }

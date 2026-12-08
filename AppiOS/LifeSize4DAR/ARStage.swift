@@ -1,33 +1,37 @@
 import ARKit
 
-/// The AR session of one framework run and where the object stands in it. Switching the framework makes a new stage.
+/// What one framework draws. All frameworks share the AR session and the standing point of `ARModel`, so the object stays
+/// in the same place of the room when the framework changes.
 @MainActor protocol ARStage: AnyObject {
     var framework: ARSettings.Framework { get }
-    var session: ARSession { get }
-    /// Standing point -> world: +y up, +z forward, meters. Nil while the object stands nowhere.
-    var standingTransform: simd_float4x4? { get }
-    func place(at transform: simd_float4x4)
-    /// Puts the object back on the floor plane that the framework picks.
-    func returnToFloorAnchor()
+    /// Standing point -> world: +y up, +z forward, meters. Nil hides the object.
+    var standingTransform: simd_float4x4? { get set }
 }
 
-/// The smallest floor plane an object is put on without being asked.
-let minimumFloorBoundsM = SIMD2<Float>(0.3, 0.3)
+extension ARSession {
+    /// The smallest floor plane an object is put on without being asked.
+    private static let minimumFloorSizeM: Float = 0.3
 
-extension ARStage {
-    /// Moves the object to the floor point in the middle of the screen, facing the camera. Returns the point, or nil
-    /// when the ray hits no horizontal surface.
-    func placeAtScreenCenter() -> SIMD3<Float>? {
-        guard let camera = session.currentFrame?.camera.transform else { return nil }
+    /// The horizontal surface in the middle of the camera image, or nil when the ray hits none.
+    func floorPointAtScreenCenter() -> SIMD3<Float>? {
+        guard let camera = currentFrame?.camera.transform else { return nil }
         let direction = -SIMD3(camera.columns.2.x, camera.columns.2.y, camera.columns.2.z)
-        let targets: [ARRaycastQuery.Target] = [.existingPlaneGeometry, .estimatedPlane]
-        let hit = targets.lazy.compactMap { [session] target in
-            session.raycast(ARRaycastQuery(origin: camera.position, direction: direction, allowing: target,
-                                           alignment: .horizontal)).first
+        let targets: [ARRaycastQuery.Target] = [.existingPlaneGeometry, .estimatedPlane, .existingPlaneInfinite]
+        return targets.lazy.compactMap { target in
+            self.raycast(ARRaycastQuery(origin: camera.position, direction: direction, allowing: target,
+                                        alignment: .horizontal)).first?.worldTransform.position
         }.first
-        guard let point = hit?.worldTransform.position else { return nil }
-        place(at: .standing(at: point, facing: camera.position))
-        return point
+    }
+
+    /// The middle of the first floor plane, once tracking is normal.
+    func firstFloorPoint() -> SIMD3<Float>? {
+        guard let frame = currentFrame, case .normal = frame.camera.trackingState else { return nil }
+        let floor = frame.anchors.lazy.compactMap { $0 as? ARPlaneAnchor }.first {
+            $0.classification == .floor && min($0.planeExtent.width, $0.planeExtent.height) >= Self.minimumFloorSizeM
+        }
+        guard let floor else { return nil }
+        let center = floor.transform * SIMD4(floor.center, 1)
+        return SIMD3(center.x, center.y, center.z)
     }
 }
 
@@ -78,8 +82,14 @@ extension ARSettings {
     }
 }
 
-/// Writes AR session problems and tracking changes to the log.
-final class SessionLogger: NSObject, ARSessionDelegate {
+/// Logs AR session problems and tracking changes, and tells when the place of the object in the room is lost.
+final class SessionObserver: NSObject, ARSessionDelegate {
+    /// ARKit started over with a new world origin, so old world coordinates mean nothing.
+    var onWorldRestart: (@MainActor () -> Void)?
+    /// After an interruption ARKit looks for the old room again.
+    var onRelocalizing: (@MainActor () -> Void)?
+    private var wasTracking = false
+
     func session(_ session: ARSession, didFailWithError error: Error) {
         AppLog.write("AR session failed: \(error)")
     }
@@ -92,7 +102,22 @@ final class SessionLogger: NSObject, ARSessionDelegate {
         AppLog.write("AR session interruption ended")
     }
 
+    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
+
+    /// Main thread: the session has no delegate queue.
     func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
         AppLog.write("tracking \(camera.trackingState)")
+        switch camera.trackingState {
+        case .normal:
+            wasTracking = true
+        case .limited(.relocalizing):
+            MainActor.assumeIsolated { onRelocalizing?() }
+        case .notAvailable, .limited(.initializing):
+            guard wasTracking else { return }
+            wasTracking = false
+            MainActor.assumeIsolated { onWorldRestart?() }
+        default:
+            break
+        }
     }
 }

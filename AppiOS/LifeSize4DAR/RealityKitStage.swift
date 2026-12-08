@@ -6,42 +6,32 @@ import RealityKit
     private static let backdropRadiusM: Float = 30
 
     let framework: ARSettings.Framework
-    let session: ARSession
-    /// Where the object stands: +y up, +z forward, meters. Starts on the floor plane that RealityKit picks.
+    /// Where the object stands: +y up, +z forward, meters.
     let standingPoint = Entity()
     /// Carries the splats for the whole life of the stage. New splats replace its component; it is never removed, because
     /// the app froze once while an entity with per-frame component changes was being removed (2026-12-08).
     let splatEntity = Entity()
-    let floorAnchor = AnchorEntity(.plane(.horizontal, classification: .floor, minimumBounds: minimumFloorBoundsM))
-    let placedAnchor = AnchorEntity(world: .zero)
+    let worldAnchor = AnchorEntity(world: .zero)
     /// Black sphere around the camera that hides the camera image in RealityView (ARView has a setting for it).
     let backdropAnchor = AnchorEntity(.camera)
     /// Keeps the event handlers of this stage alive.
     var subscriptions: [Any] = []
-    private let sessionLogger = SessionLogger()
+    var standingTransform: simd_float4x4? {
+        didSet {
+            standingPoint.isEnabled = standingTransform != nil
+            if let standingTransform { standingPoint.transform = Transform(matrix: standingTransform) }
+        }
+    }
 
-    var standingTransform: simd_float4x4? { standingPoint.transformMatrix(relativeTo: nil) }
-
-    init(framework: ARSettings.Framework, session: ARSession) {
+    init(framework: ARSettings.Framework) {
         self.framework = framework
-        self.session = session
-        session.delegate = sessionLogger
+        standingPoint.isEnabled = false
         standingPoint.addChild(splatEntity)
-        floorAnchor.addChild(standingPoint)
+        worldAnchor.addChild(standingPoint)
         var black = UnlitMaterial(color: .black)
         black.faceCulling = .none
         let sphere = ModelEntity(mesh: .generateSphere(radius: Self.backdropRadiusM), materials: [black])
         backdropAnchor.addChild(sphere)
         backdropAnchor.isEnabled = false
-    }
-
-    func place(at transform: simd_float4x4) {
-        placedAnchor.addChild(standingPoint)
-        standingPoint.transform = Transform(matrix: transform)
-    }
-
-    func returnToFloorAnchor() {
-        floorAnchor.addChild(standingPoint)
-        standingPoint.transform = .identity
     }
 }

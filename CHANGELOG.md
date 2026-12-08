@@ -6,7 +6,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ## [Unreleased]
 
 ### Added
-- iPhone AR 앱에 우리 Metal 렌더러 모드 'M Metal'(이슈 #87 1차): 카메라 영상 위에 같은 펭귄을 같은 시계로 그리고, LiDAR 깊이로 가리며, 접촉 그림자를 깐다. 배치·캡처·CSV는 RealityKit 모드와 함께 쓴다. 카메라 배경은 `SplatCore`의 `CameraBackground`이고 맥 단위 테스트로 색·회전·가림을 확인했다. iPhone 미확인
+- iPhone AR 앱에 우리 Metal 렌더러 모드 'M Metal'(이슈 #87 1차): 카메라 영상 위에 같은 펭귄을 같은 시계로 그리고, LiDAR 깊이로 가리며, 접촉 그림자를 깐다. 배치·캡처·CSV는 RealityKit 모드와 함께 쓴다. 카메라 배경은 `SplatCore`의 `CameraBackground`이고 맥 단위 테스트로 색·회전·가림을 확인했다. iPhone 15 Pro Max에서 펭귄이 바닥에 서서 걷고 물건에 가려지는 것을 확인. 모든 모드가 AR 세션과 자리를 함께 써서 모드를 바꿔도 펭귄이 같은 곳에 남게 했다(이 부분은 iPhone 미확인)
 - iPhone AR 앱에 매 프레임 4D 갱신(이슈 #85 S2): 같은 버퍼 제자리 갱신과 매 프레임 리소스 재생성을 'Motion'으로 고른다. 정렬이 현재 위치를 따라오는지 보는 'Sort test' 장면, CSV에 갱신 CPU·GPU 시간. iPhone 15 Pro Max에서 제자리 갱신으로 펭귄이 걷고 정렬이 따라오는 것을 확인(`docs/evidence/issue-85/`)
 - iPhone AR 앱 `AppiOS/`(이슈 #85 S1, 별도 Xcode 프로젝트, iOS 27): 실제 바닥에 실제 크기로 선 펭귄(t 고정)을 RealityKit `GaussianSplatComponent`로 그린다. RealityView ↔ ARView 전환, 가림·그림자·사람 가림·그레인·모션 블러·정렬·투영·색 전달 스위치, 색 비교판, 캡처·프레임 CSV·로그 저장. iPhone 15 Pro Max에서 펭귄이 보이는 것까지 확인
 - `SplatAttributeExporter`(이슈 #85): 시각 t의 위치·크기·회전·불투명도를 우리 렌더러와 같은 4D 식으로 계산해 배열로 낸다. 하네스 출력은 main과 바이트 동일. `tools/verify.sh --ios`, `tools/ios_capture_to_png.py`

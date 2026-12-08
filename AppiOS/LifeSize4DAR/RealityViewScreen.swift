@@ -12,10 +12,9 @@ struct RealityViewScreen: View {
 
     var body: some View {
         RealityView { content in
-            let stage = model.makeStage(framework: .realityView, session: ARSession())
+            let stage = model.makeStage(framework: .realityView)
             content.camera = .spatialTracking
-            content.add(stage.floorAnchor)
-            content.add(stage.placedAnchor)
+            content.add(stage.worldAnchor)
             content.add(stage.backdropAnchor)
             stage.subscriptions = [
                 content.subscribe(to: GaussianSplatEvents.RenderingChanged.self) { model.renderingChanged($0) },
