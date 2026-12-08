@@ -6,7 +6,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ## [Unreleased]
 
 ### Added
-- iPhone AR 앱에 매 프레임 4D 갱신(이슈 #85 S2): 같은 버퍼 제자리 갱신과 매 프레임 리소스 재생성을 'Motion'으로 고른다. 정렬이 현재 위치를 따라오는지 보는 'Sort test' 장면, CSV에 갱신 CPU·GPU 시간. iPhone 미확인
+- iPhone AR 앱에 매 프레임 4D 갱신(이슈 #85 S2): 같은 버퍼 제자리 갱신과 매 프레임 리소스 재생성을 'Motion'으로 고른다. 정렬이 현재 위치를 따라오는지 보는 'Sort test' 장면, CSV에 갱신 CPU·GPU 시간. iPhone 15 Pro Max에서 제자리 갱신으로 펭귄이 걷는 것을 확인, 정렬은 미확인
 - iPhone AR 앱 `AppiOS/`(이슈 #85 S1, 별도 Xcode 프로젝트, iOS 27): 실제 바닥에 실제 크기로 선 펭귄(t 고정)을 RealityKit `GaussianSplatComponent`로 그린다. RealityView ↔ ARView 전환, 가림·그림자·사람 가림·그레인·모션 블러·정렬·투영·색 전달 스위치, 색 비교판, 캡처·프레임 CSV·로그 저장. iPhone 15 Pro Max에서 펭귄이 보이는 것까지 확인
 - `SplatAttributeExporter`(이슈 #85): 시각 t의 위치·크기·회전·불투명도를 우리 렌더러와 같은 4D 식으로 계산해 배열로 낸다. 하네스 출력은 main과 바이트 동일. `tools/verify.sh --ios`, `tools/ios_capture_to_png.py`
 - README 맨 위에 대표 사진 `docs/media/hero_penguin_room.jpg`(Vision Pro 실기 캡처 `r1_hero_1`을 sRGB로 변환해 1600×900 JPEG로 줄임. 색 프로필·주석·EXIF 같은 메타데이터 세그먼트 없음)과 데모 영상(v1.0.0 Release) 링크(이슈 #72)

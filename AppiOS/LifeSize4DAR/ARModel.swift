@@ -30,7 +30,7 @@ import UIKit
     @ObservationIgnored private var isTrackingRunning = false
     @ObservationIgnored private var penguin: SplatSource?
     @ObservationIgnored private var sortTest: SplatSource?
-    @ObservationIgnored private var contentEntity: Entity?
+    @ObservationIgnored private var extraEntity: Entity?
     @ObservationIgnored private var liveSplats: LiveSplats?
     @ObservationIgnored private var sortMarker: SortMarker?
     @ObservationIgnored private var playback = Playback()
@@ -200,50 +200,60 @@ import UIKit
         if isRecording { stopRecording() }      // one CSV = one set of conditions
     }
 
-    /// Makes a new splat entity for the current settings and puts it on the standing point.
+    /// Shows new splats for the current settings. The log lines tell how far it got if the app ever stops here.
     private func rebuildContent() {
         guard let stage else { return }
-        contentEntity?.removeFromParent()
-        contentEntity = nil
-        liveSplats = nil
+        liveSplats = nil        // first: no update may run while the content changes
         sortMarker = nil
+        extraEntity?.removeFromParent()
+        extraEntity = nil
         // Motion always starts at t = 0 going forward, so that runs can be compared.
         if settings.motion != .still { playback = Playback(mode: playback.mode, durationS: playback.durationS) }
         shownTime = settings.motion == .still ? settings.time : 0
         splatCount = 0
-        let content = Entity()
-        let splats = Entity()
-        content.addChild(splats)
+        AppLog.write("rebuild: old content stopped")
+
+        let splats = stage.splatEntity
         let isLinear = settings.colorEncoding.isLinear
         do {
-            var source: SplatSource?
-            switch settings.content {
-            case .penguin:
-                source = penguin
-            case .sortTest:
-                source = sortTest
-                let marker = SortMarker()
-                content.addChild(marker.entity)
-                sortMarker = marker
-            case .colorChart:
-                content.addChild(ColorChart.makeReferences())
-            }
-            if let source { splats.transform = Transform(matrix: source.groundedTransform) }
+            let source = showExtras(on: stage)
+            guard source != nil || settings.content == .colorChart else { throw SplatSource.SourceError.assetMissing }
             let copyCount = settings.motion == .still && settings.content == .penguin ? settings.copyCount : 1
             let buffers = try SplatBuffers(source?.makeArrays(time: shownTime, copyCount: copyCount, isLinear: isLinear)
                                            ?? ColorChart.makeArrays(isLinear: isLinear))
+            AppLog.write("rebuild: buffers filled")
+            splats.transform = source.map { Transform(matrix: $0.groundedTransform) } ?? .identity
             splats.components.set(try buffers.makeComponent(settings: settings))
             splats.components.set(GroundingShadowComponent(castsShadow: settings.isShadowOn))
             if let source, settings.motion != .still {
                 liveSplats = LiveSplats(source: source, settings: settings, entity: splats, buffers: buffers)
             }
             splatCount = buffers.count
-            AppLog.write("splats \(buffers.count)")
+            AppLog.write("rebuild: done, splats \(buffers.count)")
         } catch {
+            splats.components.remove(GaussianSplatComponent.self)
             report("splat resource failed: \(error)")
         }
-        stage.standingPoint.addChild(content)
-        contentEntity = content
+    }
+
+    /// Adds the meshes that go with the content (sort marker, color references). Returns the 4D source of the content,
+    /// or nil when it has none.
+    private func showExtras(on stage: ARStage) -> SplatSource? {
+        let extra: Entity?
+        let source: SplatSource?
+        switch settings.content {
+        case .penguin:
+            (extra, source) = (nil, penguin)
+        case .sortTest:
+            let marker = SortMarker()
+            sortMarker = marker
+            (extra, source) = (marker.entity, sortTest)
+        case .colorChart:
+            (extra, source) = (ColorChart.makeReferences(), nil)
+        }
+        if let extra { stage.standingPoint.addChild(extra) }
+        extraEntity = extra
+        return source
     }
 
     /// Advances the 4D clock and the splats, and points the sort marker at the nearer patch.

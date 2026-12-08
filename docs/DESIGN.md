@@ -20,7 +20,7 @@
 - **이유(SDK로 확인)**: RealityKit의 `GaussianSplatResource`(`XROS27.2.sdk/.../RealityFoundation.swiftmodule/arm64e-apple-xros.swiftinterface` 7259\~7337행)는 버퍼가 `position · scale · rotation · opacity · sphericalHarmonics` 5개뿐이다. 시간·속도·trbf 입력이 없다 → 4D(시간에 따라 위치·회전·불투명도가 바뀜)를 직접 표현할 수 없다. 또 시뮬레이터 SDK(`XRSimulator27.2.sdk`)의 같은 인터페이스에는 `GaussianSplat` 문자열이 0건이고, Apple 샘플도 시뮬레이터에서는 `throw`한다(`SplatEntityBuilder.swift` 44\~49행) → 오늘(기기 없음) 검증할 수 없다.
   - **〔2026-12-08 정정, 이슈 #84〕** 버퍼가 5개이고 시간 입력이 없다는 것은 맞지만, 거기서 이끌어 낸 '정적 전용'은 확인되지 않은 가정이었다. SDK 설명 주석(`XROS.sdk`의 `RealityFoundation.swiftmodule/arm64e-apple-xros.swiftdoc`)과 [Apple 문서](https://developer.apple.com/documentation/realitykit/gaussiansplatresource)는 `LowLevelBuffer` 내용을 갱신해 스플랫을 움직일 수 있다고 적는다: "The framework references the resource's buffers rather than copying them, so you can update the contents of the underlying `LowLevelBuffer` instances to animate the splats over time."
   - 11-17에는 설명 주석이 없는 `.swiftinterface`만 읽었고, 기기를 쓴 11-18\~12-02에도 RealityKit 경로를 써 보지 않았다. [Apple 포럼](https://developer.apple.com/forums/thread/831663)의 2026년 6월 Apple 직원(Vision Pro Engineer) 답변은 4D 런타임 갱신에 회의적이다: "I don't think this is supported, but … could be possible. I would suggest filing feedback"(인용은 소유자 제공, 원문과 시점은 Codex가 PR #86 리뷰에서 확인). 확인된 것은 현재 Apple 문서와 Xcode 27.2 SDK에 버퍼 갱신으로 움직일 수 있다는 설명이 있다는 것까지다. 우리 조건에서 매 프레임 갱신 · 재정렬 · 성능이 어떤지는 확인되지 않았다.
-  - 현재 상태: RealityKit 경로는 **미시험** — 이슈 #85.
+  - 현재 상태: RealityKit 경로를 iPhone에서 시험하는 중 — 이슈 #85, 13절. 매 프레임 버퍼 갱신으로 펭귄이 움직이는 것은 확인했다(2026-12-08, iPhone 15 Pro Max, iOS 27.2.1). 정렬·화질·비용은 아직이고, Vision Pro에서는 시험하지 않았다.
 - **검토한 대안**
   - RealityKit `GaussianSplatComponent` + 매 프레임 `LowLevelBuffer` 갱신(컴퓨트로 pos·rot·opacity를 다시 써 넣기): 접지 그림자·가림을 RealityKit이 해 주는 장점. 기각 — 매 프레임 갱신이 지원되는지·정렬이 따라오는지 확인 불가(**가정: 정적 전용**), 시뮬레이터 불가, 정렬·블렌드·깊이를 제어할 수 없음.
     - **〔2026-12-08 정정, 이슈 #84〕** '정적 전용' 가정은 SDK 설명 주석과 어긋난다(위 정정). '정렬을 제어할 수 없음'도 그대로는 맞지 않다: 같은 `.swiftinterface` 범위에 `sortingMode`(`.depth` / `.distance`)가 있어 정렬 기준 두 가지 중 하나를 고를 수 있다. 버퍼를 매 프레임 갱신할 때 정렬이 따라오는지는 미시험이다(이슈 #85).
@@ -377,7 +377,7 @@
   - 조기 종료 분기까지 공용 함수로 옮겨 보니 하네스 색 값이 256만 개 중 10\~199개 달라졌다(최대 0.0034, 깊이는 같음). 식만 공용으로 두니 4조건 24개 파일이 main과 바이트까지 같다.
   - 시간 불투명도로 잘린 splat과 NaN이 나오는 splat은 유한한 투명 splat으로 쓴다(splat 수 고정).
 - **결정**: S1은 Apple 샘플처럼 `LowLevelBuffer`를 CPU에서 채운다. 매 프레임 갱신은 아래 S2다.
-- **S2 — 매 프레임 갱신(iPhone 미확인)**: 장면 업데이트마다 `Playback`(visionOS 앱과 같은 시계)으로 t를 정하고 컴퓨트 커널이 60,091개를 다시 평가한다. 색은 바뀌지 않아 처음 한 번만 쓴다. RealityKit에 넘기는 방식을 스위치로 둔다.
+- **S2 — 매 프레임 갱신(iPhone에서 A로 걷는 것 확인, 정렬은 미확인)**: 장면 업데이트마다 `Playback`(visionOS 앱과 같은 시계)으로 t를 정하고 컴퓨트 커널이 60,091개를 다시 평가한다. 색은 바뀌지 않아 처음 한 번만 쓴다. RealityKit에 넘기는 방식을 스위치로 둔다.
   - A: 같은 `LowLevelBuffer`에 `replace(using:)`로 쓴다. A2: A + 같은 컴포넌트를 다시 넣는다. B: 매번 버퍼·리소스·컴포넌트를 새로 만든다.
   - CPU는 GPU를 기다리지 않는다(SDK 설명: RealityKit이 그 커맨드 버퍼가 끝나기를 기다린 뒤 쓴다). 끝나지 않은 갱신이 3개면 그 프레임은 건너뛰고 CSV에 센다.
 - **정렬 시험**(`SortTestAsset`): 불투명한 빨강·파랑 판이 3초마다 앞뒤로 자리를 바꾼다. 카메라에 가까운 판의 색을 보통 메시 사각형으로 함께 보여 준다. 큰 판이 그 색과 다르면 정렬이 현재 위치를 따라오지 않는 것이다. 같은 장면을 우리 렌더러로 그리는 단위 테스트에서는 늘 가까운 판이 보인다.

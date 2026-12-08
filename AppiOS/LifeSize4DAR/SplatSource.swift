@@ -14,19 +14,24 @@ import SplatCore
 
     /// File space -> standing point: +y up, +z forward, feet at y = 0, meters.
     let groundedTransform: simd_float4x4
-    let queue: MTLCommandQueue
+    /// For updates that RealityKit waits for (`LowLevelBuffer.replace`). Never wait for these on the main thread.
+    let updateQueue: MTLCommandQueue
+    /// For `makeArrays`, which waits for the GPU.
+    private let arrayQueue: MTLCommandQueue
     let meta: AssetMeta?
     private let asset: SplatvAsset
     private let exporter: SplatAttributeExporter
 
     private init(asset: SplatvAsset, meta: AssetMeta?, groundedTransform: simd_float4x4) throws {
-        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else {
+        guard let device = MTLCreateSystemDefaultDevice(), let updateQueue = device.makeCommandQueue(),
+              let arrayQueue = device.makeCommandQueue() else {
             throw SourceError.metalUnavailable
         }
         self.asset = asset
         self.meta = meta
         self.groundedTransform = groundedTransform
-        self.queue = queue
+        self.updateQueue = updateQueue
+        self.arrayQueue = arrayQueue
         exporter = try SplatAttributeExporter(device: device, asset: asset)
     }
 
@@ -57,14 +62,14 @@ import SplatCore
         typealias Stride = SplatAttributeExporter.Stride
         let count = exporter.count
         func makeBuffer(_ stride: Int) throws -> MTLBuffer {
-            guard let buffer = queue.device.makeBuffer(length: count * stride, options: .storageModeShared) else {
+            guard let buffer = arrayQueue.device.makeBuffer(length: count * stride, options: .storageModeShared) else {
                 throw SourceError.evaluationFailed
             }
             return buffer
         }
         let outputs = SplatAttributeExporter.Outputs(position: try makeBuffer(Stride.position), scale: try makeBuffer(Stride.scale),
                                                      rotation: try makeBuffer(Stride.rotation), opacity: try makeBuffer(Stride.opacity))
-        guard let commandBuffer = queue.makeCommandBuffer(),
+        guard let commandBuffer = arrayQueue.makeCommandBuffer(),
               encode(commandBuffer: commandBuffer, time: time, outputs: outputs) else { throw SourceError.evaluationFailed }
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()

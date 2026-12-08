@@ -10,6 +10,9 @@ import RealityKit
     let session: ARSession
     /// Where the object stands: +y up, +z forward, meters. Starts on the floor plane that RealityKit picks.
     let standingPoint = Entity()
+    /// Carries the splats for the whole life of the stage. New splats replace its component; it is never removed, because
+    /// the app froze once while an entity with per-frame component changes was being removed (2026-12-08).
+    let splatEntity = Entity()
     let floorAnchor = AnchorEntity(.plane(.horizontal, classification: .floor, minimumBounds: minimumFloorBounds))
     let placedAnchor = AnchorEntity(world: .zero)
     /// Black sphere around the camera that hides the camera image in RealityView (ARView has a setting for it).
@@ -22,6 +25,7 @@ import RealityKit
         self.framework = framework
         self.session = session
         session.delegate = sessionLogger
+        standingPoint.addChild(splatEntity)
         floorAnchor.addChild(standingPoint)
         var black = UnlitMaterial(color: .black)
         black.faceCulling = .none

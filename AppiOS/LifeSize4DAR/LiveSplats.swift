@@ -39,7 +39,7 @@ private let millisecondsPerSecond = 1000.0
         }
         let start = CACurrentMediaTime()
         defer { lastEncodeMs = (CACurrentMediaTime() - start) * millisecondsPerSecond }
-        guard let commandBuffer = source.queue.makeCommandBuffer() else {
+        guard let commandBuffer = source.updateQueue.makeCommandBuffer() else {
             status.cancel()
             throw SplatSource.SourceError.evaluationFailed
         }
