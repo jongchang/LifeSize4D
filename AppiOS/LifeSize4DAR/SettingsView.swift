@@ -6,12 +6,16 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            FrameworkSection(model: model)
-            ContentSection(model: model)
-            SplatSection(settings: $model.settings)
-                .disabled(model.framework == .metal)
-            WorldSection(settings: $model.settings, isMetal: model.framework == .metal)
+            Group {
+                FrameworkSection(model: model)
+                ContentSection(model: model)
+                WorldSection(settings: $model.settings, isMetal: model.framework == .metal)
+                SplatSection(settings: $model.settings)
+                    .disabled(model.framework == .metal)
+            }
+            .listRowBackground(Color.clear)
         }
+        .scrollContentBackground(.hidden)
     }
 }
 

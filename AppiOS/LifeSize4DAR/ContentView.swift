@@ -2,6 +2,8 @@ import SwiftUI
 
 /// The AR view with a small status text and the buttons over it.
 struct ContentView: View {
+    private static let sheetOpacity = 0.35
+
     @Bindable var model: ARModel
     @State private var isShowingSettings = false
     /// Hides everything except the AR image, for screen recordings. A tap brings the controls back.
@@ -19,8 +21,12 @@ struct ContentView: View {
         .onAppear { model.start() }
         .sheet(isPresented: $isShowingSettings) {
             SettingsView(model: model)
-                .presentationDetents([.medium, .large])
-                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+                // Always half height and see-through, so that the object stays in view while a switch is changed.
+                .presentationDetents([.medium])
+                .presentationContentInteraction(.scrolls)
+                .presentationBackgroundInteraction(.enabled)
+                .presentationBackground(.black.opacity(Self.sheetOpacity))
+                .environment(\.colorScheme, .dark)
         }
     }
 }
