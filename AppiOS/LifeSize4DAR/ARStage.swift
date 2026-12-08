@@ -52,19 +52,21 @@ extension simd_float4x4 {
 
 extension ARSettings {
     /// World tracking with gravity alignment and horizontal planes, plus what `framework` uses: people segmentation in both,
-    /// RealityKit the LiDAR mesh and environment light, our renderer the LiDAR depth image.
+    /// RealityKit the LiDAR mesh and environment light, our renderer the LiDAR depth image or the mesh.
     func makeConfiguration(for framework: Framework) -> ARWorldTrackingConfiguration {
         typealias World = ARWorldTrackingConfiguration
         let configuration = World()
         configuration.worldAlignment = .gravity
         configuration.planeDetection = .horizontal
+        let canBuildMesh = World.supportsSceneReconstruction(.mesh)
         if framework == .metal {
-            if isOcclusionOn, World.supportsFrameSemantics(.smoothedSceneDepth) {
+            if isOcclusionOn, occlusionSource == .mesh, canBuildMesh { configuration.sceneReconstruction = .mesh }
+            if isOcclusionOn, occlusionSource == .depth, World.supportsFrameSemantics(.smoothedSceneDepth) {
                 configuration.frameSemantics.insert(.smoothedSceneDepth)
             }
         } else {
             configuration.environmentTexturing = .automatic
-            if World.supportsSceneReconstruction(.mesh) { configuration.sceneReconstruction = .mesh }
+            if canBuildMesh { configuration.sceneReconstruction = .mesh }
         }
         let withPeople = configuration.frameSemantics.union(.personSegmentationWithDepth)
         if isPersonOcclusionOn, World.supportsFrameSemantics(withPeople) { configuration.frameSemantics = withPeople }

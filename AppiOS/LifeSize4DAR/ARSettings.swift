@@ -52,6 +52,15 @@ struct ARSettings: Equatable {
         var colorSpaceName: CFString { isLinear ? CGColorSpace.linearSRGB : CGColorSpace.sRGB }
     }
 
+    /// What hides the splats in the Metal renderer.
+    enum OcclusionSource: String, CaseIterable, Identifiable {
+        /// The LiDAR depth image of the frame (256x192).
+        case depth = "LiDAR depth"
+        /// The room mesh that ARKit builds up over time.
+        case mesh = "Room mesh"
+        var id: Self { self }
+    }
+
     static let copyCounts = [1, 2, 4, 8, 16]
     static let occlusionBiasesM: [Float] = [0, 0.03, 0.05, 0.1]
 
@@ -69,7 +78,9 @@ struct ARSettings: Equatable {
 
     // Blending with the real world.
     var isOcclusionOn = true
-    /// Metal only: how far the LiDAR depth is pushed back, so that its noise does not cut off the feet.
+    /// Metal only. RealityKit always uses the room mesh.
+    var occlusionSource = OcclusionSource.depth
+    /// Metal only: how far the real world is pushed back, so that measurement noise does not cut off the feet.
     var occlusionBiasM: Float = 0.05
     var isShadowOn = true
     var isPersonOcclusionOn = true
@@ -98,11 +109,12 @@ struct ARSettings: Equatable {
 
     /// The part that needs the AR session to run again when it changes.
     var sessionKey: SessionKey {
-        SessionKey(isOcclusionOn: isOcclusionOn, isShadowOn: isShadowOn, isPersonOcclusionOn: isPersonOcclusionOn)
+        SessionKey(isOcclusionOn: isOcclusionOn, occlusionSource: occlusionSource, isShadowOn: isShadowOn, isPersonOcclusionOn: isPersonOcclusionOn)
     }
 
     struct SessionKey: Equatable {
         var isOcclusionOn: Bool
+        var occlusionSource: OcclusionSource
         var isShadowOn: Bool
         var isPersonOcclusionOn: Bool
     }
@@ -111,7 +123,7 @@ struct ARSettings: Equatable {
     func summary(for framework: Framework) -> String {
         let shared = "content=\(content.rawValue) motion=\(motion) t=\(time) occlusion=\(isOcclusionOn) shadow=\(isShadowOn) "
             + "person=\(isPersonOcclusionOn) cameraHidden=\(isCameraImageHidden)"
-        guard framework != .metal else { return "\(shared) occlusionBiasM=\(occlusionBiasM) lightMatching=\(isLightMatchingOn)" }
+        guard framework != .metal else { return "\(shared) occlusionSource=\(occlusionSource) occlusionBiasM=\(occlusionBiasM) lightMatching=\(isLightMatchingOn)" }
         return "\(shared) copies=\(copyCount) sorting=\(sorting) projection=\(projection) color=\(colorEncoding) "
             + "grain=\(isGrainOn) motionBlur=\(isMotionBlurOn)"
     }

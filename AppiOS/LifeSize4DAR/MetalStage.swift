@@ -109,6 +109,10 @@ import SplatCore
         background.occlusionBiasM = settings.occlusionBiasM
         background.encode(input, encoder: encoder, near: Self.nearM)
         if let splatFrame {
+            if settings.isOcclusionOn, settings.occlusionSource == .mesh {
+                extras.occluderBiasM = settings.occlusionBiasM
+                extras.encodeOccluders(frame.anchors.compactMap { ($0 as? ARMeshAnchor)?.occluder }, encoder: encoder, frame: splatFrame)
+            }
             extras.encodeDecals(contactShadows(frame: splatFrame), encoder: encoder, frame: splatFrame)
             splats.encodeDraw(encoder: encoder, frame: splatFrame, writeDepth: isCapturing || input.people != nil)
             let centroid = SIMD4(splatFrame.objectCentroidsWorld.first ?? .zero, 1)
@@ -118,7 +122,8 @@ import SplatCore
         encoder.endEncoding()
         if isCapturing, let depth = pass.depthAttachment.texture {
             captureStore.captureIfDue(commandBuffer: commandBuffer, color: drawable.texture, depth: depth,
-                                      projection: camera.projectionMatrix, drawn: drawnDescription(frame: frame, camera: camera))
+                                      projection: camera.projectionMatrix, drawn: drawnDescription(frame: frame, camera: camera),
+                                      grain: frame.cameraGrainTexture)
         }
         commandBuffer.present(drawable)
         costs = FrameCosts(frameEncodeMs: (CACurrentMediaTime() - start - waitTime) * millisecondsPerSecond,
@@ -164,10 +169,20 @@ import SplatCore
     /// Exactly what the captured frame was drawn with.
     private func drawnDescription(frame: ARFrame, camera: ViewUniforms) -> [String: Any] {
         var description: [String: Any] = ["t": time, "arTimestamp": frame.timestamp, "viewMatrix": camera.viewMatrix.values,
-                                          "lightEV": light.correction.exposureEV, "lightTemperature": light.correction.temperature]
+                                          "lightEV": light.correction.exposureEV, "lightTemperature": light.correction.temperature,
+                                          "cameraGrainIntensity": frame.cameraGrainIntensity]
         if let standingTransform, let source {
             description["model"] = (standingTransform * source.groundedTransform).values
         }
         return description
+    }
+}
+
+private extension ARMeshAnchor {
+    var occluder: OccluderMesh {
+        let (vertices, faces) = (geometry.vertices, geometry.faces)
+        return OccluderMesh(vertexBuffer: vertices.buffer, vertexOffset: vertices.offset, vertexStride: vertices.stride,
+                            indexBuffer: faces.buffer, indexCount: faces.count * faces.indexCountPerPrimitive,
+                            indexType: faces.bytesPerIndex == MemoryLayout<UInt32>.size ? .uint32 : .uint16, transform: transform)
     }
 }

@@ -43,14 +43,15 @@ final class CaptureStore: @unchecked Sendable {
     }
 
     /// Captures the textures when a request is due. `drawn` goes into the description: what this very frame was drawn with.
+    /// `grain` is ARKit's 3D noise texture, saved because its value range is not documented.
     func captureIfDue(commandBuffer: MTLCommandBuffer, color: MTLTexture, depth: MTLTexture, projection: float4x4,
-                      drawn: [String: Any]) {
+                      drawn: [String: Any], grain: MTLTexture? = nil) {
         guard let due = takeDueRequest() else { return }
         var description: [String: Any] = ["name": due.name, "projection": projection.values, "drawn": drawn]
         var files: [(url: URL, buffer: MTLBuffer)] = []
-        for (label, texture) in [("color", color), ("depth", depth)] {
+        for (label, texture) in [("color", color), ("depth", depth)] + (grain.map { [("grain", $0)] } ?? []) {
             var info: [String: Any] = ["pixelFormat": texture.pixelFormat.rawValue, "width": texture.width,
-                                       "height": texture.height, "sampleCount": texture.sampleCount]
+                                       "height": texture.height, "sampleCount": texture.sampleCount, "depthLayers": texture.depth]
             if let copy = copyToBuffer(texture, commandBuffer: commandBuffer) {
                 let fileName = "\(due.name)-\(label).raw"
                 info["file"] = fileName
@@ -105,16 +106,18 @@ final class CaptureStore: @unchecked Sendable {
         case .rgba16Float, .bgra10_xr, .bgra10_xr_srgb: bytesPerPixel = 8
         case .bgra8Unorm, .bgra8Unorm_srgb, .rgba8Unorm, .rgba8Unorm_srgb, .bgr10_xr, .bgr10_xr_srgb, .rgb10a2Unorm,
              .bgr10a2Unorm, .rg11b10Float, .depth32Float, .r32Float: bytesPerPixel = 4
+        case .rg8Unorm, .r16Float, .r16Unorm: bytesPerPixel = 2
+        case .r8Unorm, .r8Snorm: bytesPerPixel = 1
         default: return nil
         }
         let bytesPerRow = texture.width * bytesPerPixel
         guard texture.sampleCount == 1, texture.storageMode != .memoryless,
-              let buffer = commandBuffer.device.makeBuffer(length: bytesPerRow * texture.height, options: .storageModeShared),
+              let buffer = commandBuffer.device.makeBuffer(length: bytesPerRow * texture.height * texture.depth, options: .storageModeShared),
               let blit = commandBuffer.makeBlitCommandEncoder() else { return nil }
         blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(),
-                  sourceSize: MTLSize(width: texture.width, height: texture.height, depth: 1),
+                  sourceSize: MTLSize(width: texture.width, height: texture.height, depth: texture.depth),
                   to: buffer, destinationOffset: 0, destinationBytesPerRow: bytesPerRow,
-                  destinationBytesPerImage: buffer.length)
+                  destinationBytesPerImage: bytesPerRow * texture.height)
         blit.endEncoding()
         return (buffer, bytesPerRow)
     }

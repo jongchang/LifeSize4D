@@ -83,7 +83,11 @@ private struct WorldSection: View {
 
     var body: some View {
         Section("Real world") {
-            Toggle(isMetal ? "Occlusion (LiDAR depth)" : "Occlusion (LiDAR mesh)", isOn: $settings.isOcclusionOn)
+            Toggle("Occlusion", isOn: $settings.isOcclusionOn)
+            Picker("Occlusion from", selection: $settings.occlusionSource) {
+                ForEach(ARSettings.OcclusionSource.allCases) { Text($0.rawValue) }
+            }
+            .disabled(!isMetal)
             Picker("Occlusion margin", selection: $settings.occlusionBiasM) {
                 ForEach(ARSettings.occlusionBiasesM, id: \.self) { Text("\(Int(($0 * 100).rounded())) cm") }
             }
