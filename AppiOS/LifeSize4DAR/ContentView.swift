@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The AR view with a small status text and the buttons over it.
 struct ContentView: View {
-    private static let sheetOpacity = 0.35
+    private static let sheetOpacity = 0.15
 
     @Bindable var model: ARModel
     @State private var isShowingSettings = false
