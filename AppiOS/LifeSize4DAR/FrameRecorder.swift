@@ -26,7 +26,7 @@ struct FrameCosts {
 /// Recording is automatic; a file stops after `maximumFrameCount` rows.
 @MainActor final class FrameRecorder {
     private static let columns = "frame,clock_s,clockDt_ms,sceneDt_ms,arTimestamp_s,tracking,camX,camY,camZ,quatX,quatY,quatZ,"
-        + "quatW,ambientIntensity,ambientTemperature_K,t,splats,renderingStatus,thermal,"
+        + "quatW,ambientIntensity,ambientTemperature_K,grainIntensity,t,splats,renderingStatus,thermal,"
         + FrameCosts.csvColumns
     private static let maximumFrameCount = 3600      // one minute at 60 fps
 
@@ -56,6 +56,7 @@ struct FrameCosts {
             String(format: "%.5f,%.5f,%.5f", position.x, position.y, position.z),
             String(format: "%.6f,%.6f,%.6f,%.6f", rotation.x, rotation.y, rotation.z, rotation.w),
             String(format: "%.1f,%.0f", light?.ambientIntensity ?? 0, light?.ambientColorTemperature ?? 0),
+            String(format: "%.3f", frame?.cameraGrainIntensity ?? 0),
             String(format: "%.5f", time), "\(splatCount)", renderingStatus.replacingOccurrences(of: ",", with: ""),
             Self.name(of: ProcessInfo.processInfo.thermalState),
             costs.csvFields,

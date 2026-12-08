@@ -115,6 +115,10 @@ import SplatCore
             }
             extras.encodeDecals(contactShadows(frame: splatFrame), encoder: encoder, frame: splatFrame)
             splats.encodeDraw(encoder: encoder, frame: splatFrame, writeDepth: isCapturing || input.people != nil)
+            if settings.isGrainOn, let noise = frame.cameraGrainTexture {
+                background.encodeGrain(input, noise: noise, intensity: frame.cameraGrainIntensity,
+                                       offset: .random(in: 0..<1), encoder: encoder)
+            }
             let centroid = SIMD4(splatFrame.objectCentroidsWorld.first ?? .zero, 1)
             background.encodePeople(input, encoder: encoder, near: Self.nearM,
                                     farthestM: Self.objectDepthM - (camera.viewMatrix * centroid).z)

@@ -48,6 +48,14 @@ public final class CameraBackground {
         var farthestPersonM: Float = 0
     }
 
+    /// Mirror of GrainUniforms in CameraShaders.metal.
+    private struct GrainUniforms {
+        var tileCount: SIMD2<Float>
+        var offset: SIMD2<Float>
+        var layer: Float
+        var padding: Float = 0
+    }
+
     /// Meters the real world is pushed away from the camera. Without it, measurement noise of the floor cuts off feet.
     public var occlusionBiasM: Float = 0.05
     /// Black instead of the camera image. The depth is still written.
@@ -55,6 +63,8 @@ public final class CameraBackground {
 
     private let pipeline: MTLRenderPipelineState
     private let peoplePipeline: MTLRenderPipelineState
+    private let grainPipeline: MTLRenderPipelineState
+    private let noDepthState: MTLDepthStencilState
     private let depthState: MTLDepthStencilState
     private let peopleDepthState: MTLDepthStencilState
     /// One pixel without a measurement, for frames without distances.
@@ -75,6 +85,9 @@ public final class CameraBackground {
         descriptor.colorAttachments[0].pixelFormat = configuration.colorFormat
         descriptor.depthAttachmentPixelFormat = configuration.depthFormat
         pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+        descriptor.label = "grain on splats"
+        descriptor.fragmentFunction = library.makeFunction(name: "grainFragment")
+        grainPipeline = try device.makeRenderPipelineState(descriptor: descriptor)
         descriptor.label = "people over splats"
         descriptor.fragmentFunction = library.makeFunction(name: "peopleFragment")
         let color = descriptor.colorAttachments[0]!
@@ -95,11 +108,13 @@ public final class CameraBackground {
         empty.storageMode = .shared
         guard let depthState = device.makeDepthStencilState(descriptor: write),
               let peopleDepthState = device.makeDepthStencilState(descriptor: test),
+              let noDepthState = device.makeDepthStencilState(descriptor: MTLDepthStencilDescriptor()),
               let emptyDistances = device.makeTexture(descriptor: empty) else {
             throw SplatRenderer.RendererError.allocationFailed
         }
         self.depthState = depthState
         self.peopleDepthState = peopleDepthState
+        self.noDepthState = noDepthState
         self.emptyDistances = emptyDistances
         var noMeasurement: Float = 0
         emptyDistances.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &noMeasurement,
@@ -126,12 +141,26 @@ public final class CameraBackground {
                        uniforms: uniforms)
     }
 
+    /// Adds the camera's noise to the splats and the shadow. Call it after the splats and before the people.
+    /// - Parameters:
+    ///   - noise: 3D texture of signed noise; its layers go with the intensity.
+    ///   - intensity: 0 (no noise: nothing is drawn) to 1.
+    ///   - offset: a new random value per frame, so that the noise does not stand still.
+    public func encodeGrain(_ input: Input, noise: MTLTexture, intensity: Float, offset: SIMD2<Float>, encoder: MTLRenderCommandEncoder) {
+        guard intensity > 0 else { return }
+        let imageSize = SIMD2(Float(input.luma.width), Float(input.luma.height))
+        var grain = GrainUniforms(tileCount: imageSize / SIMD2(Float(noise.width), Float(noise.height)), offset: offset, layer: intensity)
+        encoder.setFragmentBytes(&grain, length: MemoryLayout<GrainUniforms>.stride, index: 1)
+        encodeFullView(input, encoder: encoder, label: "Grain", pipeline: grainPipeline, depthState: noDepthState,
+                       uniforms: makeUniforms(input, near: 0), noise: noise)
+    }
+
     private func makeUniforms(_ input: Input, near: Float) -> Uniforms {
         Uniforms(viewToImage: input.viewToImage, nearM: near, occlusionBiasM: occlusionBiasM, isImageHidden: isImageHidden ? 1 : 0)
     }
 
     private func encodeFullView(_ input: Input, encoder: MTLRenderCommandEncoder, label: String, pipeline: MTLRenderPipelineState,
-                                depthState: MTLDepthStencilState, uniforms: Uniforms) {
+                                depthState: MTLDepthStencilState, uniforms: Uniforms, noise: MTLTexture? = nil) {
         var uniforms = uniforms
         encoder.pushDebugGroup(label)
         encoder.setCullMode(.none)
@@ -139,7 +168,7 @@ public final class CameraBackground {
         encoder.setDepthStencilState(depthState)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
-        encoder.setFragmentTexture(input.luma, index: 0)
+        encoder.setFragmentTexture(noise ?? input.luma, index: 0)
         encoder.setFragmentTexture(input.chroma, index: 1)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.popDebugGroup()

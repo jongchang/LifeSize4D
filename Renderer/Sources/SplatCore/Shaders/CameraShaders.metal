@@ -72,7 +72,8 @@ fragment CameraFragmentOut cameraFragment(CameraVertexOut in [[stage_in]],
                                           texture2d<float> personDistances [[texture(3)]])
 {
     CameraFragmentOut out;
-    out.color = float4(cameraColor(luma, chroma, in.imagePosition, u.isImageHidden), 1.0);
+    // Alpha 0: what is drawn next adds its alpha, so the target's alpha says how much of a pixel is virtual.
+    out.color = float4(cameraColor(luma, chroma, in.imagePosition, u.isImageHidden), 0.0);
 
     // Bilinear by hand: 32-bit float textures are not filterable on every GPU.
     float2 position = in.imagePosition * float2(distances.get_width(), distances.get_height()) - 0.5;
@@ -104,4 +105,27 @@ fragment CameraFragmentOut peopleFragment(CameraVertexOut in [[stage_in]],
     out.color = float4(cameraColor(luma, chroma, in.imagePosition, u.isImageHidden) * coverage, coverage);
     out.depth = saturate(u.nearM / max(personM, u.nearM));
     return out;
+}
+
+// Mirror of CameraBackground.GrainUniforms.
+struct GrainUniforms {
+    float2 tileCount;           // noise tiles across the camera image
+    float2 offset;              // moves the noise every frame
+    float layer;                // 0..1 through the 3D texture
+    float padding;
+};
+
+static inline float3 linearToSRGB(float3 c)
+{
+    return select(1.055 * pow(c, float3(1.0 / 2.4)) - 0.055, c * 12.92, c <= float3(0.0031308));
+}
+
+// Adds camera noise to the virtual part of every pixel, in the encoding of the camera image.
+fragment float4 grainFragment(CameraVertexOut in [[stage_in]], float4 target [[color(0)]],
+                              constant GrainUniforms &grain [[buffer(1)]], texture3d<float> noise [[texture(0)]])
+{
+    constexpr sampler noiseSampler(filter::linear, s_address::repeat, t_address::repeat, r_address::clamp_to_edge);
+    if (target.a <= 0.0) { discard_fragment(); }
+    float3 value = noise.sample(noiseSampler, float3(in.imagePosition * grain.tileCount + grain.offset, grain.layer)).rgb;
+    return float4(srgbToLinear(saturate(linearToSRGB(saturate(target.rgb)) + value * target.a)), target.a);
 }

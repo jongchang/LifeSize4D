@@ -22,7 +22,7 @@ final class CameraBackgroundTests: XCTestCase {
                 let value = Float(Float16(bitPattern: image[Self.center * 4 + channel]))
                 XCTAssertEqual(value, expected[channel], accuracy: 0.02, "\(color) channel \(channel)")
             }
-            XCTAssertEqual(Float16(bitPattern: image[Self.center * 4 + 3]), 1)
+            XCTAssertEqual(Float16(bitPattern: image[Self.center * 4 + 3]), 0, "nothing virtual here")
         }
     }
 
@@ -80,6 +80,27 @@ final class CameraBackgroundTests: XCTestCase {
         XCTAssertTrue(try isSplatVisible(personAt: 3), "far behind the splat")
         XCTAssertTrue(try isSplatVisible(personAt: 0.5, matte: 0, lidar: 0.5), "outside the outline the coarse LiDAR depth of the person is dropped")
         XCTAssertFalse(try isSplatVisible(personAt: 2, lidar: 0.5), "a chair in front still hides the splat")
+    }
+
+    /// Constant "noise" of -0.2: the splat gets darker, the camera image around it stays as it is.
+    func testGrainChangesOnlyTheSplat() throws {
+        let scene = try Scene(isSplatInView: true)
+        let input = try scene.input()
+        let descriptor = MTLTextureDescriptor()
+        descriptor.textureType = .type3D
+        descriptor.pixelFormat = .rgba16Float
+        descriptor.storageMode = .shared
+        let noise = try XCTUnwrap(scene.device.makeTexture(descriptor: descriptor))
+        var value = SIMD4<Float16>(-0.2, -0.2, -0.2, 1)
+        noise.replace(region: MTLRegionMake3D(0, 0, 0, 1, 1, 1), mipmapLevel: 0, slice: 0, withBytes: &value, bytesPerRow: 8, bytesPerImage: 8)
+        func render(intensity: Float) throws -> [UInt16] {
+            try renderOriginView(scene.renderer, device: scene.device,
+                                 drawFirst: { scene.background.encode(input, encoder: $0, near: Self.near) },
+                                 drawLast: { scene.background.encodeGrain(input, noise: noise, intensity: intensity, offset: .zero, encoder: $0) }).color
+        }
+        let (clean, grainy) = (try render(intensity: 0), try render(intensity: 0.5))
+        XCTAssertLessThan(Float16(bitPattern: grainy[Self.center * 4]), Float16(bitPattern: clean[Self.center * 4]) - 0.1)
+        XCTAssertEqual(grainy[0], clean[0], "corner: camera image only")
     }
 
     func testDepthIsNearOverDistancePlusBias() throws {
