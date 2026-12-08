@@ -11,39 +11,22 @@ struct ContentView: View {
         ZStack(alignment: .bottom) {
             FrameworkView(model: model)
                 .ignoresSafeArea()
-                .onTapGesture {
-                    isClean = false
-                    isShowingSettings = false
-                }
-            if isShowingSettings {
-                SettingsPanel(model: model, isShowing: $isShowingSettings)
-            } else if !isClean {
+                .onTapGesture { isClean = false }
+            // Hidden behind the settings too: the sheet is clear, so the buttons would show through it.
+            if !isClean, !isShowingSettings {
                 ControlPanel(model: model, isShowingSettings: $isShowingSettings, isClean: $isClean)
             }
         }
         .onAppear { model.start() }
-    }
-}
-
-/// The settings over the lower half of the AR image. Not a system sheet: that looked hazy on the iPhone, and the object has to
-/// stay clearly visible while a switch is changed.
-private struct SettingsPanel: View {
-    private static let heightFraction = 0.5
-    private static let backgroundOpacity = 0.05
-
-    let model: ARModel
-    @Binding var isShowing: Bool
-
-    var body: some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            Button("Done") { isShowing = false }
-                .bold()
-                .padding()
+        .sheet(isPresented: $isShowingSettings) {
             SettingsView(model: model)
+                // Always half height and clear, so that the object stays in view while a switch is changed.
+                .presentationDetents([.medium])
+                .presentationContentInteraction(.scrolls)
+                .presentationBackgroundInteraction(.enabled)
+                .presentationBackground(.clear)
+                .environment(\.colorScheme, .dark)
         }
-        .containerRelativeFrame(.vertical) { height, _ in height * Self.heightFraction }
-        .background(.black.opacity(Self.backgroundOpacity))
-        .environment(\.colorScheme, .dark)
     }
 }
 
