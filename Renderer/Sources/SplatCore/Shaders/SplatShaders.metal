@@ -57,6 +57,35 @@ static inline float2 unpackHalf2x16(uint v) {
 
 // MARK: - 4D evaluation (once per splat per frame)
 
+// The 4D math of one splat (`w` = its 16 words, `dt` = t - trbf center), shared by evaluateSplats and
+// exportSplatAttributes. Only expressions: moving the early exits in here as well changed the rounding of our own
+// images (fast math), so each kernel keeps its own.
+
+// False for padding entries (trbf_scale == 0) and fully transparent splats.
+static inline bool isValidSplat(float2 trbf, float baseAlpha) { return trbf.y > 0.0 && baseAlpha > 0.0; }
+
+static inline float temporalOpacity(float dt, float trbfScale) { return exp(-1.0 * pow(dt / trbfScale, 2.0)); }
+constant float kMinTemporalOpacity = 0.02;      // the web shader skips splats below this
+
+static inline float3 splatCenter(const device uint *w, float dt) {
+    float2 m0 = unpackHalf2x16(w[8]), m1 = unpackHalf2x16(w[9]), m2 = unpackHalf2x16(w[10]),
+           m3 = unpackHalf2x16(w[11]), m4 = unpackHalf2x16(w[12]);
+    float3 tpos = float3(m0.xy, m1.x) * dt + float3(m1.y, m2.xy) * dt * dt + float3(m3.xy, m4.x) * dt * dt * dt;
+    return float3(as_type<float>(w[0]), as_type<float>(w[1]), as_type<float>(w[2])) + tpos;
+}
+
+// Unit quaternion (w, x, y, z).
+static inline float4 splatRotation(const device uint *w, float dt) {
+    float4 trot = float4(unpackHalf2x16(w[13]), unpackHalf2x16(w[14])) * dt;
+    float4 rot = float4(unpackHalf2x16(w[3]), unpackHalf2x16(w[4])) + trot;
+    return rot / sqrt(dot(rot, rot));
+}
+
+// Standard deviation along the rotated axes.
+static inline float3 splatScale(const device uint *w) {
+    return float3(unpackHalf2x16(w[5]), unpackHalf2x16(w[6]).x);
+}
+
 kernel void evaluateSplats(uint tid [[thread_position_in_grid]],
                            const device uint *raw [[buffer(0)]],
                            device EvalSplat *evalOut [[buffer(1)]],
@@ -76,29 +105,23 @@ kernel void evaluateSplats(uint tid [[thread_position_in_grid]],
 
     float2 trbf = unpackHalf2x16(w[15]);
     float baseAlpha = float(w[7] >> 24) / 255.0;
-    if (!(trbf.y > 0.0) || baseAlpha <= 0.0) {   // padding entries have trbf_scale == 0
+    if (!isValidSplat(trbf, baseAlpha)) {
         evalOut[j] = e;
         return;
     }
     float dt = obj.time - trbf.x;
     float topacity = 1.0;
     if ((obj.flags & 1u) == 0u) {
-        topacity = exp(-1.0 * pow(dt / trbf.y, 2.0));
-        if (topacity < 0.02) {
+        topacity = temporalOpacity(dt, trbf.y);
+        if (topacity < kMinTemporalOpacity) {
             evalOut[j] = e;
             return;
         }
     }
 
-    float2 m0 = unpackHalf2x16(w[8]), m1 = unpackHalf2x16(w[9]), m2 = unpackHalf2x16(w[10]),
-           m3 = unpackHalf2x16(w[11]), m4 = unpackHalf2x16(w[12]);
-    float4 trot = float4(unpackHalf2x16(w[13]), unpackHalf2x16(w[14])) * dt;
-    float3 tpos = float3(m0.xy, m1.x) * dt + float3(m1.y, m2.xy) * dt * dt + float3(m3.xy, m4.x) * dt * dt * dt;
-    float3 p = float3(as_type<float>(w[0]), as_type<float>(w[1]), as_type<float>(w[2])) + tpos;
-
-    float4 rot = float4(unpackHalf2x16(w[3]), unpackHalf2x16(w[4])) + trot;
-    float3 scale = float3(unpackHalf2x16(w[5]), unpackHalf2x16(w[6]).x);
-    rot /= sqrt(dot(rot, rot));
+    float3 p = splatCenter(w, dt);
+    float4 rot = splatRotation(w, dt);
+    float3 scale = splatScale(w);
 
     // Same constructor order as the GLSL source (both languages are column-major).
     float3x3 S = float3x3(scale.x, 0.0, 0.0, 0.0, scale.y, 0.0, 0.0, 0.0, scale.z);
@@ -114,6 +137,64 @@ kernel void evaluateSplats(uint tid [[thread_position_in_grid]],
     e.covA = float3(Vrk[0][0], Vrk[0][1], Vrk[0][2]);
     e.covB = float3(Vrk[1][1], Vrk[1][2], Vrk[2][2]);
     evalOut[j] = e;
+}
+
+// MARK: - Attribute export (issue #85)
+
+// Mirror of SplatAttributeExporter.Uniforms.
+struct AttributeExportUniforms {
+    float time;                 // t in [0, 1]
+    uint  count;
+    uint  flags;                // bit 0: solid, as in ObjectUniforms
+    uint  padding;
+};
+
+constant float kHiddenSplatScale = 1e-6;       // object units, for splats written as transparent
+
+// Bit test: the compiler may drop isfinite() under fast math.
+static inline bool isFiniteBits(float v) { return (as_type<uint>(v) & 0x7f800000u) != 0x7f800000u; }
+static inline bool isFiniteBits(float3 v) { return isFiniteBits(v.x) && isFiniteBits(v.y) && isFiniteBits(v.z); }
+static inline bool isFiniteBits(float4 v) { return isFiniteBits(v.xyz) && isFiniteBits(v.w); }
+
+// Writes pos(t), scale, q(t) and opacity(t) as separate tightly packed arrays, the layout RealityKit's
+// GaussianSplatResource reads. A splat that is cut, or that has a non-finite value, is written as a finite
+// transparent splat so that the splat count stays the same.
+kernel void exportSplatAttributes(uint tid [[thread_position_in_grid]],
+                                  const device uint *raw [[buffer(0)]],
+                                  device packed_float3 *positionOut [[buffer(1)]],
+                                  device packed_float3 *scaleOut [[buffer(2)]],
+                                  device float4 *rotationOut [[buffer(3)]],
+                                  device float *opacityOut [[buffer(4)]],
+                                  constant AttributeExportUniforms &u [[buffer(5)]])
+{
+    if (tid >= u.count) { return; }
+    const device uint *w = raw + 16u * tid;
+
+    float3 center = float3(as_type<float>(w[0]), as_type<float>(w[1]), as_type<float>(w[2]));
+    if (!isFiniteBits(center)) { center = float3(0.0); }
+    float4 rotation = float4(1.0, 0.0, 0.0, 0.0);
+    float3 scale = float3(kHiddenSplatScale);
+    float alpha = 0.0;
+
+    float2 trbf = unpackHalf2x16(w[15]);
+    float baseAlpha = float(w[7] >> 24) / 255.0;
+    float dt = u.time - trbf.x;
+    bool isSolid = (u.flags & 1u) != 0u;
+    if (isValidSplat(trbf, baseAlpha) && (isSolid || temporalOpacity(dt, trbf.y) >= kMinTemporalOpacity)) {
+        float3 p = splatCenter(w, dt);
+        float4 q = splatRotation(w, dt);
+        float3 s = splatScale(w);
+        if (isFiniteBits(p) && isFiniteBits(q) && isFiniteBits(s)) {
+            center = p;
+            rotation = q;
+            scale = s;
+            alpha = isSolid ? baseAlpha : baseAlpha * temporalOpacity(dt, trbf.y);
+        }
+    }
+    positionOut[tid] = center;
+    scaleOut[tid] = scale;
+    rotationOut[tid] = rotation;
+    opacityOut[tid] = alpha;
 }
 
 // MARK: - Rasterization

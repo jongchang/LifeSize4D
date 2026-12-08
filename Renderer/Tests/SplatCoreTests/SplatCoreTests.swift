@@ -12,6 +12,7 @@ struct TestSplat {
     var trbfScale: Float = 0.5
     var scale: Float = 0.01
     var rgb: SIMD3<UInt8> = SIMD3(255, 255, 255)
+    var rotation = SIMD4<Float>(1, 0, 0, 0) // (w, x, y, z)
 }
 
 func half(_ v: Float) -> UInt32 { UInt32(Float16(v).bitPattern) }
@@ -22,7 +23,7 @@ func makeSplatv(_ splats: [TestSplat], padding: Int = 0) -> Data {
     for s in splats {
         var w = [UInt32](repeating: 0, count: 16)
         w[0] = s.p.x.bitPattern; w[1] = s.p.y.bitPattern; w[2] = s.p.z.bitPattern
-        w[3] = pack(1, 0); w[4] = pack(0, 0)                    // identity quaternion (w, x, y, z)
+        w[3] = pack(s.rotation.x, s.rotation.y); w[4] = pack(s.rotation.z, s.rotation.w)
         w[5] = pack(s.scale, s.scale); w[6] = pack(s.scale, 0)
         w[7] = UInt32(s.rgb.x) | (UInt32(s.rgb.y) << 8) | (UInt32(s.rgb.z) << 16) | (UInt32(s.alpha) << 24)
         w[8] = pack(s.velocity.x, s.velocity.y); w[9] = pack(s.velocity.z, 0)
