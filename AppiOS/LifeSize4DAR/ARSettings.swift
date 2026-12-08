@@ -73,6 +73,8 @@ struct ARSettings: Equatable {
     var occlusionBiasM: Float = 0.05
     var isShadowOn = true
     var isPersonOcclusionOn = true
+    /// Metal only: exposure and white balance follow ARKit's light estimate, from the light at the moment it is switched on.
+    var isLightMatchingOn = true
     var isGrainOn = true
     var isMotionBlurOn = true
     /// Black instead of the camera image, to separate the virtual layer.
@@ -109,7 +111,7 @@ struct ARSettings: Equatable {
     func summary(for framework: Framework) -> String {
         let shared = "content=\(content.rawValue) motion=\(motion) t=\(time) occlusion=\(isOcclusionOn) shadow=\(isShadowOn) "
             + "person=\(isPersonOcclusionOn) cameraHidden=\(isCameraImageHidden)"
-        guard framework != .metal else { return "\(shared) occlusionBiasM=\(occlusionBiasM)" }
+        guard framework != .metal else { return "\(shared) occlusionBiasM=\(occlusionBiasM) lightMatching=\(isLightMatchingOn)" }
         return "\(shared) copies=\(copyCount) sorting=\(sorting) projection=\(projection) color=\(colorEncoding) "
             + "grain=\(isGrainOn) motionBlur=\(isMotionBlurOn)"
     }

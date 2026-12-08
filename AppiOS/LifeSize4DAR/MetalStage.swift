@@ -31,6 +31,7 @@ import SplatCore
     private let textures: CameraTextures
     private let captureStore: CaptureStore
     private let gpuWork = GPUWork(name: "Metal frame")
+    private var light = AmbientLightEstimator()
     private var source: SplatSource?
     private var lastClock: CFTimeInterval?
 
@@ -90,6 +91,7 @@ import SplatCore
         // A drawable that can be copied may cost more, so only while a capture is pending.
         if view.framebufferOnly == isCapturing { view.framebufferOnly = !isCapturing }
 
+        followLight(of: frame)
         let camera = viewUniforms(camera: frame.camera, viewportSize: viewportSize)
         let splatFrame = prepareSplats(eyeWorld: frame.camera.transform.position, commandBuffer: commandBuffer)
         if let splatFrame { splats.updateViews([camera], frame: splatFrame) }
@@ -123,6 +125,18 @@ import SplatCore
                            sortMs: splatFrame?.sortMilliseconds, frameGPUMs: gpuWork.lastGPUTimeMs)
     }
 
+    /// The visionOS app's method (issue #15) with the phone's light estimate.
+    private func followLight(of frame: ARFrame) {
+        guard settings.isLightMatchingOn else {
+            light.reset()
+            return
+        }
+        guard let estimate = frame.lightEstimate,
+              let reading = AmbientLightReading(intensity: Float(estimate.ambientIntensity),
+                                                colorTemperatureK: Float(estimate.ambientColorTemperature)) else { return }
+        light.add(reading, time: frame.timestamp)
+    }
+
     private func viewUniforms(camera: ARCamera, viewportSize: CGSize) -> ViewUniforms {
         let angle = CameraTextures.portraitAngle
         let projection = camera.projectionMatrix(viewRotationAngle: angle, viewportSize: viewportSize,
@@ -135,7 +149,8 @@ import SplatCore
     /// Nil when there is nothing to draw or no place to stand.
     private func prepareSplats(eyeWorld: SIMD3<Float>, commandBuffer: MTLCommandBuffer) -> SplatRenderer.Frame? {
         guard let source, let standingTransform else { return nil }
-        splats.updateObject(0, model: standingTransform * source.groundedTransform, time: time)
+        splats.updateObject(0, model: standingTransform * source.groundedTransform, time: time,
+                            colorAdjustment: light.correction.applied(toExposureEV: 0, temperature: 0, saturation: 1))
         return splats.prepareFrame(commandBuffer: commandBuffer, eyeWorld: eyeWorld)
     }
 
@@ -148,7 +163,8 @@ import SplatCore
 
     /// Exactly what the captured frame was drawn with.
     private func drawnDescription(frame: ARFrame, camera: ViewUniforms) -> [String: Any] {
-        var description: [String: Any] = ["t": time, "arTimestamp": frame.timestamp, "viewMatrix": camera.viewMatrix.values]
+        var description: [String: Any] = ["t": time, "arTimestamp": frame.timestamp, "viewMatrix": camera.viewMatrix.values,
+                                          "lightEV": light.correction.exposureEV, "lightTemperature": light.correction.temperature]
         if let standingTransform, let source {
             description["model"] = (standingTransform * source.groundedTransform).values
         }

@@ -31,6 +31,17 @@ public struct AmbientLightReading: Equatable, Sendable {
         self.log2RedOverBlue = log2RedOverBlue
     }
 
+    /// log2(red / blue) of a black body is this / temperature plus a constant: Wien's law at 610 and 465 nm,
+    /// 14388 um K * (1 / 0.465 um - 1 / 0.61 um) / ln 2. The constant cancels, because only differences are used.
+    static let log2RedOverBlueKelvin: Float = 10_610
+
+    /// Reading from a phone's light estimate: brightness in any linear unit and color temperature. nil when either is not
+    /// a positive number.
+    public init?(intensity: Float, colorTemperatureK: Float) {
+        guard intensity.isFinite, intensity > 0, colorTemperatureK.isFinite, colorTemperatureK > 0 else { return nil }
+        self.init(log2Luminance: log2(intensity), log2RedOverBlue: Self.log2RedOverBlueKelvin / colorTemperatureK)
+    }
+
     /// Reading from the probe's mean color (linear Display P3, relative to the camera exposure) and its
     /// `cameraScaleReference` (absolute brightness of [1, 1, 1]). nil when too dark or not finite. Light outside the
     /// sRGB gamut (strong orange: blue below 0 after the conversion) keeps a tiny positive red / blue, so the ratio

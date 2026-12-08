@@ -10,6 +10,17 @@ final class AmbientLightTests: XCTestCase {
 
     // MARK: - Reading
 
+    /// The phone's light estimate (issue #87): half the light is -1 EV, a lamp at 3000 K is warmer than daylight.
+    func testPhoneLightEstimateFollowsIntensityAndTemperature() throws {
+        var estimator = AmbientLightEstimator()
+        estimator.add(try XCTUnwrap(AmbientLightReading(intensity: 1000, colorTemperatureK: 6500)), time: 0)
+        XCTAssertEqual(estimator.correction, .zero, "the first room is the reference")
+        estimator.add(try XCTUnwrap(AmbientLightReading(intensity: 500, colorTemperatureK: 3000)), time: 60)
+        XCTAssertEqual(estimator.correction.exposureEV, -1, accuracy: 0.01)
+        XCTAssertGreaterThan(estimator.correction.temperature, 0)
+        XCTAssertNil(AmbientLightReading(intensity: 0, colorTemperatureK: 5000))
+    }
+
     func testDisplayP3WhiteIsNeutralAndScaledByTheCameraReference() throws {
         // Both spaces share the D65 white: each row of the matrix sums to 1.
         for row in 0..<3 {

@@ -90,6 +90,8 @@ private struct WorldSection: View {
             .disabled(!isMetal)
             Toggle("People occlusion", isOn: $settings.isPersonOcclusionOn)
             Toggle("Floor shadow", isOn: $settings.isShadowOn)
+            Toggle("Match room light", isOn: $settings.isLightMatchingOn)
+                .disabled(!isMetal)
             Toggle("Hide camera image", isOn: $settings.isCameraImageHidden)
             Group {
                 Toggle("Camera grain", isOn: $settings.isGrainOn)
