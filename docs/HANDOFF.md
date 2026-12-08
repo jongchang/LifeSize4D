@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-08 (이슈 #84 — 'RealityKit은 정적 버퍼만 지원' 주장 정정: README에서 삭제, DESIGN 1절·11절 등에 정정 메모. RealityKit 경로는 미시험 → 이슈 #85. 이전 이슈 #82 — README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춤: '빌드 및 검증' → '검증 방법', 실행 명령은 아래 '실행 방법'으로, 서명·권리 문장 정리. 이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
+- 마지막 갱신: 2026-12-08 (이슈 #85 S1 — iPhone AR 앱 `AppiOS/` 추가, iPhone 미확인 → 아래 'iPhone 확인 순서'. 이전 이슈 #84 — 'RealityKit은 정적 버퍼만 지원' 주장 정정: README에서 삭제, DESIGN 1절·11절 등에 정정 메모. RealityKit 경로는 미시험 → 이슈 #85. 이전 이슈 #82 — README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춤: '빌드 및 검증' → '검증 방법', 실행 명령은 아래 '실행 방법'으로, 서명·권리 문장 정리. 이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
 - 작성 모델: Opus 5.5 · Gemini (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -93,7 +93,7 @@
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`. 기본 자산 경로는 `../final/…`이라, `../final`이 없는 워크트리에서는 앱 번들 사본을 넘긴다: `zsh tools/g1_check.sh App/LifeSize4D/Assets/penguin_walk.splatv`(README에서 옮김, #82)
-- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 110개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 32개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`. Python 도구: `python3 -m unittest discover -s tools -p 'test_*.py'` → 21개 통과
+- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 113개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 32개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`. iPhone 앱 빌드까지(서명 없음): `--ios`. Python 도구: `python3 -m unittest discover -s tools -p 'test_*.py'` → 24개 통과
 - 기기 자료 분석(Python, matplotlib 필요, 사용법 `tools/fixtures/README.md`): 프레임 `tools/analyze_frames.py`, 두 점 정합 `tools/analyze_registration.py`(줄자 오차는 `--tape-file`. 두 열 CSV면 둘째 열을 cm로 읽고, 빈 값·잘못된 값은 파일과 줄 번호로 알린다 — #66. 미측정이면 옵션을 생략), 추적 보류 시간축 `tools/plot_tracking_log.py`. 기기 결과는 `docs/evidence/device-2026-12-01/`에 이미 만들어 두었다
   - 합성 입력으로 바로 돌려 보기(README에서 옮김, #82): `python3 tools/analyze_frames.py tools/fixtures/frames-synthetic-*.csv` · `python3 tools/analyze_registration.py tools/fixtures/registration-synthetic.csv --tape-cm 1.5 2.0 1.0 2.5 1.5` · `python3 tools/plot_tracking_log.py tools/fixtures/tracking-console-synthetic.txt`. 결과는 기본으로 `out/frame-analysis/`·`out/registration-analysis/`·`out/tracking-analysis/`(`--out`으로 바꿀 수 있음)
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
@@ -156,7 +156,33 @@
 2. 기기를 다시 대여하면: 위 '기기 미확인 목록' 순서로.
 3. G5(Opus): `TODO(opus)` 검색 — 자산 선택(지금은 penguin_walk 하나만 번들, 다른 `.splatv`는 메타만 있음), 여러 오브젝트(렌더러는 8개까지 지원, 앱은 1개), 손으로 배치·회전, UI. 따라 걷기(#14)·E-2(#20·#21)는 보류(D82).
 4. 기기에서 더 보고 정할 값: `occluderBiasM`(0.03), 그림자 크기·세기, `lowPassPx2`. (깊이 단계 기본값은 켬으로 결정, 이슈 #49)
-5. RealityKit 비교 시험(이슈 #85, Vision Pro 불필요): `GaussianSplatComponent`의 `LowLevelBuffer`를 `evaluateSplats` 결과로 매 프레임 갱신해 움직임·정렬·화질·프레임 시간을 우리 렌더러와 비교한다. iOS 27 iPhone에서 먼저 한다(소유자 결정 2026-12-08. 개발용 맥은 26.6.2라 RealityKit 쪽을 실행할 수 없다). 구현 계획 승인 뒤 착수.
+5. iPhone AR 비교(소유자 결정 2026-12-08, Vision Pro 불필요): **#85** RealityKit S1 정지(앱 구현됨, iPhone 확인 대기 → 'iPhone 확인 순서') → S2 4D 관문(매 프레임 버퍼 갱신) → 소유자에게 보고하고 범위 확정 → **#87** iPhone Metal AR → **#88** 렌더 품질 후보 → **#89** 비교 측정과 문서.
+
+## iPhone 확인 순서 (이슈 #85 S1, 아직 실행 안 함)
+iPhone 15 Pro Max, iOS 27.2.1. 작업 브랜치에서 빌드해도 된다(`CLAUDE.md` Git 규칙 8). 빌드·서명·설치는 소유자.
+
+1. 맥 터미널, 작업 브랜치가 있는 폴더에서 `open AppiOS/LifeSize4DAR.xcodeproj` → 실행 대상을 iPhone으로 → Run. 카메라를 허용한다.
+2. iPhone **화면 녹화를 켠 채** 아래를 한 번에 한다. 설정을 바꾼 시각은 앱 로그에 남으므로 따로 적지 않아도 된다. 'Hide'는 버튼을 숨기고, 화면을 누르면 다시 나온다.
+
+| # | 할 일 | 볼 것 |
+| --- | --- | --- |
+| 1 | 2 m쯤 앞 바닥을 화면 가운데에 두고 'Place' | 펭귄이 보이는가, 바닥에 붙어 있는가, 키가 1 m쯤인가 |
+| 2 | Settings → Show 'Color chart' → 'Place' → 60 cm 앞에서 'Capture'. Color를 `linear`로 바꿔 한 번 더 | 가운데 줄(스플랫)이 위·아래 줄(사각형)과 같은 색인가 |
+| 3 | 다시 'Penguin'. 의자 뒤에 'Place', Occlusion 끔/켬 | 의자가 펭귄을 가리는가 |
+| 4 | Grounding shadow 끔/켬 | 실제 바닥에 그림자가 생기는가 |
+| 5 | 사람 다리나 손을 펭귄 앞에, People occlusion 끔/켬 | 사람이 펭귄을 가리는가 |
+| 6 | 방을 조금 어둡게 하고 폰을 빠르게 돌리며 Camera grain·Motion blur 끔/켬 | 펭귄에도 그레인·블러가 생기는가 |
+| 7 | 펭귄 안까지 다가갔다가 2 m 물러나기 3번 | 사라졌다 돌아오는가, 잔상이 남는가 |
+| 8 | Occlusion·People occlusion을 끄고 Hide camera image 켬 → 'Capture' | 검은 배경에 펭귄만 남는가 |
+| 9 | 'Find splat limit'. Copies 1 → 16을 바꿔 가며 'CSV' 10초씩 | 아래 fps와 status |
+| 10 | Copies 1로 돌리고 Sorting·Projection을 바꾸며 한 바퀴 돌기 | 깜박임이나 모양 차이 |
+| 11 | Framework를 'R2 ARView'로 바꿔 1\~8을 다시 | ARView에서도 펭귄이 보이는가 |
+
+3. 녹화 영상은 `~/Documents/resume_2026/4dgs/visionos-app/out/iphone-2026-12-08/`에 둔다(저장소에 넣지 않음).
+4. 앱 파일 꺼내기: iPhone을 케이블로 연결하고 맥 터미널에서 실행한다. 기기 이름은 `xcrun devicectl list devices`에 나온다. 안 되면 Finder → iPhone → 파일 → 'Life-size 4D AR'에서 끌어온다.
+   - `xcrun devicectl device copy from --device <기기 이름> --domain-type appDataContainer --domain-identifier com.example.LifeSize4DAR --source Documents --destination ~/Documents/resume_2026/4dgs/visionos-app/out/iphone-2026-12-08/documents`
+   - 캡처를 PNG로: `python3 tools/ios_capture_to_png.py <위 documents 폴더>`
+5. 앱이 안 뜨거나 꺼지면 그 시점의 Xcode 콘솔 마지막 부분을 붙인다.
 
 ## 기기 확인 순서 ('기기 준비됨' 이후 — 2026-12-01\~02 실기 결과 표시)
 > 2026-12-01 저녁 \~ 2026-12-02 새벽 Apple Vision Pro(M2, visionOS 27.0.1) 실기 확인 결과(`out/device-2026-12-01/`, `out/captures/` 107개)를 각 항목에 표시했다(기기 반납 2026-12-02).

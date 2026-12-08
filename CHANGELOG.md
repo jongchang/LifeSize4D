@@ -6,6 +6,8 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ## [Unreleased]
 
 ### Added
+- iPhone AR 앱 `AppiOS/`(이슈 #85 S1, 별도 Xcode 프로젝트, iOS 27): 실제 바닥에 실제 크기로 선 펭귄(t 고정)을 RealityKit `GaussianSplatComponent`로 그린다. RealityView ↔ ARView 전환, 가림·그림자·사람 가림·그레인·모션 블러·정렬·투영·색 전달 스위치, 색 비교판, 캡처·프레임 CSV·로그 저장. iPhone 미확인
+- `SplatAttributeExporter`(이슈 #85): 시각 t의 위치·크기·회전·불투명도를 우리 렌더러와 같은 4D 식으로 계산해 배열로 낸다. 하네스 출력은 main과 바이트 동일. `tools/verify.sh --ios`, `tools/ios_capture_to_png.py`
 - README 맨 위에 대표 사진 `docs/media/hero_penguin_room.jpg`(Vision Pro 실기 캡처 `r1_hero_1`을 sRGB로 변환해 1600×900 JPEG로 줄임. 색 프로필·주석·EXIF 같은 메타데이터 세그먼트 없음)과 데모 영상(v1.0.0 Release) 링크(이슈 #72)
 - README '7대 실공간 과제' 아래에 실기 사진: 과제 1 가림 끔/켬 한 쌍(의자 부분, `docs/media/occlusion_off_chair.jpg`·`occlusion_on_chair.jpg`)과 과제 2 접지 45° 사진(`docs/media/grounding_side45.jpg`). 사진에 보이는 한계(사각으로 깎인 가장자리, 좌석 위에 그려진 발, 약한 접촉 그림자)를 설명에 함께 적음(이슈 #72)
 - README 위쪽 '데모 영상': 메인·서브 영상이 README 안에서 바로 재생된다. 저장소에는 영상을 넣지 않으므로 H.264로 줄인 판(1080p 9.0 MB·720p 8.8 MB, 소리·메타데이터 없음)을 GitHub 첨부(user-attachments)로 올려 링크했다. 원본 4K는 v1.0.0 Release(이슈 #72)
