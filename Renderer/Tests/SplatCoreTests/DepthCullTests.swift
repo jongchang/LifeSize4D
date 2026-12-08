@@ -25,9 +25,9 @@ final class DepthCullTests: XCTestCase {
     func testCulledDepthMatchesThePlainDepthPass() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal is not available") }
         let renderer = try makeRenderer(device: device, alpha: 200)
-        let plain = try renderImages(renderer, device: device)
+        let plain = try renderOriginView(renderer, device: device)
         renderer.isDepthCullEnabled = true
-        let culled = try renderImages(renderer, device: device)
+        let culled = try renderOriginView(renderer, device: device)
 
         XCTAssertEqual(culled.color, plain.color, "the color pass must not change")
         let plainWritten = plain.depth.filter { $0 > 0 }
@@ -41,9 +41,9 @@ final class DepthCullTests: XCTestCase {
     func testSplatBelowTheThresholdWritesNoDepthEitherWay() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal is not available") }
         let renderer = try makeRenderer(device: device, alpha: 60)      // 60 / 255 = 0.24 < 0.35
-        let plain = try renderImages(renderer, device: device)
+        let plain = try renderOriginView(renderer, device: device)
         renderer.isDepthCullEnabled = true
-        let culled = try renderImages(renderer, device: device)
+        let culled = try renderOriginView(renderer, device: device)
         XCTAssertEqual(culled.color, plain.color)
         XCTAssertTrue(plain.color.contains { $0 > 0 }, "the splat is visible")
         XCTAssertFalse(plain.depth.contains { $0 > 0 })
@@ -68,7 +68,7 @@ private func makeRenderer(device: MTLDevice, alpha: UInt8) throws -> SplatRender
 
 /// Renders a 32x32 view of the origin from 1 m along +z with the depth pass on and returns all color bits (RGBA16F)
 /// and depth values.
-private func renderImages(_ renderer: SplatRenderer, device: MTLDevice) throws -> (color: [UInt16], depth: [Float]) {
+func renderOriginView(_ renderer: SplatRenderer, device: MTLDevice) throws -> (color: [UInt16], depth: [Float]) {
     func target(_ format: MTLPixelFormat) throws -> MTLTexture {
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: imageSize, height: imageSize,
                                                          mipmapped: false)
