@@ -9,12 +9,12 @@ final class PhonePlacementTests: XCTestCase {
     }
 
     func testLookingAtTheFloorUsesThatPoint() {
-        XCTAssertEqual(place(forward: SIMD3(0, -0.8, -1), surface: SIMD3(0, -0.96, -1.2)), SIMD3(0, -1, -1.2))
+        XCTAssertEqual(place(forward: SIMD3(0, -0.8, -1), surface: SIMD3(0, -0.96, -0.5)), SIMD3(0, -1, -0.5))
     }
 
     /// The old rule followed the ray through the wall to the floor 5 m away.
     func testLookingAtAWallStaysInFrontOfIt() {
-        XCTAssertEqual(place(forward: SIMD3(0, -0.2, -1), surface: SIMD3(0, -0.25, -1.25)).z, -0.85, accuracy: 1e-5)
+        XCTAssertEqual(place(forward: SIMD3(0, -0.2, -1), surface: SIMD3(0, -0.2, -0.9)).z, -0.5, accuracy: 1e-5)
     }
 
     func testBagOrTableIsNotTheFloor() {
@@ -23,12 +23,12 @@ final class PhonePlacementTests: XCTestCase {
 
     func testLevelOrUpwardViewWithoutASurfaceStillPlaces() {
         for forward in [SIMD3<Float>(0, 0, -1), SIMD3(0, 0.3, -1)] {
-            XCTAssertEqual(place(forward: forward, surface: nil), SIMD3(0, -1, -PhonePlacement.defaultDistanceM))
+            XCTAssertEqual(place(forward: forward, surface: nil), SIMD3(0, -1, -PhonePlacement.distanceM))
         }
     }
 
     func testDistanceIsLimited() {
-        XCTAssertEqual(place(forward: SIMD3(0, 0, -1), surface: SIMD3(0, 0, -0.3)).z, -PhonePlacement.distanceRangeM.lowerBound)
-        XCTAssertEqual(place(forward: SIMD3(0, 0, -1), surface: SIMD3(0, 0, -9)).z, -PhonePlacement.distanceRangeM.upperBound)
+        XCTAssertEqual(place(forward: SIMD3(0, 0, -1), surface: SIMD3(0, 0, -0.3)).z, -PhonePlacement.minimumDistanceM)
+        XCTAssertEqual(place(forward: SIMD3(0, 0, -1), surface: SIMD3(0, 0, -9)).z, -PhonePlacement.distanceM)
     }
 }
