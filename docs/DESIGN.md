@@ -369,7 +369,7 @@
 | 기기에서만 | HANDOFF '기기 확인 순서' | 대기 |
 
 ## 13. iPhone AR 비교 앱 (2026-12-08, 이슈 #85)
-목적: 같은 iPhone AR 화면에서 RealityKit 공식 스플랫과 우리 Metal 렌더러를 비교한다. 지금은 RealityKit 쪽 S1(t 고정)만 있고 **iPhone에서 실행하지 않았다**. 결과가 나오기 전에는 1절의 렌더 경로 이유를 다시 쓰지 않는다.
+목적: 같은 iPhone AR 화면에서 RealityKit 공식 스플랫과 우리 Metal 렌더러를 비교한다. 지금은 RealityKit 쪽 S1(t 고정)만 있다. iPhone 15 Pro Max(iOS 27.2.1)의 RealityView에서 펭귄이 보이는 것까지 확인했다(2026-12-08). 결과가 나오기 전에는 1절의 렌더 경로 이유를 다시 쓰지 않는다.
 
 - **결정**: 같은 저장소의 `AppiOS/`에 별도 Xcode 프로젝트로 둔다(소유자 결정). visionOS 프로젝트는 건드리지 않는다.
   - 검토한 대안: 다른 저장소. `Package.swift`가 저장소 루트가 아니라 `Renderer/`에 있어 git 주소로 `SplatCore`에 의존할 수 없다. 렌더러를 고칠 때마다 두 저장소를 맞춰야 한다.
