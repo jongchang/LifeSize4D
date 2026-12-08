@@ -1,4 +1,5 @@
 import ARKit
+import SplatCore
 
 /// What one framework draws. All frameworks share the AR session and the standing point of `ARModel`, so the object stays
 /// in the same place of the room when the framework changes.
@@ -11,8 +12,6 @@ import ARKit
 extension ARFrame {
     /// The smallest floor plane an object is put on.
     private static let minimumFloorSizeM: Float = 0.3
-    /// Farther floor points are usually behind a wall.
-    private static let maximumPlacementDistanceM: Float = 4
 
     /// The middle of the largest floor plane.
     var floorCenter: SIMD3<Float>? {
@@ -24,16 +23,17 @@ extension ARFrame {
         let center = largest.transform * SIMD4(largest.center, 1)
         return SIMD3(center.x, center.y, center.z)
     }
+}
 
-    /// Where the middle of the camera image meets the height of the floor. Furniture does not count, so the object never
-    /// stands on a bag or a table. Nil without a floor, or when the point is too far away or above the horizon.
-    var floorPointAtScreenCenter: SIMD3<Float>? {
-        guard let floorY = floorCenter?.y else { return nil }
-        let eye = camera.transform.position
-        let direction = -SIMD3(camera.transform.columns.2.x, camera.transform.columns.2.y, camera.transform.columns.2.z)
-        let distance = (floorY - eye.y) / direction.y
-        guard distance > 0, distance <= Self.maximumPlacementDistanceM else { return nil }
-        return eye + direction * distance
+extension ARSession {
+    /// A floor point in view, in the direction of the camera (`PhonePlacement`). Nil while no floor is known.
+    func floorPointInView() -> SIMD3<Float>? {
+        guard let frame = currentFrame, let floorY = frame.floorCenter?.y else { return nil }
+        let camera = frame.camera.transform
+        let forward = -SIMD3(camera.columns.2.x, camera.columns.2.y, camera.columns.2.z)
+        let query = ARRaycastQuery(origin: camera.position, direction: forward, allowing: .estimatedPlane, alignment: .any)
+        return PhonePlacement.floorPoint(eye: camera.position, forward: forward, floorY: floorY,
+                                         surface: raycast(query).first?.worldTransform.position)
     }
 }
 

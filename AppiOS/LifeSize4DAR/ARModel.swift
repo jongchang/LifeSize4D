@@ -144,13 +144,14 @@ import UIKit
             report("ARKit is looking for the room: move the phone slowly around the old place")
             return
         }
-        guard let point = session.currentFrame?.floorPointAtScreenCenter else {
-            report(session.currentFrame?.floorCenter == nil ? "no floor found yet: move the phone slowly over the floor"
-                   : "too far away: point the phone down at the floor")
+        guard let point = session.floorPointInView(), let eye = session.currentFrame?.camera.transform.position else {
+            report("no floor found yet: move the phone slowly over the floor")
             return
         }
         stand(at: point)
-        report("placed at \(point)")
+        let distance = simd_length(SIMD2(point.x - eye.x, point.z - eye.z))
+        report("placed \(String(format: "%.1f", distance)) m away")
+        AppLog.write("placed at \(point), eye \(eye)")
     }
 
     func returnToFloorPlane() { standingTransform = nil }

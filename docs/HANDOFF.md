@@ -93,7 +93,7 @@
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`. 기본 자산 경로는 `../final/…`이라, `../final`이 없는 워크트리에서는 앱 번들 사본을 넘긴다: `zsh tools/g1_check.sh App/LifeSize4D/Assets/penguin_walk.splatv`(README에서 옮김, #82)
-- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 124개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 32개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`. iPhone 앱 빌드까지(서명 없음): `--ios`. Python 도구: `python3 -m unittest discover -s tools -p 'test_*.py'` → 24개 통과
+- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 129개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 32개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`. iPhone 앱 빌드까지(서명 없음): `--ios`. Python 도구: `python3 -m unittest discover -s tools -p 'test_*.py'` → 24개 통과
 - 기기 자료 분석(Python, matplotlib 필요, 사용법 `tools/fixtures/README.md`): 프레임 `tools/analyze_frames.py`, 두 점 정합 `tools/analyze_registration.py`(줄자 오차는 `--tape-file`. 두 열 CSV면 둘째 열을 cm로 읽고, 빈 값·잘못된 값은 파일과 줄 번호로 알린다 — #66. 미측정이면 옵션을 생략), 추적 보류 시간축 `tools/plot_tracking_log.py`. 기기 결과는 `docs/evidence/device-2026-12-01/`에 이미 만들어 두었다
   - 합성 입력으로 바로 돌려 보기(README에서 옮김, #82): `python3 tools/analyze_frames.py tools/fixtures/frames-synthetic-*.csv` · `python3 tools/analyze_registration.py tools/fixtures/registration-synthetic.csv --tape-cm 1.5 2.0 1.0 2.5 1.5` · `python3 tools/plot_tracking_log.py tools/fixtures/tracking-console-synthetic.txt`. 결과는 기본으로 `out/frame-analysis/`·`out/registration-analysis/`·`out/tracking-analysis/`(`--out`으로 바꿀 수 있음)
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
@@ -173,6 +173,8 @@
   - 그레인: 텍스처는 rgba16Float 256×256×10, 평균 0, 층 0\~8의 표준편차 0.016\~0.085, 층 9는 비어 있음. 세기는 캡처 두 번 모두 0. 적용함, 어두운 방에서 미확인.
   - 기록: `out/iphone-2026-12-09/documents-m2/`
 
+- **2026-12-09 00:35 실행(같은 iPhone, Debug)**: 'Place'를 눌러도 펭귄이 잘 안 보였다. 놓인 거리가 대부분 2.7\~3.7 m였다. 화면 가운데 선이 벽을 지나 닿은 먼 바닥에 놓았기 때문이다 → 보고 있는 면의 앞쪽 바닥에 놓게 고침(`PhonePlacement`, 맥 시험 5개), iPhone 미확인. 앱 전환 뒤에는 ARKit이 매번 1\~2초 만에 원래 방을 다시 찾았다(로그). 기록: `out/iphone-2026-12-09/documents-m3/`
+
 **이어서 할 때(다음 세션)**: 2차 코드는 모두 들어갔다. 아래 확인과 녹화 결과를 받아 `docs/evidence/`에 정리하고 #87을 닫는다. 다음은 #88이다.
 
 확인 방법: 앱을 다시 Run하고 `M Metal`을 고른다.
@@ -180,7 +182,7 @@
 | # | 하는 일 | 볼 것 |
 |---|---|---|
 | 1 | 'Place' 뒤 다른 앱에 갔다 와서, 원래 보던 쪽을 천천히 비춘다 | 10초 안에 같은 자리에 다시 나타나는가 |
-| 2 | 바닥, 가방 위, 먼 벽을 비추며 'Place' | 늘 바닥에 서는가. 너무 멀면 안내 문구가 나온다 |
+| 2 | 바닥, 가방 위, 먼 벽을 비추며 'Place' | 늘 보이는 곳의 바닥에 서는가. 화면에 거리가 나온다 |
 | 3 | 손을 펭귄 앞에 둔다 | 손이 펭귄을 가리는가, 윤곽이 자연스러운가 |
 | 4 | 방을 어둡게 하고 Camera grain을 끄고 켠다 | 펭귄에 카메라와 비슷한 노이즈가 보이는가 |
 

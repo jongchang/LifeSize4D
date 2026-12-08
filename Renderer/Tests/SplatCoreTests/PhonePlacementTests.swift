@@ -1,0 +1,34 @@
+import XCTest
+import simd
+@testable import SplatCore
+
+/// The phone is 1 m above the floor and looks along -z, as in the run where the object ended up behind walls (2026-12-09).
+final class PhonePlacementTests: XCTestCase {
+    private func place(forward: SIMD3<Float>, surface: SIMD3<Float>?) -> SIMD3<Float> {
+        PhonePlacement.floorPoint(eye: .zero, forward: forward, floorY: -1, surface: surface)
+    }
+
+    func testLookingAtTheFloorUsesThatPoint() {
+        XCTAssertEqual(place(forward: SIMD3(0, -0.5, -1), surface: SIMD3(0.2, -0.96, -2)), SIMD3(0.2, -1, -2))
+    }
+
+    /// The old rule followed the ray through the wall to the floor 5 m away.
+    func testLookingAtAWallStaysInFrontOfIt() {
+        XCTAssertEqual(place(forward: SIMD3(0, -0.2, -1), surface: SIMD3(0, -0.4, -2)), SIMD3(0, -1, -1.6))
+    }
+
+    func testBagOrTableIsNotTheFloor() {
+        XCTAssertEqual(place(forward: SIMD3(0, -0.6, -1), surface: SIMD3(0, -0.7, -1.2)).y, -1)
+    }
+
+    func testLevelOrUpwardViewWithoutASurfaceStillPlaces() {
+        for forward in [SIMD3<Float>(0, 0, -1), SIMD3(0, 0.3, -1)] {
+            XCTAssertEqual(place(forward: forward, surface: nil), SIMD3(0, -1, -PhonePlacement.defaultDistanceM))
+        }
+    }
+
+    func testDistanceIsLimited() {
+        XCTAssertEqual(place(forward: SIMD3(0, 0, -1), surface: SIMD3(0, 0, -0.3)).z, -PhonePlacement.distanceRangeM.lowerBound)
+        XCTAssertEqual(place(forward: SIMD3(0, 0, -1), surface: SIMD3(0, 0, -9)).z, -PhonePlacement.distanceRangeM.upperBound)
+    }
+}
