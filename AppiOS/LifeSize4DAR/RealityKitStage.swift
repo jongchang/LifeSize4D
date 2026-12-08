@@ -18,6 +18,7 @@ import RealityKit
     var subscriptions: [Any] = []
     var standingTransform: simd_float4x4? {
         didSet {
+            guard standingTransform != oldValue else { return }
             standingPoint.isEnabled = standingTransform != nil
             if let standingTransform { standingPoint.transform = Transform(matrix: standingTransform) }
         }

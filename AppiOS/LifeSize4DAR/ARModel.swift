@@ -31,8 +31,13 @@ import UIKit
     @ObservationIgnored private let sessionObserver = SessionObserver()
     @ObservationIgnored private var relocalizationTimer: Task<Void, Never>?
     /// Where the object stands in the world. Nil: on the next floor plane that ARKit finds.
-    @ObservationIgnored private var standingTransform: simd_float4x4? {
-        didSet { stage?.standingTransform = standingTransform }
+    @ObservationIgnored private var standingTransform: simd_float4x4?
+    /// False while ARKit starts or looks for the old room: its poses do not fit `standingTransform` then.
+    private var isWorldKnown: Bool {
+        switch session.currentFrame?.camera.trackingState {
+        case nil, .notAvailable, .limited(.initializing), .limited(.relocalizing): return false
+        default: return true
+        }
     }
     @ObservationIgnored private(set) var stage: (any ARStage)?
     @ObservationIgnored private let tracking = SpatialTrackingSession()
@@ -108,7 +113,6 @@ import UIKit
 
     private func begin(_ stage: any ARStage) {
         self.stage = stage
-        stage.standingTransform = standingTransform
         renderingStatus = stage.framework == .metal ? "own renderer" : "no event"
         frameTimes = []
         AppLog.write("framework \(stage.framework.rawValue) | \(settings.summary(for: stage.framework))")
@@ -136,8 +140,13 @@ import UIKit
     // MARK: - Actions
 
     func place() {
-        guard let point = session.floorPointAtScreenCenter() else {
-            report("no floor in the middle of the screen: point the phone down")
+        guard isWorldKnown else {
+            report("ARKit is looking for the room: move the phone slowly around the old place")
+            return
+        }
+        guard let point = session.currentFrame?.floorPointAtScreenCenter else {
+            report(session.currentFrame?.floorCenter == nil ? "no floor found yet: move the phone slowly over the floor"
+                   : "too far away: point the phone down at the floor")
             return
         }
         stand(at: point)
@@ -228,10 +237,12 @@ import UIKit
             framesPerSecond = Int((Double(frameTimes.count - 1) / (now - first)).rounded())
             frameTimes = [now]
         }
-        if standingTransform == nil, let point = session.firstFloorPoint() {
+        let isWorldKnown = isWorldKnown
+        if standingTransform == nil, isWorldKnown, let point = session.currentFrame?.floorCenter {
             stand(at: point)
             AppLog.write("standing on a floor plane at \(point)")
         }
+        stage?.standingTransform = isWorldKnown ? standingTransform : nil
         updateMotion(clock: now)
         guard let recorder, let stage else { return }
         recorder.append(clock: now, sceneDeltaTime: deltaTime, frame: session.currentFrame, time: shownTime,

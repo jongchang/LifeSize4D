@@ -8,30 +8,32 @@ import ARKit
     var standingTransform: simd_float4x4? { get set }
 }
 
-extension ARSession {
-    /// The smallest floor plane an object is put on without being asked.
+extension ARFrame {
+    /// The smallest floor plane an object is put on.
     private static let minimumFloorSizeM: Float = 0.3
+    /// Farther floor points are usually behind a wall.
+    private static let maximumPlacementDistanceM: Float = 4
 
-    /// The horizontal surface in the middle of the camera image, or nil when the ray hits none.
-    func floorPointAtScreenCenter() -> SIMD3<Float>? {
-        guard let camera = currentFrame?.camera.transform else { return nil }
-        let direction = -SIMD3(camera.columns.2.x, camera.columns.2.y, camera.columns.2.z)
-        let targets: [ARRaycastQuery.Target] = [.existingPlaneGeometry, .estimatedPlane, .existingPlaneInfinite]
-        return targets.lazy.compactMap { target in
-            self.raycast(ARRaycastQuery(origin: camera.position, direction: direction, allowing: target,
-                                        alignment: .horizontal)).first?.worldTransform.position
-        }.first
-    }
-
-    /// The middle of the first floor plane, once tracking is normal.
-    func firstFloorPoint() -> SIMD3<Float>? {
-        guard let frame = currentFrame, case .normal = frame.camera.trackingState else { return nil }
-        let floor = frame.anchors.lazy.compactMap { $0 as? ARPlaneAnchor }.first {
+    /// The middle of the largest floor plane.
+    var floorCenter: SIMD3<Float>? {
+        let floors = anchors.compactMap { $0 as? ARPlaneAnchor }.filter {
             $0.classification == .floor && min($0.planeExtent.width, $0.planeExtent.height) >= Self.minimumFloorSizeM
         }
-        guard let floor else { return nil }
-        let center = floor.transform * SIMD4(floor.center, 1)
+        let largest = floors.max { $0.planeExtent.width * $0.planeExtent.height < $1.planeExtent.width * $1.planeExtent.height }
+        guard let largest else { return nil }
+        let center = largest.transform * SIMD4(largest.center, 1)
         return SIMD3(center.x, center.y, center.z)
+    }
+
+    /// Where the middle of the camera image meets the height of the floor. Furniture does not count, so the object never
+    /// stands on a bag or a table. Nil without a floor, or when the point is too far away or above the horizon.
+    var floorPointAtScreenCenter: SIMD3<Float>? {
+        guard let floorY = floorCenter?.y else { return nil }
+        let eye = camera.transform.position
+        let direction = -SIMD3(camera.transform.columns.2.x, camera.transform.columns.2.y, camera.transform.columns.2.z)
+        let distance = (floorY - eye.y) / direction.y
+        guard distance > 0, distance <= Self.maximumPlacementDistanceM else { return nil }
+        return eye + direction * distance
     }
 }
 
@@ -87,8 +89,10 @@ extension ARSettings {
 final class SessionObserver: NSObject, ARSessionDelegate {
     /// ARKit started over with a new world origin, so old world coordinates mean nothing.
     var onWorldRestart: (@MainActor () -> Void)?
-    /// After an interruption ARKit looks for the old room again.
+    /// After a loss of tracking ARKit looks for the old room again. Until it is back to normal, poses are not to be used.
     var onRelocalizing: (@MainActor () -> Void)?
+    /// Tracking was lost and ARKit has not said yet whether it looks for the old room.
+    private var isRestartPossible = false
     private var wasTracking = false
 
     func session(_ session: ARSession, didFailWithError error: Error) {
@@ -111,12 +115,15 @@ final class SessionObserver: NSObject, ARSessionDelegate {
         switch camera.trackingState {
         case .normal:
             wasTracking = true
+            guard isRestartPossible else { return }
+            isRestartPossible = false
+            MainActor.assumeIsolated { onWorldRestart?() }
         case .limited(.relocalizing):
+            isRestartPossible = false
             MainActor.assumeIsolated { onRelocalizing?() }
         case .notAvailable, .limited(.initializing):
-            guard wasTracking else { return }
-            wasTracking = false
-            MainActor.assumeIsolated { onWorldRestart?() }
+            // Also seen for a moment before relocalizing, so this alone does not mean a new world.
+            isRestartPossible = wasTracking
         default:
             break
         }
