@@ -2,6 +2,7 @@ import ARKit
 import Observation
 import QuartzCore
 import RealityKit
+import SplatCore
 import UIKit
 
 /// State of the app: settings, the running stage, the splat entity, and what gets written to Documents.
@@ -27,8 +28,14 @@ import UIKit
     @ObservationIgnored private(set) var stage: ARStage?
     @ObservationIgnored private let tracking = SpatialTrackingSession()
     @ObservationIgnored private var isTrackingRunning = false
-    @ObservationIgnored private var penguin: PenguinSource?
+    @ObservationIgnored private var penguin: SplatSource?
+    @ObservationIgnored private var sortTest: SplatSource?
     @ObservationIgnored private var contentEntity: Entity?
+    @ObservationIgnored private var liveSplats: LiveSplats?
+    @ObservationIgnored private var sortMarker: SortMarker?
+    @ObservationIgnored private var playback = Playback()
+    /// The t on screen: the slider while still, the clock while moving.
+    @ObservationIgnored private var shownTime: Float = 0
     @ObservationIgnored private var recorder: FrameRecorder?
     @ObservationIgnored private var pendingCaptureName: String?
     @ObservationIgnored private var frameTimes: [CFTimeInterval] = []
@@ -40,7 +47,14 @@ import UIKit
         UIApplication.shared.isIdleTimerDisabled = true
         AppLog.write("launch \(AppFiles.deviceDescription)")
         AppLog.write(ARStage.supportSummary)
-        do { penguin = try PenguinSource() } catch { report("penguin failed to load: \(error)") }
+        do {
+            let penguin = try SplatSource.penguin()
+            self.penguin = penguin
+            playback = Playback(meta: penguin.meta)
+            sortTest = try SplatSource.sortTest()
+        } catch {
+            report("assets failed to load: \(error)")
+        }
         framework = .realityView
     }
 
@@ -147,7 +161,7 @@ import UIKit
                                      rotations: .init(repeating: 0.5, count: count * 4), opacities: .init(repeating: 0, count: count),
                                      colors: .init(repeating: 0, count: count * 3))
             do {
-                _ = try arrays.makeComponent(settings: settings)
+                _ = try SplatBuffers(arrays).makeComponent(settings: settings)
                 AppLog.write("splat limit: \(count) accepted")
             } catch {
                 report("splat limit: \(count) refused: \(error)")
@@ -172,9 +186,10 @@ import UIKit
             framesPerSecond = Int((Double(frameTimes.count - 1) / (now - first)).rounded())
             frameTimes = [now]
         }
+        updateMotion(clock: now)
         guard let recorder, let stage else { return }
-        recorder.append(clock: now, sceneDeltaTime: deltaTime, frame: stage.session.currentFrame, time: settings.time,
-                        splatCount: splatCount, renderingStatus: renderingStatus)
+        recorder.append(clock: now, sceneDeltaTime: deltaTime, frame: stage.session.currentFrame, time: shownTime,
+                        splatCount: splatCount, renderingStatus: renderingStatus, liveSplats: liveSplats)
     }
 
     // MARK: - Private
@@ -190,31 +205,62 @@ import UIKit
         guard let stage else { return }
         contentEntity?.removeFromParent()
         contentEntity = nil
+        liveSplats = nil
+        sortMarker = nil
+        // Motion always starts at t = 0 going forward, so that runs can be compared.
+        if settings.motion != .still { playback = Playback(mode: playback.mode, durationS: playback.durationS) }
+        shownTime = settings.motion == .still ? settings.time : 0
         splatCount = 0
         let content = Entity()
         let splats = Entity()
         content.addChild(splats)
         let isLinear = settings.colorEncoding.isLinear
         do {
-            let arrays: SplatArrays
+            var source: SplatSource?
             switch settings.content {
             case .penguin:
-                guard let penguin else { return }
-                arrays = try penguin.makeArrays(time: settings.time, copyCount: settings.copyCount, isLinear: isLinear)
-                splats.transform = Transform(matrix: penguin.groundedTransform)
+                source = penguin
+            case .sortTest:
+                source = sortTest
+                let marker = SortMarker()
+                content.addChild(marker.entity)
+                sortMarker = marker
             case .colorChart:
-                arrays = ColorChart.makeArrays(isLinear: isLinear)
                 content.addChild(ColorChart.makeReferences())
             }
-            splats.components.set(try arrays.makeComponent(settings: settings))
+            if let source { splats.transform = Transform(matrix: source.groundedTransform) }
+            let copyCount = settings.motion == .still && settings.content == .penguin ? settings.copyCount : 1
+            let buffers = try SplatBuffers(source?.makeArrays(time: shownTime, copyCount: copyCount, isLinear: isLinear)
+                                           ?? ColorChart.makeArrays(isLinear: isLinear))
+            splats.components.set(try buffers.makeComponent(settings: settings))
             splats.components.set(GroundingShadowComponent(castsShadow: settings.isShadowOn))
-            splatCount = arrays.count
-            AppLog.write("splats \(arrays.count)")
+            if let source, settings.motion != .still {
+                liveSplats = LiveSplats(source: source, settings: settings, entity: splats, buffers: buffers)
+            }
+            splatCount = buffers.count
+            AppLog.write("splats \(buffers.count)")
         } catch {
             report("splat resource failed: \(error)")
         }
         stage.standingPoint.addChild(content)
         contentEntity = content
+    }
+
+    /// Advances the 4D clock and the splats, and points the sort marker at the nearer patch.
+    private func updateMotion(clock: CFTimeInterval) {
+        if let liveSplats {
+            shownTime = playback.advance(to: clock)
+            do {
+                try liveSplats.update(time: shownTime)
+            } catch {
+                self.liveSplats = nil
+                report("splat update failed, motion stopped: \(error)")
+            }
+        }
+        if let sortMarker, let stage, let camera = stage.session.currentFrame?.camera.transform.columns.3 {
+            let eye = stage.standingPoint.convert(position: SIMD3(camera.x, camera.y, camera.z), from: nil)
+            sortMarker.update(eye: eye, time: shownTime)
+        }
     }
 
     private func stopRecording() {
@@ -245,6 +291,7 @@ import UIKit
         func values(_ matrix: simd_float4x4) -> [Float] { (0..<4).flatMap { column in (0..<4).map { matrix[column][$0] } } }
         let intrinsics = frame.camera.intrinsics
         var description: [String: Any] = [
+            "t": shownTime,
             "arTimestamp": frame.timestamp,
             "cameraTransform": values(frame.camera.transform),
             "cameraIntrinsics": (0..<3).flatMap { column in (0..<3).map { intrinsics[column][$0] } },

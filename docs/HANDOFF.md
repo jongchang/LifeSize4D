@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-08 (이슈 #85 S1 — iPhone AR 앱 `AppiOS/` 추가. iPhone에서 펭귄이 보이는 것까지 확인, 나머지는 아래 'iPhone 확인 순서'. 이전 이슈 #84 — 'RealityKit은 정적 버퍼만 지원' 주장 정정: README에서 삭제, DESIGN 1절·11절 등에 정정 메모. RealityKit 경로는 미시험 → 이슈 #85. 이전 이슈 #82 — README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춤: '빌드 및 검증' → '검증 방법', 실행 명령은 아래 '실행 방법'으로, 서명·권리 문장 정리. 이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
+- 마지막 갱신: 2026-12-08 (이슈 #85 S2 — iPhone 앱에 매 프레임 4D 갱신과 정렬 시험 추가, iPhone 미확인 → 아래 'S2 확인'. 이슈 #85 S1 — iPhone AR 앱 `AppiOS/` 추가. iPhone에서 펭귄이 보이는 것까지 확인, 나머지는 아래 'iPhone 확인 순서'. 이전 이슈 #84 — 'RealityKit은 정적 버퍼만 지원' 주장 정정: README에서 삭제, DESIGN 1절·11절 등에 정정 메모. RealityKit 경로는 미시험 → 이슈 #85. 이전 이슈 #82 — README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춤: '빌드 및 검증' → '검증 방법', 실행 명령은 아래 '실행 방법'으로, 서명·권리 문장 정리. 이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
 - 작성 모델: Opus 5.5 · Gemini (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -93,7 +93,7 @@
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`. 기본 자산 경로는 `../final/…`이라, `../final`이 없는 워크트리에서는 앱 번들 사본을 넘긴다: `zsh tools/g1_check.sh App/LifeSize4D/Assets/penguin_walk.splatv`(README에서 옮김, #82)
-- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 113개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 32개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`. iPhone 앱 빌드까지(서명 없음): `--ios`. Python 도구: `python3 -m unittest discover -s tools -p 'test_*.py'` → 24개 통과
+- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 115개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 32개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`. iPhone 앱 빌드까지(서명 없음): `--ios`. Python 도구: `python3 -m unittest discover -s tools -p 'test_*.py'` → 24개 통과
 - 기기 자료 분석(Python, matplotlib 필요, 사용법 `tools/fixtures/README.md`): 프레임 `tools/analyze_frames.py`, 두 점 정합 `tools/analyze_registration.py`(줄자 오차는 `--tape-file`. 두 열 CSV면 둘째 열을 cm로 읽고, 빈 값·잘못된 값은 파일과 줄 번호로 알린다 — #66. 미측정이면 옵션을 생략), 추적 보류 시간축 `tools/plot_tracking_log.py`. 기기 결과는 `docs/evidence/device-2026-12-01/`에 이미 만들어 두었다
   - 합성 입력으로 바로 돌려 보기(README에서 옮김, #82): `python3 tools/analyze_frames.py tools/fixtures/frames-synthetic-*.csv` · `python3 tools/analyze_registration.py tools/fixtures/registration-synthetic.csv --tape-cm 1.5 2.0 1.0 2.5 1.5` · `python3 tools/plot_tracking_log.py tools/fixtures/tracking-console-synthetic.txt`. 결과는 기본으로 `out/frame-analysis/`·`out/registration-analysis/`·`out/tracking-analysis/`(`--out`으로 바꿀 수 있음)
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
@@ -156,7 +156,17 @@
 2. 기기를 다시 대여하면: 위 '기기 미확인 목록' 순서로.
 3. G5(Opus): `TODO(opus)` 검색 — 자산 선택(지금은 penguin_walk 하나만 번들, 다른 `.splatv`는 메타만 있음), 여러 오브젝트(렌더러는 8개까지 지원, 앱은 1개), 손으로 배치·회전, UI. 따라 걷기(#14)·E-2(#20·#21)는 보류(D82).
 4. 기기에서 더 보고 정할 값: `occluderBiasM`(0.03), 그림자 크기·세기, `lowPassPx2`. (깊이 단계 기본값은 켬으로 결정, 이슈 #49)
-5. iPhone AR 비교(소유자 결정 2026-12-08, Vision Pro 불필요): **#85** RealityKit S1 정지(iPhone에서 펭귄이 보임, 나머지 점검은 'iPhone 확인 순서') → S2 4D 관문(매 프레임 버퍼 갱신) → 소유자에게 보고하고 범위 확정 → **#87** iPhone Metal AR → **#88** 렌더 품질 후보 → **#89** 비교 측정과 문서.
+5. iPhone AR 비교(소유자 결정 2026-12-08, Vision Pro 불필요): **#85** RealityKit S1 정지(iPhone에서 펭귄이 보임, 나머지 점검은 'iPhone 확인 순서') → S2 4D 관문(앱 구현됨, 'iPhone S2 확인' 대기) → 소유자에게 보고하고 범위 확정 → **#87** iPhone Metal AR → **#88** 렌더 품질 후보 → **#89** 비교 측정과 문서.
+
+## iPhone S2 확인 (이슈 #85, 아직 실행 안 함, 5분)
+빌드·실행 방법은 아래 S1의 1번과 같다(앱이 바뀌었으므로 다시 Run). 녹화 없이 결과만 알려 줘도 된다. 증거 영상은 나중에 찍는다.
+
+1. **움직임**: Penguin을 'Place'하고 Settings → Motion을 바꾼다.
+   - `A in place`: 같은 버퍼에 매 프레임 새 값을 쓴다. 펭귄이 걷는가?
+   - `B recreate`: 매 프레임 리소스를 새로 만든다. 걷는가, 깜박이는가?
+   - `A2 in place + set`: A가 안 움직일 때만 본다(같은 컴포넌트를 다시 넣는다).
+2. **정렬**: Show를 `Sort test`로 바꾸고 'Place', 1 m 앞에서 폰을 낮춰 정면으로 본다. 빨강·파랑 판이 3초마다 앞뒤로 자리를 바꾼다. **큰 판의 색이 위쪽 작은 사각형과 늘 같으면 정렬이 따라오는 것**이다(두 판이 겹치는 순간의 짧은 깜박임은 정상). 움직이는 방식(A, B)마다 Sorting `depth`와 `distance`를 10초씩 본다.
+3. **비용**: Penguin으로 돌아가 A와 B에서 'CSV'를 10초씩 남긴다.
 
 ## iPhone 확인 순서 (이슈 #85 S1 — 1번 일부만 확인)
 - **2026-12-08 첫 실행(iPhone 15 Pro Max, iOS 27.2.1, R1 RealityView)**: 펭귄이 보인다(소유자 확인). 앱 로그: splat 60,091개, 가림·그림자 'all available', 오류 없음. LiDAR 깊이(`smoothedSceneDepth`)와 사람 분리(`personSegmentationWithDepth`)는 동시에 지원된다고 나온다.

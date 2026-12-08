@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Every switch of the S1 checks (issue #85).
+/// Every switch of the RealityKit checks (issue #85).
 struct SettingsView: View {
     @Bindable var model: ARModel
 
@@ -37,14 +37,19 @@ private struct ContentSection: View {
             Picker("Show", selection: $model.settings.content) {
                 ForEach(ARSettings.Content.allCases) { Text($0.rawValue) }
             }
+            Picker("Motion", selection: $model.settings.motion) {
+                ForEach(ARSettings.Motion.allCases) { Text($0.rawValue) }
+            }
             LabeledContent("t \(time.formatted(.number.precision(.fractionLength(2))))") {
                 Slider(value: $time, in: 0...1) { isEditing in
                     if !isEditing { model.settings.time = time }
                 }
             }
+            .disabled(model.settings.motion != .still)
             Picker("Copies", selection: $model.settings.copyCount) {
                 ForEach(ARSettings.copyCounts, id: \.self) { Text("\($0)") }
             }
+            .disabled(model.settings.motion != .still)
             Button("Find splat limit", action: model.probeSplatLimit)
             Button("Back to floor anchor", action: model.returnToFloorAnchor)
         }

@@ -369,14 +369,18 @@
 | 기기에서만 | HANDOFF '기기 확인 순서' | 대기 |
 
 ## 13. iPhone AR 비교 앱 (2026-12-08, 이슈 #85)
-목적: 같은 iPhone AR 화면에서 RealityKit 공식 스플랫과 우리 Metal 렌더러를 비교한다. 지금은 RealityKit 쪽 S1(t 고정)만 있다. iPhone 15 Pro Max(iOS 27.2.1)의 RealityView에서 펭귄이 보이는 것까지 확인했다(2026-12-08). 결과가 나오기 전에는 1절의 렌더 경로 이유를 다시 쓰지 않는다.
+목적: 같은 iPhone AR 화면에서 RealityKit 공식 스플랫과 우리 Metal 렌더러를 비교한다. 지금은 RealityKit 쪽 S1(t 고정)과 S2(매 프레임 갱신)만 있다. iPhone 15 Pro Max(iOS 27.2.1)의 RealityView에서 펭귄이 보이는 것까지 확인했다(2026-12-08). 결과가 나오기 전에는 1절의 렌더 경로 이유를 다시 쓰지 않는다.
 
 - **결정**: 같은 저장소의 `AppiOS/`에 별도 Xcode 프로젝트로 둔다(소유자 결정). visionOS 프로젝트는 건드리지 않는다.
   - 검토한 대안: 다른 저장소. `Package.swift`가 저장소 루트가 아니라 `Renderer/`에 있어 git 주소로 `SplatCore`에 의존할 수 없다. 렌더러를 고칠 때마다 두 저장소를 맞춰야 한다.
 - **결정**: 4D 식은 `SplatShaders.metal`의 공용 함수(`splatCenter`·`splatRotation`·`splatScale`·`temporalOpacity`) 하나다. `evaluateSplats`(우리 렌더러)와 `exportSplatAttributes`(RealityKit용 배열)가 함께 쓴다.
   - 조기 종료 분기까지 공용 함수로 옮겨 보니 하네스 색 값이 256만 개 중 10\~199개 달라졌다(최대 0.0034, 깊이는 같음). 식만 공용으로 두니 4조건 24개 파일이 main과 바이트까지 같다.
   - 시간 불투명도로 잘린 splat과 NaN이 나오는 splat은 유한한 투명 splat으로 쓴다(splat 수 고정).
-- **결정**: S1은 Apple 샘플처럼 `LowLevelBuffer`를 CPU에서 채운다. 매 프레임 GPU 갱신(`replace(using:)`)은 S2에서 시험한다.
+- **결정**: S1은 Apple 샘플처럼 `LowLevelBuffer`를 CPU에서 채운다. 매 프레임 갱신은 아래 S2다.
+- **S2 — 매 프레임 갱신(iPhone 미확인)**: 장면 업데이트마다 `Playback`(visionOS 앱과 같은 시계)으로 t를 정하고 컴퓨트 커널이 60,091개를 다시 평가한다. 색은 바뀌지 않아 처음 한 번만 쓴다. RealityKit에 넘기는 방식을 스위치로 둔다.
+  - A: 같은 `LowLevelBuffer`에 `replace(using:)`로 쓴다. A2: A + 같은 컴포넌트를 다시 넣는다. B: 매번 버퍼·리소스·컴포넌트를 새로 만든다.
+  - CPU는 GPU를 기다리지 않는다(SDK 설명: RealityKit이 그 커맨드 버퍼가 끝나기를 기다린 뒤 쓴다). 끝나지 않은 갱신이 3개면 그 프레임은 건너뛰고 CSV에 센다.
+- **정렬 시험**(`SortTestAsset`): 불투명한 빨강·파랑 판이 3초마다 앞뒤로 자리를 바꾼다. 카메라에 가까운 판의 색을 보통 메시 사각형으로 함께 보여 준다. 큰 판이 그 색과 다르면 정렬이 현재 위치를 따라오지 않는 것이다. 같은 장면을 우리 렌더러로 그리는 단위 테스트에서는 늘 가까운 판이 보인다.
 - **색**: SH 0차 계수 = (색 − 0.5) / 0.28209. 파일의 sRGB 값을 그대로 넘기는 방식과 선형으로 바꿔 넘기는 방식을 스위치로 두고 색 비교판으로 고른다.
 - **캡처**: RealityKit 후처리 단계에서 화면에 나갈 색·깊이 텍스처를 그대로 저장한다. 캡처할 때만 이 단계를 켠다. 함께 저장하는 카메라 자세는 요청 시점의 값이라, 픽셀 비교는 삼각대에 둔 캡처로만 한다.
 - **가정(iPhone에서 확인)**
