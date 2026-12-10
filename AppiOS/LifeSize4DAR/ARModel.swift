@@ -83,6 +83,7 @@ import UIKit
         recorder?.finish()
         recorder = nil
         captureStore.cancelCapture()
+        pendingCaptureName = nil     // a capture that already left finishes without touching the next one
         isCapturing = false
         framework = nil
         if isTrackingRunning {
@@ -105,6 +106,7 @@ import UIKit
         do {
             let stage = try MetalStage(session: session, captureStore: captureStore)
             stage.onFrame = { [weak self] in self?.sceneUpdated(deltaTime: $0) }
+            stage.onDrawCall = { [weak self] in self?.restartStoppedFrames(clock: $0) }
             begin(stage)
             return stage
         } catch {
@@ -229,7 +231,9 @@ import UIKit
         captureStore.requestCapture(name: name) { [weak self] description in
             var all = description
             all["conditions"] = (try? JSONSerialization.jsonObject(with: conditionsJSON)) ?? [:]
+            let errors = description["errors"] as? [String] ?? []
             let result = Result { try Self.json(all).write(to: AppFiles.documents.appendingPathComponent("\(name).json")) }
+                .flatMap { errors.isEmpty ? .success(()) : .failure(CaptureError(reasons: errors)) }
             Task { @MainActor in self?.finishCapture(name: name, result: result) }
         }
         pendingCaptureName = name
@@ -237,6 +241,7 @@ import UIKit
         Task {
             try? await Task.sleep(for: Self.captureTimeout)
             guard pendingCaptureName == name, captureStore.cancelCapture() else { return }
+            pendingCaptureName = nil
             isCapturing = false
             report("capture timed out: no frame was taken")
         }
@@ -274,7 +279,8 @@ import UIKit
             framesPerSecond = Int((Double(frameTimes.count - 1) / (now - first)).rounded())
             frameTimes = [now]
         }
-        restartStoppedFrames(clock: now)
+        // Metal calls it on every draw call instead (`MetalStage.onDrawCall`), also when there is no AR frame.
+        if !(stage is MetalStage) { restartStoppedFrames(clock: now) }
         let isWorldKnown = isWorldKnown
         if standingTransform == nil, isWorldKnown, let point = session.floorPointInView() {
             stand(at: point)
@@ -396,12 +402,20 @@ import UIKit
         recorder = framework.map { FrameRecorder(header: "\(AppFiles.buildDescription) | \($0.rawValue) | \(settings.summary(for: $0))") }
     }
 
+    /// Only the capture still waited for changes the state; one that finishes after a framework switch is only logged.
     private func finishCapture(name: String, result: Result<Void, Error>) {
-        isCapturing = false
+        let outcome: String
         switch result {
-        case .success: report("saved \(name)")
-        case .failure(let error): report("capture failed: \(error)")
+        case .success: outcome = "saved \(name)"
+        case .failure(let error): outcome = "capture \(name) failed: \(error)"
         }
+        guard pendingCaptureName == name else {
+            AppLog.write("\(outcome) (after it was given up)")
+            return
+        }
+        pendingCaptureName = nil
+        isCapturing = false
+        report(outcome)
     }
 
     private func report(_ text: String) {

@@ -22,6 +22,9 @@ import SplatCore
     private(set) var costs = FrameCosts()
     /// Called before every frame with the seconds since the last one.
     var onFrame: ((TimeInterval) -> Void)?
+    /// Called on every draw call with the clock, also when no AR frame or no GPU slot is there and nothing is drawn, so
+    /// that stopped frames are noticed even before the first one (`FrameWatchdog`).
+    var onDrawCall: ((CFTimeInterval) -> Void)?
 
     private let session: ARSession
     private let queue: MTLCommandQueue
@@ -71,12 +74,13 @@ import SplatCore
     }
 
     func draw(in view: MTKView) {
+        let clock = CACurrentMediaTime()
+        onDrawCall?(clock)
         guard gpuWork.begin(limit: SplatRenderer.maxFramesInFlight) else { return }
         guard let frame = session.currentFrame, let commandBuffer = queue.makeCommandBuffer() else {
             gpuWork.cancel()
             return
         }
-        let clock = CACurrentMediaTime()
         onFrame?(clock - (lastClock ?? clock))
         lastClock = clock
 

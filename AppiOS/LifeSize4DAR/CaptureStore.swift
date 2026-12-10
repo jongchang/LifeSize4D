@@ -20,7 +20,8 @@ final class CaptureStore: @unchecked Sendable {
 
     var isPending: Bool { lock.withLock { request != nil } }
 
-    /// Asks for one capture. `completion` gets the description of the written files, on an arbitrary thread.
+    /// Asks for one capture. `completion` gets the description of the written files, on an arbitrary thread. A file that was
+    /// not written has no `file` entry, and `errors` says why.
     func requestCapture(name: String, completion: @escaping @Sendable ([String: Any]) -> Void) {
         lock.withLock { request = Request(name: name, framesLeft: Self.warmUpFrameCount, completion: completion) }
     }
@@ -48,7 +49,7 @@ final class CaptureStore: @unchecked Sendable {
                       drawn: [String: Any], grain: MTLTexture? = nil) {
         guard let due = takeDueRequest() else { return }
         var description: [String: Any] = ["name": due.name, "projection": projection.values, "drawn": drawn]
-        var files: [(url: URL, buffer: MTLBuffer)] = []
+        var files: [(label: String, url: URL, buffer: MTLBuffer)] = []
         for (label, texture) in [("color", color), ("depth", depth)] + (grain.map { [("grain", $0)] } ?? []) {
             var info: [String: Any] = ["pixelFormat": texture.pixelFormat.rawValue, "width": texture.width,
                                        "height": texture.height, "sampleCount": texture.sampleCount, "depthLayers": texture.depth]
@@ -56,7 +57,7 @@ final class CaptureStore: @unchecked Sendable {
                 let fileName = "\(due.name)-\(label).raw"
                 info["file"] = fileName
                 info["bytesPerRow"] = copy.bytesPerRow
-                files.append((AppFiles.documents.appendingPathComponent(fileName), copy.buffer))
+                files.append((label, AppFiles.documents.appendingPathComponent(fileName), copy.buffer))
             }
             description[label] = info
         }
@@ -65,15 +66,37 @@ final class CaptureStore: @unchecked Sendable {
             var (description, files) = result.value
             description["commandBufferStatus"] = commandBuffer.status.rawValue
             description["gpuTimeMs"] = (commandBuffer.gpuEndTime - commandBuffer.gpuStartTime) * 1000
+            var errors: [String] = []
+            if commandBuffer.status != .completed {
+                // The copies may not have run, so their bytes are not written.
+                errors.append("GPU copy did not complete (status \(commandBuffer.status.rawValue)): "
+                              + (commandBuffer.error.map { "\($0)" } ?? "no error"))
+                files.forEach { Self.dropFile(of: $0.label, from: &description) }
+                files = []
+            }
             for file in files {
                 let data = Data(bytesNoCopy: file.buffer.contents(), count: file.buffer.length, deallocator: .none)
-                do { try data.write(to: file.url) } catch { description["writeError"] = "\(error)" }
+                do {
+                    try data.write(to: file.url)
+                } catch {
+                    errors.append("\(file.label): \(error)")
+                    Self.dropFile(of: file.label, from: &description)
+                }
             }
+            if !errors.isEmpty { description["errors"] = errors }
             due.completion(description)
         }
     }
 
     // MARK: - Private
+
+    /// Removes the file of `label` from `description`, for a file that was not written.
+    private static func dropFile(of label: String, from description: inout [String: Any]) {
+        guard var info = description[label] as? [String: Any] else { return }
+        info["file"] = nil
+        info["bytesPerRow"] = nil
+        description[label] = info
+    }
 
     private func takeDueRequest() -> Request? {
         lock.withLock {
@@ -132,4 +155,10 @@ struct CaptureEffect: PostProcessEffect {
                       depth: context.sourceDepthTexture, target: context.targetColorTexture,
                       projection: context.projection)
     }
+}
+
+/// A capture whose files were not all written; `reasons` come from the description's `errors`.
+struct CaptureError: Error, CustomStringConvertible {
+    let reasons: [String]
+    var description: String { reasons.joined(separator: "; ") }
 }

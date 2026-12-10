@@ -68,8 +68,16 @@ public final class SplatAttributeExporter {
     @discardableResult
     public func encode(commandBuffer: MTLCommandBuffer, time: Float, isSolid: Bool, outputs: Outputs) -> Bool {
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { return false }
-        var uniforms = Uniforms(time: time, count: UInt32(count), flags: isSolid ? 1 : 0)
         encoder.label = "export splat attributes"
+        encode(encoder: encoder, time: time, isSolid: isSolid, outputs: outputs)
+        encoder.endEncoding()
+        return true
+    }
+
+    /// Encodes the evaluation at `time` into an open `encoder` and leaves it open. For outputs that must be written once
+    /// they exist, such as buffers from RealityKit's `LowLevelBuffer.replace(using:)`: make the encoder first.
+    public func encode(encoder: MTLComputeCommandEncoder, time: Float, isSolid: Bool, outputs: Outputs) {
+        var uniforms = Uniforms(time: time, count: UInt32(count), flags: isSolid ? 1 : 0)
         encoder.setComputePipelineState(pipeline)
         encoder.setBuffer(rawBuffer, offset: 0, index: 0)
         encoder.setBuffer(outputs.position, offset: 0, index: 1)
@@ -79,8 +87,6 @@ public final class SplatAttributeExporter {
         encoder.setBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 5)
         encoder.dispatchThreads(MTLSize(width: count, height: 1, depth: 1),
                                 threadsPerThreadgroup: MTLSize(width: pipeline.threadExecutionWidth, height: 1, depth: 1))
-        encoder.endEncoding()
-        return true
     }
 
     // MARK: - Color

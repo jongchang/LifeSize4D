@@ -63,6 +63,11 @@ import SplatCore
         exporter.encode(commandBuffer: commandBuffer, time: time, isSolid: true, outputs: outputs)
     }
 
+    /// The same into an open compute encoder, which stays open.
+    func encode(encoder: MTLComputeCommandEncoder, time: Float, outputs: SplatAttributeExporter.Outputs) {
+        exporter.encode(encoder: encoder, time: time, isSolid: true, outputs: outputs)
+    }
+
     /// Evaluates at `time` and returns `copyCount` copies in file space. Waits for the GPU.
     func makeArrays(time: Float, copyCount: Int, isLinear: Bool) throws -> SplatArrays {
         typealias Stride = SplatAttributeExporter.Stride
