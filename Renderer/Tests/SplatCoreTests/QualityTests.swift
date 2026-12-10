@@ -80,6 +80,50 @@ final class QualityTests: XCTestCase {
         XCTAssertEqual(again.color, plain.color)
         XCTAssertEqual(again.depth, plain.depth)
     }
+
+    /// Issue #94: a combination whose pipelines failed to build is drawn with the plain ones and says so every time it is
+    /// drawn, also when it is chosen again after another combination (the cache then returns the plain pipelines).
+    func testFailedQualityIsReportedEveryTimeItIsDrawn() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal is not available") }
+        let renderer = try makeOneSplatRenderer(device: device, scale: 0.1)
+        let build = renderer.makeQualityPipelines
+        renderer.makeQualityPipelines = { quality, stencilFormat in
+            if quality.contains(.mipFilter) { throw SplatRenderer.RendererError.allocationFailed }
+            return try build(quality, stencilFormat)
+        }
+        let plain = try renderOriginView(renderer, device: device)
+        XCTAssertEqual(renderer.appliedQuality, [])
+        XCTAssertNil(renderer.qualityFailure)
+
+        renderer.quality = .mipFilter
+        let failed = try renderOriginView(renderer, device: device)
+        XCTAssertEqual(failed.color, plain.color, "drawn with the plain pipelines")
+        XCTAssertEqual(renderer.appliedQuality, [])
+        XCTAssertNotNil(renderer.qualityFailure)
+
+        renderer.quality = .tangentPlane
+        _ = try renderOriginView(renderer, device: device)
+        XCTAssertEqual(renderer.appliedQuality, .tangentPlane)
+        XCTAssertNil(renderer.qualityFailure)
+
+        renderer.quality = .mipFilter
+        _ = try renderOriginView(renderer, device: device)
+        XCTAssertEqual(renderer.appliedQuality, [], "from the cache")
+        XCTAssertNotNil(renderer.qualityFailure, "from the cache")
+    }
+
+    /// Issue #94: the applied options belong to one frame. A frame whose splats are not drawn has none to report.
+    func testAppliedQualityStartsOverWithEachFrame() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal is not available") }
+        let renderer = try makeOneSplatRenderer(device: device, scale: 0.1)
+        renderer.quality = .mipFilter
+        _ = try renderOriginView(renderer, device: device)
+        XCTAssertEqual(renderer.appliedQuality, .mipFilter)
+        let commandBuffer = try XCTUnwrap(device.makeCommandQueue()?.makeCommandBuffer())
+        _ = renderer.prepareFrame(commandBuffer: commandBuffer, eyeWorld: SIMD3(0, 0, 1))
+        commandBuffer.commit()
+        XCTAssertNil(renderer.appliedQuality)
+    }
 }
 
 // MARK: - Helpers

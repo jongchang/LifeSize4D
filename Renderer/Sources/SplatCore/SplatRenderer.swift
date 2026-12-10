@@ -114,8 +114,12 @@ public final class SplatRenderer {
     public var isDepthCullEnabled = false
     /// Render quality options (issue #88). Empty = the pipelines from before the options, so the image is the same.
     public var quality: SplatQuality = []
-    /// Why the pipelines for `quality` could not be built (the plain ones are used then), or nil.
+    /// Why the last splat draw could not use the pipelines for `quality` (it used the plain ones), or nil. Set on every draw,
+    /// so it is there again whenever a combination that failed before is chosen again (issue #94).
     public private(set) var qualityFailure: String?
+    /// The quality options the splats of the last prepared frame were drawn with: `quality`, or none when its pipelines could
+    /// not be built (`qualityFailure`). Nil until that frame's splats are drawn, so a frame that draws none leaves it nil.
+    public private(set) var appliedQuality: SplatQuality?
     /// Edge depth (issue #50, DESIGN.md section 5 'Edge depth'): give every pixel with color (alpha above
     /// `edgeDepthAlphaThreshold`) a depth, without changing pixels that already have one. Takes effect in passes set up
     /// with `configureEdgeDepth(pass:frame:)`, and only where `isEdgeDepthSupported`.
@@ -163,7 +167,9 @@ public final class SplatRenderer {
     /// Pipelines for the plain pass (no stencil attachment).
     private let plainPipelines: PassPipelines
     /// Pipelines with render quality options, built the first time a combination is used.
-    private var qualityPipelines: [QualityPipelineKey: PassPipelines] = [:]
+    private var qualityPipelineCache: [QualityPipelineKey: QualityPipelines] = [:]
+    /// Builds the pipelines for quality options and a stencil format. Tests replace it to make the build fail.
+    var makeQualityPipelines: (_ quality: SplatQuality, _ stencilFormat: MTLPixelFormat) throws -> PassPipelines
     /// Pipelines and states for a pass with edge depth, built the first time edge depth is used (so a device that
     /// rejects them is only touched when edge depth is on), or why they are not available.
     private var edgeDepthStatus: EdgeDepthStatus
@@ -221,6 +227,14 @@ public final class SplatRenderer {
         let scaleTarget: MTLRenderPipelineState
     }
 
+    /// The pipelines a set of quality options is drawn with: their own, or the plain ones after a failed build.
+    private struct QualityPipelines {
+        let pipelines: PassPipelines
+        /// What a draw with `pipelines` applies: the options, or none after a failed build.
+        let applied: SplatQuality
+        let failure: String?
+    }
+
     private struct EdgeDepthResources {
         let pipelines: PassPipelines
         /// Full-screen mark / fill pipeline (EdgeDepthShaders.metal), no color writes.
@@ -271,6 +285,10 @@ public final class SplatRenderer {
         evaluatePipeline = try device.makeComputePipelineState(function: library.makeFunction(name: "evaluateSplats")!)
         plainPipelines = try SplatRenderer.makePassPipelines(device: device, library: library, configuration: configuration,
                                                              stencilFormat: .invalid)
+        makeQualityPipelines = { quality, stencilFormat in
+            try SplatRenderer.makePassPipelines(device: device, library: library, configuration: configuration,
+                                                stencilFormat: stencilFormat, quality: quality)
+        }
         edgeDepthStatus = SplatRenderer.edgeDepthPlatformIssue(device: device).map { .failed($0.description) } ?? .notBuilt
 
         // Reverse-Z: larger depth is nearer.
@@ -494,26 +512,32 @@ public final class SplatRenderer {
             fill: fill, depthWriteMarkState: depthWriteMark, markLayerState: markLayer, fillState: fillState)
     }
 
-    /// The pipelines for the pass `frame` is drawn into.
+    /// The pipelines for the pass `frame` is drawn into. Sets `appliedQuality` and `qualityFailure` to what they apply.
     private func pipelines(for frame: Frame) -> PassPipelines {
         let isEdgeDepth = frame.isEdgeDepthActive && edgeDepth != nil
         let base = isEdgeDepth ? edgeDepth?.pipelines ?? plainPipelines : plainPipelines
-        guard !quality.isEmpty else { return base }
+        let chosen = quality.isEmpty ? QualityPipelines(pipelines: base, applied: [], failure: nil)
+                                     : qualityPipelines(isEdgeDepth: isEdgeDepth, base: base)
+        // Also from the cache: a combination that failed before reports its failure every time it is drawn (issue #94).
+        appliedQuality = chosen.applied
+        qualityFailure = chosen.failure
+        return chosen.pipelines
+    }
+
+    /// The pipelines for `quality` (not empty), built the first time. `base`: the plain pipelines of the same pass kind.
+    private func qualityPipelines(isEdgeDepth: Bool, base: PassPipelines) -> QualityPipelines {
         let key = QualityPipelineKey(isEdgeDepth: isEdgeDepth, quality: quality.rawValue)
-        if let pipelines = qualityPipelines[key] { return pipelines }
+        if let cached = qualityPipelineCache[key] { return cached }
+        let built: QualityPipelines
         do {
-            let pipelines = try SplatRenderer.makePassPipelines(
-                device: device, library: library, configuration: configuration,
-                stencilFormat: isEdgeDepth ? SplatRenderer.edgeDepthStencilFormat : .invalid, quality: quality)
-            qualityPipelines[key] = pipelines
-            qualityFailure = nil
-            return pipelines
+            let pipelines = try makeQualityPipelines(quality, isEdgeDepth ? SplatRenderer.edgeDepthStencilFormat : .invalid)
+            built = QualityPipelines(pipelines: pipelines, applied: quality, failure: nil)
         } catch {
             // Draw without the options from now on instead of building again every frame.
-            qualityFailure = "\(quality): \(error)"
-            qualityPipelines[key] = base
-            return base
+            built = QualityPipelines(pipelines: base, applied: [], failure: "\(quality): \(error)")
         }
+        qualityPipelineCache[key] = built
+        return built
     }
 
     // MARK: - Edge depth (issue #50)
@@ -679,6 +703,7 @@ public final class SplatRenderer {
     /// Encodes the 4D evaluation compute pass and sorts on the CPU.
     /// - Parameter eyeWorld: point between the two eyes, world space (sort origin).
     public func prepareFrame(commandBuffer: MTLCommandBuffer, eyeWorld: SIMD3<Float>) -> Frame? {
+        appliedQuality = nil        // known once this frame's splats are drawn
         guard totalSplatCount > 0, let rawBuffer, let evalBuffer, let sorter else { return nil }
         let slot = frameCounter % SplatRenderer.maxFramesInFlight
         frameCounter += 1

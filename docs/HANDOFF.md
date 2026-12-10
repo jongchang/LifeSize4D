@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-11 (PR #90\~#93을 아래부터 차례로 squash 머지해 #85·#87·#88이 닫힘. 쌓은 PR을 맞추는 순서를 `CLAUDE.md` '쌓은 PR'에 적음. 그 전: PR #90\~#93 Codex 교차 리뷰 🔴 5건 고침, 🟡 3건은 #94. 그 전: 이슈 #88 iPhone 확인 끝 → `docs/evidence/issue-88/`, M 기본 0.75 / 30. 이전 2026-12-10: 이슈 #88 — 렌더 품질 후보 T2 2D Mip 필터·T1 접평면 투영·T5 splat 바닥 그림자. 모두 기본 끔, 맥 확인, iPhone 확인 중. 근접에서 M이 무거워 렌더 배율·프레임 상한 스위치 추가, R1↔M 전환 뒤 ARKit 프레임 멈춤은 #92에서 고쳐 합침 — 1차(같은 설정 run)는 iPhone에서 효과 없음, 2차(같은 ARKit 설정 + 단계 복구)는 완전 멈춤 없음·`pause` 후 `run`이 0.4초에 되살림, 3차(바로 `pause` 후 `run`, 펭귄 제자리)는 iPhone에서 한 번 0.47초에 되살림. 소유자 확인 1\~4번: Splat shape 그림자가 Round보다 나음, R1 Floor shadow는 안 보임, Mip·Tangent·팝핑은 차이 없음. Release(디버거 없음)에서 M 1 / 60은 42초 만에 발열 serious, 같은 자리 GPU가 식었을 때의 약 1.7배 → 'iPhone 렌더 품질 확인'. 이전 2026-12-08: 이슈 #87 1차 — iPhone 앱에 우리 Metal 렌더러 모드 'M Metal' 추가. **iPhone에서 펭귄이 바닥에 서서 걷고 의자에 가려지는 것을 확인(2026-12-09)** → 'iPhone Metal 확인'. 이슈 #85 S2 — iPhone 앱에 매 프레임 4D 갱신과 정렬 시험 추가. **RealityKit 제자리 갱신(A)으로 펭귄이 걷고 정렬도 따라오는 것을 확인** → `docs/evidence/issue-85/`. 이슈 #85 S1 — iPhone AR 앱 `AppiOS/` 추가. iPhone에서 펭귄이 보이는 것까지 확인, 나머지는 아래 'iPhone 확인 순서'. 이전 이슈 #84 — 'RealityKit은 정적 버퍼만 지원' 주장 정정: README에서 삭제, DESIGN 1절·11절 등에 정정 메모. RealityKit 경로는 미시험 → 이슈 #85. 이전 이슈 #82 — README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춤: '빌드 및 검증' → '검증 방법', 실행 명령은 아래 '실행 방법'으로, 서명·권리 문장 정리. 이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
+- 마지막 갱신: 2026-12-11 (이슈 #94 — 교차 리뷰 🟡 3건: 프레임 CSV의 `t`·GPU 시간·적용된 품질을 그 행 프레임의 값으로 고침. 빌드·단위 테스트만, iPhone 미확인 → 'iPhone 기록 확인 (이슈 #94)'. 그 전: PR #90\~#93을 아래부터 차례로 squash 머지해 #85·#87·#88이 닫힘. 쌓은 PR을 맞추는 순서를 `CLAUDE.md` '쌓은 PR'에 적음. 그 전: PR #90\~#93 Codex 교차 리뷰 🔴 5건 고침, 🟡 3건은 #94. 그 전: 이슈 #88 iPhone 확인 끝 → `docs/evidence/issue-88/`, M 기본 0.75 / 30. 이전 2026-12-10: 이슈 #88 — 렌더 품질 후보 T2 2D Mip 필터·T1 접평면 투영·T5 splat 바닥 그림자. 모두 기본 끔, 맥 확인, iPhone 확인 중. 근접에서 M이 무거워 렌더 배율·프레임 상한 스위치 추가, R1↔M 전환 뒤 ARKit 프레임 멈춤은 #92에서 고쳐 합침 — 1차(같은 설정 run)는 iPhone에서 효과 없음, 2차(같은 ARKit 설정 + 단계 복구)는 완전 멈춤 없음·`pause` 후 `run`이 0.4초에 되살림, 3차(바로 `pause` 후 `run`, 펭귄 제자리)는 iPhone에서 한 번 0.47초에 되살림. 소유자 확인 1\~4번: Splat shape 그림자가 Round보다 나음, R1 Floor shadow는 안 보임, Mip·Tangent·팝핑은 차이 없음. Release(디버거 없음)에서 M 1 / 60은 42초 만에 발열 serious, 같은 자리 GPU가 식었을 때의 약 1.7배 → 'iPhone 렌더 품질 확인'. 이전 2026-12-08: 이슈 #87 1차 — iPhone 앱에 우리 Metal 렌더러 모드 'M Metal' 추가. **iPhone에서 펭귄이 바닥에 서서 걷고 의자에 가려지는 것을 확인(2026-12-09)** → 'iPhone Metal 확인'. 이슈 #85 S2 — iPhone 앱에 매 프레임 4D 갱신과 정렬 시험 추가. **RealityKit 제자리 갱신(A)으로 펭귄이 걷고 정렬도 따라오는 것을 확인** → `docs/evidence/issue-85/`. 이슈 #85 S1 — iPhone AR 앱 `AppiOS/` 추가. iPhone에서 펭귄이 보이는 것까지 확인, 나머지는 아래 'iPhone 확인 순서'. 이전 이슈 #84 — 'RealityKit은 정적 버퍼만 지원' 주장 정정: README에서 삭제, DESIGN 1절·11절 등에 정정 메모. RealityKit 경로는 미시험 → 이슈 #85. 이전 이슈 #82 — README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춤: '빌드 및 검증' → '검증 방법', 실행 명령은 아래 '실행 방법'으로, 서명·권리 문장 정리. 이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
 - 작성 모델: Opus 5.5 · Gemini (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -93,7 +93,7 @@
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`. 기본 자산 경로는 `../final/…`이라, `../final`이 없는 워크트리에서는 앱 번들 사본을 넘긴다: `zsh tools/g1_check.sh App/LifeSize4D/Assets/penguin_walk.splatv`(README에서 옮김, #82)
-- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 130개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 32개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`. iPhone 앱 빌드까지(서명 없음): `--ios`. Python 도구: `python3 -m unittest discover -s tools -p 'test_*.py'` → 24개 통과
+- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 158개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 32개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`. iPhone 앱 빌드까지(서명 없음): `--ios`. Python 도구: `python3 -m unittest discover -s tools -p 'test_*.py'` → 24개 통과
 - 기기 자료 분석(Python, matplotlib 필요, 사용법 `tools/fixtures/README.md`): 프레임 `tools/analyze_frames.py`, 두 점 정합 `tools/analyze_registration.py`(줄자 오차는 `--tape-file`. 두 열 CSV면 둘째 열을 cm로 읽고, 빈 값·잘못된 값은 파일과 줄 번호로 알린다 — #66. 미측정이면 옵션을 생략), 추적 보류 시간축 `tools/plot_tracking_log.py`. 기기 결과는 `docs/evidence/device-2026-12-01/`에 이미 만들어 두었다
   - 합성 입력으로 바로 돌려 보기(README에서 옮김, #82): `python3 tools/analyze_frames.py tools/fixtures/frames-synthetic-*.csv` · `python3 tools/analyze_registration.py tools/fixtures/registration-synthetic.csv --tape-cm 1.5 2.0 1.0 2.5 1.5` · `python3 tools/plot_tracking_log.py tools/fixtures/tracking-console-synthetic.txt`. 결과는 기본으로 `out/frame-analysis/`·`out/registration-analysis/`·`out/tracking-analysis/`(`--out`으로 바꿀 수 있음)
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
@@ -156,7 +156,27 @@
 2. 기기를 다시 대여하면: 위 '기기 미확인 목록' 순서로.
 3. G5(Opus): `TODO(opus)` 검색 — 자산 선택(지금은 penguin_walk 하나만 번들, 다른 `.splatv`는 메타만 있음), 여러 오브젝트(렌더러는 8개까지 지원, 앱은 1개), 손으로 배치·회전, UI. 따라 걷기(#14)·E-2(#20·#21)는 보류(D82).
 4. 기기에서 더 보고 정할 값: `occluderBiasM`(0.03), 그림자 크기·세기, `lowPassPx2`. (깊이 단계 기본값은 켬으로 결정, 이슈 #49)
-5. iPhone AR 비교(소유자 결정 2026-12-08, Vision Pro 불필요): **#85** RealityKit S1 정지(iPhone에서 펭귄이 보임, 나머지 점검은 'iPhone 확인 순서') → S2 4D 관문(iPhone에서 움직임·정렬 확인, PR #90·#91 머지로 닫힘) → 소유자 범위 확정(완료) → **#87** iPhone Metal AR(iPhone 확인 끝, PR #92 머지로 닫힘) → **#88** 렌더 품질 후보(iPhone 확인 끝, 결과 `docs/evidence/issue-88/README.md`, PR #93 머지로 닫힘) → **#89** 비교 측정과 문서. PR #90 ← #91 ← #92 ← #93은 쌓은 PR이었고 2026-12-11에 이 순서로 squash 머지했다. 머지마다 위 PR을 main과 맞춘 과정은 각 PR의 '머지 준비' 코멘트에 있다. #90(S1 'iPhone 확인 순서' 2\~11번)과 #91('B recreate' 화면·CSV)에 남은 iPhone 점검은 #89 비교에서 함께 본다(소유자 결정 2026-12-11). Codex 교차 리뷰 🔴 5건(#90 캡처 실패·늦은 완료, #91 버퍼 교체 순서, #92 첫 프레임 없는 멈춤, #93 책상 위 배치)은 2026-12-11에 고쳤다(빌드·단위 테스트만, iPhone 미확인 — 캡처 저장과 책상 위 'Place'는 #89 확인 목록에 넣음). 🟡 3건(정렬 표식의 `t`, GPU 시간 표본, 적용된 품질 기록)은 #94로, #89 측정 전에 하는 것을 권한다.
+5. iPhone AR 비교(소유자 결정 2026-12-08, Vision Pro 불필요): **#85** RealityKit S1 정지(iPhone에서 펭귄이 보임, 나머지 점검은 'iPhone 확인 순서') → S2 4D 관문(iPhone에서 움직임·정렬 확인, PR #90·#91 머지로 닫힘) → 소유자 범위 확정(완료) → **#87** iPhone Metal AR(iPhone 확인 끝, PR #92 머지로 닫힘) → **#88** 렌더 품질 후보(iPhone 확인 끝, 결과 `docs/evidence/issue-88/README.md`, PR #93 머지로 닫힘) → **#89** 비교 측정과 문서. PR #90 ← #91 ← #92 ← #93은 쌓은 PR이었고 2026-12-11에 이 순서로 squash 머지했다. 머지마다 위 PR을 main과 맞춘 과정은 각 PR의 '머지 준비' 코멘트에 있다. #90(S1 'iPhone 확인 순서' 2\~11번)과 #91('B recreate' 화면·CSV)에 남은 iPhone 점검은 #89 비교에서 함께 본다(소유자 결정 2026-12-11). Codex 교차 리뷰 🔴 5건(#90 캡처 실패·늦은 완료, #91 버퍼 교체 순서, #92 첫 프레임 없는 멈춤, #93 책상 위 배치)은 2026-12-11에 고쳤다(빌드·단위 테스트만, iPhone 미확인 — 캡처 저장과 책상 위 'Place'는 #89 확인 목록에 넣음). 🟡 3건(정렬 표식의 `t`, GPU 시간 표본, 적용된 품질 기록)은 #94에서 고쳤다(빌드·단위 테스트만, iPhone 미확인 — #89 첫 실행에서 'iPhone 기록 확인 (이슈 #94)'을 함께 본다).
+
+## iPhone 기록 확인 (이슈 #94 — #89 첫 실행에서 함께)
+프레임 CSV 한 행의 값이 모두 그 행 프레임의 것이 되게 고쳤다(DESIGN 13절 '결정(2026-12-11, 이슈 #94)'). 맥에서는 단위 테스트(`GPUTimeJoinerTests` 7개, `QualityTests`에 2개 추가)와 `tools/verify.sh --ios --sim`까지 확인했다. **iPhone 미확인.**
+
+- CSV 맨 뒤에 열 3개를 붙였다: `requestedT`(시계나 슬라이더가 요청한 t), `submission`(그 행이 제출한 command buffer 번호), `appliedQuality`(M이 실제로 쓴 품질 옵션). 기존 열 위치는 그대로다.
+- `t`는 이제 렌더러에 넘긴 t다. `updateGPU_ms`·`frameGPU_ms`는 그 행이 제출한 일의 GPU 시간이다(전에는 가장 최근에 끝난 다른 프레임의 값). M의 `frameEncode_ms`·`sort_ms`도 그 행 프레임 값이다(전에는 한 프레임 앞).
+- 행은 GPU 시간이 들어올 때까지 2\~3프레임 늦게 파일에 쓰인다. 설정이나 모드를 바꾸면 그 파일의 마지막 몇 행은 GPU 칸이 빈다.
+- 캡처 JSON: `conditions.requestedT`가 붙고, M 캡처의 `drawn.appliedQuality`가 붙는다.
+
+**#89 첫 실행에서 볼 것**(iPhone 15 Pro Max, 이 PR이 머지된 main에서 Xcode로 `AppiOS/LifeSize4DAR.xcodeproj` 실행. Debug면 된다)
+1. 'M Metal', Show 'Penguin', Motion 'A in place', 펭귄 앞에서 30초. 그 CSV에서 확인할 것:
+   - `frameGPU_ms`가 빈 행이 파일 끝 몇 행과 `frameEncode_ms`도 빈 행뿐인지.
+   - 같은 `submission` 번호가 두 행에 없는지.
+2. 'R1 RealityView', Show 'Sort test', Motion 'A in place', 1분.
+   - 화면: 위의 작은 사각형 색이 아래 큰 판 색과 늘 같은지. 판이 자리를 바꾸는 순간 1\~2프레임 어긋나는 것은 남을 수 있다.
+   - CSV: `t`와 `requestedT`가 다른 행이 `updateEncode_ms`가 빈 행과 같은지, `updateGPU_ms`가 행마다 따로 들어오는지.
+3. 'M Metal'에서 'Metal quality' → '2D Mip filter'를 켰다가 끈다.
+   - 새 CSV 머리줄의 `quality=`와 행의 `appliedQuality`가 같은지(`mipFilter` → `none`).
+   - 로그에 `quality … failed`가 있으면 그 줄을 붙여 준다(있으면 그 옵션은 iPhone에서 적용되지 않은 것이다).
+4. 앱 파일은 'iPhone 확인 순서' 4번 명령으로 꺼낸다. 받는 폴더 이름만 그날 날짜로 바꾼다. 그 폴더 경로를 알려 주면 Claude가 `frames-*.csv`와 `log-*.txt`를 집계한다.
 
 ## iPhone 렌더 품질 확인 (이슈 #88)
 **정리(2026-12-11)**: 1\~6번을 마쳤다. 결과 표와 측정값은 `docs/evidence/issue-88/README.md`에 옮겼다. PR #93 머지(2026-12-11)로 #88이 닫혔다. 아래는 실행별 기록이다.

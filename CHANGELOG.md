@@ -29,6 +29,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - 작업 규칙(`CLAUDE.md`)에 '쌓은 PR' 절을 더한다(이슈 #95): 언제 쓰는지, 쓰기 전에 소유자에게 설명할 것, PR 기준 브랜치와 머지 순서, 아래 PR이 squash 머지된 뒤 위 PR을 강제 push 없이 main과 맞추는 방법(아래 PR의 끝을 공통 기준으로 한 `git merge-tree` 결과를 merge 커밋으로 남김), 검증과 PR 코멘트 기록
 
 ### Fixed
+- iPhone 앱 프레임 CSV·캡처 기록(이슈 #94, Codex 교차 리뷰 🟡 3건): 한 행의 값이 모두 그 행 프레임의 것이 되게 고쳤다. ① `t`는 렌더러에 넘긴 t이고, 정렬 표식도 그 t를 따른다. 갱신을 건너뛰면 전에는 표식만 앞서 바뀌어 정렬 실패처럼 보일 수 있었다. 요청한 t는 새 열 `requestedT`에 남긴다. ② GPU 시간은 그 행이 제출한 command buffer의 값이다(새 열 `submission`, `GPUTimeJoiner`). 전에는 가장 최근에 끝난 다른 프레임 값이라 반복되거나 빠질 수 있었다(#88 기록에서 반복 0.3%, p50 영향 없음). M의 인코드·정렬 CPU 시간도 한 프레임 앞 값이었다. ③ M이 실제로 쓴 품질 옵션을 새 열 `appliedQuality`와 캡처 JSON에 남긴다. `SplatRenderer`는 실패한 품질 조합을 다시 고르면 기본 파이프라인을 쓰면서 실패를 알리지 않았는데, 이제 그릴 때마다 `appliedQuality`·`qualityFailure`로 알린다. 단위 테스트 9개. iPhone 미확인
 - iPhone 앱 `M Metal`(Codex 교차 리뷰): 프레임 멈춤 감시를 그리기 호출마다 먼저 돌린다. 전에는 AR 프레임이 아예 없으면(`currentFrame`이 nil) 감시 전에 그리기가 끝나, 첫 프레임이 오지 않는 멈춤은 되살리지 못했다. iPhone 미확인(빌드만)
 - iPhone 앱 매 프레임 갱신(Codex 교차 리뷰): 컴퓨트 인코더를 먼저 만들고 RealityKit 버퍼를 교체한다(`LowLevelBuffer.replace(using:)`). 교체 버퍼는 초기화되지 않은 채로 넘어오므로, 전에는 인코더 생성이 실패하면 빈 버퍼가 보일 수 있었다. Apple 예제와 같은 순서다. iPhone 미확인(빌드만)
 - iPhone 앱 자체 리뷰(`/code-review high`, 소유자 실행 2026-12-11): 캡처 변환 도구가 앱이 저장하는 `rg11b10Float`도 읽고, 캡처 하나를 못 바꿔도 나머지를 계속 바꾸며, 빠진 파일의 이유(`skipped`·`errors`)를 출력한다. 'Find splat limit'은 배열을 메인 스레드 밖에서 만들고, 남은 메모리보다 큰 단계 전에 멈추며, 단계마다 시간과 남은 메모리를 로그에 남긴다. 화면 복사용 blit 인코더를 못 만들면 로그를 남긴다. iPhone 미확인(빌드·도구 테스트만)

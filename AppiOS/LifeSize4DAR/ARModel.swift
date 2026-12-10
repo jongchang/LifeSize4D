@@ -54,9 +54,15 @@ import UIKit
     @ObservationIgnored private var liveSplats: LiveSplats?
     @ObservationIgnored private var sortMarker: SortMarker?
     @ObservationIgnored private var playback = Playback()
-    /// The t on screen: the slider while still, the clock while moving.
-    @ObservationIgnored private var shownTime: Float = 0
+    /// The t asked for: the slider while still, the clock while moving.
+    @ObservationIgnored private var requestedTime: Float = 0
+    /// The t of the splats last handed to the renderer (issue #94). Our renderer draws `requestedTime` in the same frame;
+    /// RealityKit shows the update once the GPU has written it, and an update skipped for want of a GPU slot leaves this
+    /// behind `requestedTime`. The sort marker, the frame CSV (`t`) and captures follow it.
+    @ObservationIgnored private var submittedTime: Float = 0
     @ObservationIgnored private var recorder: FrameRecorder?
+    /// Clock and scene time step of the Metal frame being encoded: its CSV row is written once it is encoded.
+    @ObservationIgnored private var metalFrameStart: (clock: CFTimeInterval, deltaTime: TimeInterval)?
     @ObservationIgnored private var pendingCaptureName: String?
     @ObservationIgnored private var frameTimes: [CFTimeInterval] = []
     /// Runs the session again when its frames stop while the app draws (`FrameWatchdog`).
@@ -112,6 +118,7 @@ import UIKit
         do {
             let stage = try MetalStage(session: session, captureStore: captureStore)
             stage.onFrame = { [weak self] in self?.sceneUpdated(deltaTime: $0) }
+            stage.onEncoded = { [weak self] in self?.metalFrameEncoded($0) }
             stage.onDrawCall = { [weak self] in self?.restartStoppedFrames(clock: $0) }
             begin(stage)
             return stage
@@ -307,10 +314,28 @@ import UIKit
         }
         stage?.standingTransform = isWorldKnown ? standingTransform : nil
         updateMotion(clock: now)
-        guard let recorder, let stage else { return }
-        recorder.append(clock: now, sceneDeltaTime: deltaTime, frame: session.currentFrame, time: shownTime,
-                        splatCount: splatCount, renderingStatus: renderingStatus,
-                        costs: (stage as? MetalStage)?.costs ?? liveSplats?.costs ?? FrameCosts())
+        if stage is MetalStage {
+            metalFrameStart = (now, deltaTime)      // the row follows in `metalFrameEncoded`, with this frame's costs
+        } else {
+            recordFrame(clock: now, deltaTime: deltaTime, costs: liveSplats?.costs ?? FrameCosts(),
+                        finished: liveSplats?.takeFinishedGPUTimes() ?? [])
+        }
+    }
+
+    /// Called after our renderer encoded the frame that `sceneUpdated` began.
+    private func metalFrameEncoded(_ costs: FrameCosts) {
+        guard let start = metalFrameStart, let stage = stage as? MetalStage else { return }
+        metalFrameStart = nil
+        recordFrame(clock: start.clock, deltaTime: start.deltaTime, costs: costs, finished: stage.takeFinishedGPUTimes())
+    }
+
+    /// Writes the CSV row of this frame. `costs` are this frame's own; `finished` are the GPU times that came in since the
+    /// last row, which go into the rows of the frames that submitted them (issue #94).
+    private func recordFrame(clock: CFTimeInterval, deltaTime: TimeInterval, costs: FrameCosts, finished: [GPUWork.Finished]) {
+        guard let recorder else { return }
+        recorder.append(clock: clock, sceneDeltaTime: deltaTime, frame: session.currentFrame, time: submittedTime,
+                        requestedTime: requestedTime, splatCount: splatCount, renderingStatus: renderingStatus, costs: costs)
+        recorder.addGPUTimes(finished)
     }
 
     // MARK: - Private
@@ -330,7 +355,8 @@ import UIKit
         extraEntity = nil
         // Motion always starts at t = 0 going forward, so that runs can be compared.
         if settings.motion != .still { playback = Playback(mode: playback.mode, durationS: playback.durationS) }
-        shownTime = settings.motion == .still ? settings.time : 0
+        requestedTime = settings.motion == .still ? settings.time : 0
+        submittedTime = requestedTime
         splatCount = 0
         if let stage = stage as? RealityKitStage { rebuildContent(of: stage) }
         if let stage = stage as? MetalStage { rebuildContent(of: stage) }
@@ -357,14 +383,14 @@ import UIKit
             let source = showExtras(on: stage)
             guard source != nil || settings.content == .colorChart else { throw SplatSource.SourceError.assetMissing }
             let copyCount = settings.motion == .still && settings.content == .penguin ? settings.copyCount : 1
-            let buffers = try SplatBuffers(source?.makeArrays(time: shownTime, copyCount: copyCount, isLinear: isLinear)
+            let buffers = try SplatBuffers(source?.makeArrays(time: submittedTime, copyCount: copyCount, isLinear: isLinear)
                                            ?? ColorChart.makeArrays(isLinear: isLinear))
             AppLog.write("rebuild: buffers filled")
             splats.transform = source.map { Transform(matrix: $0.groundedTransform) } ?? .identity
             splats.components.set(try buffers.makeComponent(settings: settings))
             splats.components.set(GroundingShadowComponent(castsShadow: settings.isShadowOn))
             if let source, settings.motion != .still {
-                liveSplats = LiveSplats(source: source, settings: settings, entity: splats, buffers: buffers)
+                liveSplats = LiveSplats(source: source, settings: settings, entity: splats, buffers: buffers, time: submittedTime)
             }
             splatCount = buffers.count
             AppLog.write("rebuild: done, splats \(buffers.count)")
@@ -394,24 +420,26 @@ import UIKit
         return source
     }
 
-    /// Advances the 4D clock and the splats, and points the sort marker at the nearer patch.
+    /// Advances the 4D clock and the splats, and points the sort marker at the nearer patch of the splats handed over.
     private func updateMotion(clock: CFTimeInterval) {
         if let stage = stage as? MetalStage {
-            if settings.motion != .still { shownTime = playback.advance(to: clock) }
-            stage.time = shownTime
+            if settings.motion != .still { requestedTime = playback.advance(to: clock) }
+            stage.time = requestedTime      // drawn in this frame (`MetalStage.draw(in:)`)
+            submittedTime = requestedTime
         }
         if let liveSplats {
-            shownTime = playback.advance(to: clock)
+            requestedTime = playback.advance(to: clock)
             do {
-                try liveSplats.update(time: shownTime)
+                try liveSplats.update(time: requestedTime)
             } catch {
                 self.liveSplats = nil
                 report("splat update failed, motion stopped: \(error)")
             }
+            submittedTime = liveSplats.submittedTime
         }
         if let sortMarker, let stage = stage as? RealityKitStage, let camera = session.currentFrame?.camera.transform {
             let eye = stage.standingPoint.convert(position: camera.position, from: nil)
-            sortMarker.update(eye: eye, time: shownTime)
+            sortMarker.update(eye: eye, time: submittedTime)
         }
     }
 
@@ -448,7 +476,8 @@ import UIKit
         guard let frame = session.currentFrame else { return [:] }
         let intrinsics = frame.camera.intrinsics
         var description: [String: Any] = [
-            "t": shownTime,
+            "t": submittedTime,
+            "requestedT": requestedTime,
             "arTimestamp": frame.timestamp,
             "cameraTransform": frame.camera.transform.values,
             "cameraIntrinsics": (0..<3).flatMap { column in (0..<3).map { intrinsics[column][$0] } },

@@ -18,7 +18,8 @@ import UIKit
         entity.addChild(second)
     }
 
-    /// `eye` is the camera position in meters from the standing point.
+    /// `eye` is the camera position in meters from the standing point. `time` is the t the patches were last handed to
+    /// RealityKit with, not the t that was asked for: an update that is skipped leaves the patches where they were (issue #94).
     func update(eye: SIMD3<Float>, time: Float) {
         let isFirstNearer = SortTestAsset.isFirstNearer(eye: eye, time: time)
         first.isEnabled = isFirstNearer
