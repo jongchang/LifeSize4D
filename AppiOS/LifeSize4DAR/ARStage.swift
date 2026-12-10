@@ -27,7 +27,8 @@ extension ARFrame {
 
 extension ARSession {
     /// A floor point in view, in the direction of the camera (`PhonePlacement`). With `isLevelSurfaceAllowed` and no floor
-    /// known, a point on the level surface in the middle of the image instead, such as a table top. Nil when there is none.
+    /// known, the point where the middle of the image meets a level surface instead, such as a table top. Nil when there is
+    /// none.
     func floorPointInView(isLevelSurfaceAllowed: Bool = false) -> SIMD3<Float>? {
         guard let frame = currentFrame else { return nil }
         let floorY = frame.floorCenter?.y
@@ -38,11 +39,10 @@ extension ARSession {
             let query = ARRaycastQuery(origin: camera.position, direction: forward, allowing: .estimatedPlane, alignment: alignment)
             return raycast(query).first?.worldTransform.position
         }
-        let levelSurfaceY = floorY == nil ? surface(.horizontal)?.y : nil
-        guard let height = PhonePlacement.standingHeight(floorY: floorY, eyeY: camera.position.y, levelSurfaceY: levelSurfaceY) else {
-            return nil
-        }
-        return PhonePlacement.floorPoint(eye: camera.position, forward: forward, floorY: height, surface: surface(.any))
+        let isOnFloor = floorY != nil
+        return PhonePlacement.standingPoint(eye: camera.position, forward: forward, floorY: floorY,
+                                            levelSurface: isOnFloor ? nil : surface(.horizontal),
+                                            surface: isOnFloor ? surface(.any) : nil)
     }
 }
 
