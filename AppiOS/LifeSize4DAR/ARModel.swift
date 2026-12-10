@@ -53,6 +53,8 @@ import UIKit
     @ObservationIgnored private var recorder: FrameRecorder?
     @ObservationIgnored private var pendingCaptureName: String?
     @ObservationIgnored private var frameTimes: [CFTimeInterval] = []
+    /// Runs the session again when its frames stop while the app draws (`FrameWatchdog`).
+    @ObservationIgnored private var frameWatchdog = FrameWatchdog()
 
     // MARK: - Life cycle
 
@@ -115,6 +117,7 @@ import UIKit
         self.stage = stage
         renderingStatus = stage.framework == .metal ? "own renderer" : "no event"
         frameTimes = []
+        frameWatchdog = FrameWatchdog()
         AppLog.write("framework \(stage.framework.rawValue) | \(settings.summary(for: stage.framework))")
         rebuildContent()
         startRecording()
@@ -166,6 +169,18 @@ import UIKit
         relocalizationTimer?.cancel()
         standingTransform = nil
         report("AR tracking started over: place the object again")
+    }
+
+    /// Runs the session again with the same configuration when its frames have stopped. The world and the standing point
+    /// stay. RealityView mode is left out: there `SpatialTrackingSession` runs the session.
+    private func restartStoppedFrames(clock: CFTimeInterval) {
+        guard let framework, framework != .realityView else { return }
+        let isStopped = frameWatchdog.update(clock: clock, frameTimestamp: session.currentFrame?.timestamp,
+                                             isInterrupted: sessionObserver.isInterrupted)
+        guard isStopped else { return }
+        let seconds = frameWatchdog.stalledSeconds(at: clock)
+        AppLog.write("AR frames stopped for \(String(format: "%.1f", seconds)) s without an interruption: running the session again")
+        session.run(settings.makeConfiguration(for: framework))
     }
 
     /// Starts over when ARKit does not find the old room in time.
@@ -238,6 +253,7 @@ import UIKit
             framesPerSecond = Int((Double(frameTimes.count - 1) / (now - first)).rounded())
             frameTimes = [now]
         }
+        restartStoppedFrames(clock: now)
         let isWorldKnown = isWorldKnown
         if standingTransform == nil, isWorldKnown, let point = session.floorPointInView() {
             stand(at: point)
