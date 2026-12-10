@@ -27,7 +27,7 @@ struct FrameCosts {
 @MainActor final class FrameRecorder {
     private static let columns = "frame,clock_s,clockDt_ms,sceneDt_ms,arTimestamp_s,tracking,camX,camY,camZ,quatX,quatY,quatZ,"
         + "quatW,ambientIntensity,ambientTemperature_K,grainIntensity,t,splats,renderingStatus,thermal,"
-        + FrameCosts.csvColumns
+        + FrameCosts.csvColumns + ",requestedT"
     private static let maximumFrameCount = 3600      // one minute at 60 fps
 
     let fileName = "frames-\(AppFiles.stamp()).csv"
@@ -41,8 +41,10 @@ struct FrameCosts {
         writer.write(Self.columns)
     }
 
-    func append(clock: CFTimeInterval, sceneDeltaTime: TimeInterval, frame: ARFrame?, time: Float, splatCount: Int,
-                renderingStatus: String, costs: FrameCosts) {
+    /// `time`: the t of the splats handed to the renderer (column `t`). `requestedTime`: the t the clock or slider asked for
+    /// (`requestedT`); they differ in a RealityKit row whose update was skipped (issue #94).
+    func append(clock: CFTimeInterval, sceneDeltaTime: TimeInterval, frame: ARFrame?, time: Float, requestedTime: Float,
+                splatCount: Int, renderingStatus: String, costs: FrameCosts) {
         guard frameIndex < Self.maximumFrameCount else { return }
         let clockDelta = lastClock.map { (clock - $0) * millisecondsPerSecond } ?? 0
         lastClock = clock
@@ -60,6 +62,7 @@ struct FrameCosts {
             String(format: "%.5f", time), "\(splatCount)", renderingStatus.replacingOccurrences(of: ",", with: ""),
             Self.name(of: ProcessInfo.processInfo.thermalState),
             costs.csvFields,
+            String(format: "%.5f", requestedTime),
         ]
         writer.write(fields.joined(separator: ","))
         frameIndex += 1

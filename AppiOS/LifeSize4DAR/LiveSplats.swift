@@ -13,6 +13,9 @@ import SplatCore
     var costs: FrameCosts {
         FrameCosts(updateEncodeMs: lastEncodeMs, updateGPUMs: gpuWork.lastGPUTimeMs, skippedUpdateCount: skippedUpdateCount)
     }
+    /// The t of the splats last handed to RealityKit. They are on screen once that update's command buffer completes. An
+    /// update skipped for want of a GPU slot leaves it behind the t that was asked for (issue #94).
+    private(set) var submittedTime: Float
 
     private let source: SplatSource
     private let settings: ARSettings
@@ -22,15 +25,17 @@ import SplatCore
     private var lastEncodeMs: Double?
     private var skippedUpdateCount = 0
 
-    /// `buffers` are the ones `entity` already shows.
-    init(source: SplatSource, settings: ARSettings, entity: Entity, buffers: SplatBuffers) {
+    /// `buffers` are the ones `entity` already shows, filled at `time`.
+    init(source: SplatSource, settings: ARSettings, entity: Entity, buffers: SplatBuffers, time: Float) {
         self.source = source
+        submittedTime = time
         self.settings = settings
         self.entity = entity
         self.buffers = buffers
     }
 
-    /// Shows the asset at `time`. Returns without waiting for the GPU.
+    /// Shows the asset at `time`, or skips it when the GPU is behind (`submittedTime` then stays). Returns without waiting
+    /// for the GPU.
     func update(time: Float) throws {
         guard gpuWork.begin(limit: Self.maximumUpdatesInFlight) else {
             skippedUpdateCount += 1
@@ -64,5 +69,6 @@ import SplatCore
         case .recreate:
             entity.components.set(try target.makeComponent(settings: settings))
         }
+        submittedTime = time
     }
 }
