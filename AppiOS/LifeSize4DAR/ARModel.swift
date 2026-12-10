@@ -106,6 +106,7 @@ import UIKit
         do {
             let stage = try MetalStage(session: session, captureStore: captureStore)
             stage.onFrame = { [weak self] in self?.sceneUpdated(deltaTime: $0) }
+            stage.onDrawCall = { [weak self] in self?.restartStoppedFrames(clock: $0) }
             begin(stage)
             return stage
         } catch {
@@ -276,7 +277,8 @@ import UIKit
             framesPerSecond = Int((Double(frameTimes.count - 1) / (now - first)).rounded())
             frameTimes = [now]
         }
-        restartStoppedFrames(clock: now)
+        // Metal calls it on every draw call instead (`MetalStage.onDrawCall`), also when there is no AR frame.
+        if !(stage is MetalStage) { restartStoppedFrames(clock: now) }
         let isWorldKnown = isWorldKnown
         if standingTransform == nil, isWorldKnown, let point = session.floorPointInView() {
             stand(at: point)
