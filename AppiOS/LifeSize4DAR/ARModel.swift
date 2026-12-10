@@ -125,8 +125,12 @@ import UIKit
 
     /// Runs (or re-runs) the AR session of `stage` with the current settings.
     func runSession(of stage: any ARStage) async {
-        let configuration = settings.makeConfiguration(for: stage.framework)
+        let configuration = settings.makeConfiguration()
         session.run(configuration)
+        AppLog.write("session run: mesh=\(configuration.sceneReconstruction == .mesh) "
+                     + "depth=\(configuration.frameSemantics.contains(.smoothedSceneDepth)) "
+                     + "people=\(configuration.frameSemantics.contains(.personSegmentationWithDepth)) "
+                     + "environment=\(configuration.environmentTexturing == .automatic)")
         guard stage.framework == .realityView else { return }
         var sceneUnderstanding: Set<SpatialTrackingSession.Configuration.SceneUnderstandingCapability> = []
         if settings.isOcclusionOn { sceneUnderstanding.insert(.occlusion) }
@@ -173,16 +177,32 @@ import UIKit
         report("AR tracking started over: place the object again")
     }
 
-    /// Runs the session again with the same configuration when its frames have stopped. The world and the standing point
-    /// stay. RealityView mode is left out: there `SpatialTrackingSession` runs the session.
+    /// Tries to get the session's frames back when they have stopped, one step further each time (`FrameWatchdog`). The
+    /// first two steps keep the world and the standing point; the last one starts a new world. RealityView mode is left
+    /// out: there `SpatialTrackingSession` runs the session.
     private func restartStoppedFrames(clock: CFTimeInterval) {
         guard let framework, framework != .realityView else { return }
-        let isStopped = frameWatchdog.update(clock: clock, frameTimestamp: session.currentFrame?.timestamp,
-                                             isInterrupted: sessionObserver.isInterrupted)
-        guard isStopped else { return }
-        let seconds = frameWatchdog.stalledSeconds(at: clock)
-        AppLog.write("AR frames stopped for \(String(format: "%.1f", seconds)) s without an interruption: running the session again")
-        session.run(settings.makeConfiguration(for: framework))
+        let event = frameWatchdog.update(clock: clock, frameTimestamp: session.currentFrame?.timestamp,
+                                         isInterrupted: sessionObserver.isInterrupted)
+        switch event {
+        case nil:
+            return
+        case .recovered(let step):
+            AppLog.write("AR frames came back after \(step)")
+        case .retry(let step, let stalledS):
+            AppLog.write("AR frames stopped for \(String(format: "%.1f", stalledS)) s without an interruption: \(step)")
+            let configuration = settings.makeConfiguration()
+            switch step {
+            case .runAgain:
+                session.run(configuration)
+            case .pauseAndRun:
+                session.pause()
+                session.run(configuration)
+            case .restartTracking:
+                session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+                worldRestarted()
+            }
+        }
     }
 
     /// Starts over when ARKit does not find the old room in time.
@@ -190,10 +210,10 @@ import UIKit
         relocalizationTimer?.cancel()
         relocalizationTimer = Task {
             try? await Task.sleep(for: Self.relocalizationTimeout)
-            guard !Task.isCancelled, let framework, case .limited(.relocalizing) = session.currentFrame?.camera.trackingState else {
+            guard !Task.isCancelled, framework != nil, case .limited(.relocalizing) = session.currentFrame?.camera.trackingState else {
                 return
             }
-            session.run(settings.makeConfiguration(for: framework), options: [.resetTracking, .removeExistingAnchors])
+            session.run(settings.makeConfiguration(), options: [.resetTracking, .removeExistingAnchors])
             worldRestarted()
         }
     }

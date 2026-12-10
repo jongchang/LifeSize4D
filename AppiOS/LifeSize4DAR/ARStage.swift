@@ -62,22 +62,21 @@ extension simd_float4x4 {
 }
 
 extension ARSettings {
-    /// World tracking with gravity alignment and horizontal planes, plus what `framework` uses: people segmentation in both,
-    /// RealityKit the LiDAR mesh and environment light, our renderer the LiDAR depth image or the mesh.
-    func makeConfiguration(for framework: Framework) -> ARWorldTrackingConfiguration {
+    /// World tracking with gravity alignment and horizontal planes, plus what any framework uses: RealityKit the LiDAR mesh
+    /// and environment light, our renderer the LiDAR depth image or the mesh, both people segmentation.
+    ///
+    /// The same for every framework, so that switching the framework does not reconfigure ARKit: on an iPhone the session
+    /// stopped delivering frames for good after a few framework switches, each of which ran it with a different
+    /// configuration (2026-12-10). The cost is that each framework also runs what only the other one uses.
+    func makeConfiguration() -> ARWorldTrackingConfiguration {
         typealias World = ARWorldTrackingConfiguration
         let configuration = World()
         configuration.worldAlignment = .gravity
         configuration.planeDetection = .horizontal
-        let canBuildMesh = World.supportsSceneReconstruction(.mesh)
-        if framework == .metal {
-            if isOcclusionOn, occlusionSource == .mesh, canBuildMesh { configuration.sceneReconstruction = .mesh }
-            if isOcclusionOn, occlusionSource == .depth, World.supportsFrameSemantics(.smoothedSceneDepth) {
-                configuration.frameSemantics.insert(.smoothedSceneDepth)
-            }
-        } else {
-            configuration.environmentTexturing = .automatic
-            if canBuildMesh { configuration.sceneReconstruction = .mesh }
+        configuration.environmentTexturing = .automatic
+        if World.supportsSceneReconstruction(.mesh) { configuration.sceneReconstruction = .mesh }
+        if isOcclusionOn, occlusionSource == .depth, World.supportsFrameSemantics(.smoothedSceneDepth) {
+            configuration.frameSemantics.insert(.smoothedSceneDepth)
         }
         let withPeople = configuration.frameSemantics.union(.personSegmentationWithDepth)
         if isPersonOcclusionOn, World.supportsFrameSemantics(withPeople) { configuration.frameSemantics = withPeople }
