@@ -98,6 +98,9 @@ private struct MetalQualitySection: View {
             Picker("Render scale", selection: $settings.renderScale) {
                 ForEach(ARSettings.RenderScale.allCases) { Text($0.rawValue) }
             }
+            Picker("Frame rate", selection: $settings.frameRate) {
+                ForEach(ARSettings.FrameRate.allCases) { Text($0.rawValue) }
+            }
         }
     }
 }

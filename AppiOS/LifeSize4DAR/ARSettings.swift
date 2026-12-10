@@ -87,6 +87,21 @@ struct ARSettings: Equatable {
         }
     }
 
+    /// Metal only: frames per second asked of the view (issue #88). The camera delivers 60 images per second. 30 trades
+    /// smoothness for an even pace when a frame takes longer than 16.7 ms, as RealityKit ran on the iPhone (2026-12-10).
+    enum FrameRate: String, CaseIterable, Identifiable {
+        case sixty = "60"
+        case thirty = "30"
+        var id: Self { self }
+
+        var framesPerSecond: Int {
+            switch self {
+            case .sixty: 60
+            case .thirty: 30
+            }
+        }
+    }
+
     static let copyCounts = [1, 2, 4, 8, 16]
     static let occlusionBiasesM: [Float] = [0, 0.03, 0.05, 0.1]
 
@@ -125,6 +140,7 @@ struct ARSettings: Equatable {
     var isTangentPlaneOn = false
     /// Fewer pixels to fill near the object, at the cost of a softer image, camera included.
     var renderScale = RenderScale.full
+    var frameRate = FrameRate.sixty
 
     var splatQuality: SplatQuality {
         var quality: SplatQuality = []
@@ -167,7 +183,7 @@ struct ARSettings: Equatable {
             + "person=\(isPersonOcclusionOn) grain=\(isGrainOn) cameraHidden=\(isCameraImageHidden)"
         guard framework != .metal else {
             return "\(shared) occlusionSource=\(occlusionSource) occlusionBiasM=\(occlusionBiasM) lightMatching=\(isLightMatchingOn) "
-                + "shadowShape=\(shadowShape) quality=\(splatQuality) renderScale=\(renderScale.rawValue)"
+                + "shadowShape=\(shadowShape) quality=\(splatQuality) renderScale=\(renderScale.rawValue) fps=\(frameRate.rawValue)"
         }
         return "\(shared) copies=\(copyCount) sorting=\(sorting) projection=\(projection) color=\(colorEncoding) "
             + "motionBlur=\(isMotionBlurOn)"

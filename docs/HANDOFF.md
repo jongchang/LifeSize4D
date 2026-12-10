@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-10 (이슈 #88 — 렌더 품질 후보 T2 2D Mip 필터·T1 접평면 투영·T5 splat 바닥 그림자. 모두 기본 끔, 맥 확인, iPhone 확인 중. 근접에서 M이 무거워 렌더 배율 스위치 추가, R1↔M 전환 뒤 ARKit 프레임 멈춤은 #92에서 고쳐 합침 — 1차(같은 설정 run)는 iPhone에서 효과 없음, 2차(같은 ARKit 설정 + 단계 복구)는 iPhone 미확인 → 'iPhone 렌더 품질 확인'. 이전 2026-12-08: 이슈 #87 1차 — iPhone 앱에 우리 Metal 렌더러 모드 'M Metal' 추가. **iPhone에서 펭귄이 바닥에 서서 걷고 의자에 가려지는 것을 확인(2026-12-09)** → 'iPhone Metal 확인'. 이슈 #85 S2 — iPhone 앱에 매 프레임 4D 갱신과 정렬 시험 추가. **RealityKit 제자리 갱신(A)으로 펭귄이 걷고 정렬도 따라오는 것을 확인** → `docs/evidence/issue-85/`. 이슈 #85 S1 — iPhone AR 앱 `AppiOS/` 추가. iPhone에서 펭귄이 보이는 것까지 확인, 나머지는 아래 'iPhone 확인 순서'. 이전 이슈 #84 — 'RealityKit은 정적 버퍼만 지원' 주장 정정: README에서 삭제, DESIGN 1절·11절 등에 정정 메모. RealityKit 경로는 미시험 → 이슈 #85. 이전 이슈 #82 — README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춤: '빌드 및 검증' → '검증 방법', 실행 명령은 아래 '실행 방법'으로, 서명·권리 문장 정리. 이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
+- 마지막 갱신: 2026-12-10 (이슈 #88 — 렌더 품질 후보 T2 2D Mip 필터·T1 접평면 투영·T5 splat 바닥 그림자. 모두 기본 끔, 맥 확인, iPhone 확인 중. 근접에서 M이 무거워 렌더 배율·프레임 상한 스위치 추가, R1↔M 전환 뒤 ARKit 프레임 멈춤은 #92에서 고쳐 합침 — 1차(같은 설정 run)는 iPhone에서 효과 없음, 2차(같은 ARKit 설정 + 단계 복구)는 완전 멈춤 없음·`pause` 후 `run`이 0.4초에 되살림, 3차(바로 `pause` 후 `run`, 펭귄 제자리)는 iPhone 미확인 → 'iPhone 렌더 품질 확인'. 이전 2026-12-08: 이슈 #87 1차 — iPhone 앱에 우리 Metal 렌더러 모드 'M Metal' 추가. **iPhone에서 펭귄이 바닥에 서서 걷고 의자에 가려지는 것을 확인(2026-12-09)** → 'iPhone Metal 확인'. 이슈 #85 S2 — iPhone 앱에 매 프레임 4D 갱신과 정렬 시험 추가. **RealityKit 제자리 갱신(A)으로 펭귄이 걷고 정렬도 따라오는 것을 확인** → `docs/evidence/issue-85/`. 이슈 #85 S1 — iPhone AR 앱 `AppiOS/` 추가. iPhone에서 펭귄이 보이는 것까지 확인, 나머지는 아래 'iPhone 확인 순서'. 이전 이슈 #84 — 'RealityKit은 정적 버퍼만 지원' 주장 정정: README에서 삭제, DESIGN 1절·11절 등에 정정 메모. RealityKit 경로는 미시험 → 이슈 #85. 이전 이슈 #82 — README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춤: '빌드 및 검증' → '검증 방법', 실행 명령은 아래 '실행 방법'으로, 서명·권리 문장 정리. 이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
 - 작성 모델: Opus 5.5 · Gemini (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -167,6 +167,7 @@
 | 2D Mip filter (T2) | 픽셀보다 작은 splat을 한 픽셀 폭으로 넓히고 그만큼 옅게 | 먼 거리 깜박임 −46%, GPU 차이 없음 |
 | Tangent-plane projection (T1) | 화면 가장자리에서 splat이 늘어나는 근사 오차 제거 | 가장자리에서 평균 차이 0.0032, GPU +9% |
 | Render scale: 1 / 0.75 / 0.5 | M의 그리는 화소를 가로세로 그 배율로 줄인다. 카메라 영상도 함께 흐려진다 | 같은 근접 장면 GPU 1920² 15 ms, 1280² 6.7 ms, 960² 4.0 ms |
+| Frame rate: 60 / 30 | M이 요청하는 초당 프레임. 30이면 한 프레임이 16.7 ms를 넘을 때도 간격이 고르다(R1은 iPhone에서 30 fps로 고르게 돌았다) | 맥 측정 없음 |
 
 **소유자 확인 순서**(iPhone 15 Pro Max, 이 브랜치 `feat/render-quality-options`에서 Xcode로 `AppiOS/LifeSize4DAR.xcodeproj` 실행, Debug). 설정을 바꿀 때마다 로그와 CSV 머리줄에 `shadowShape=… quality=…`가 남는다.
 1. `M Metal`, 'Place'로 0.6\~1 m 앞에 세운다. Shadow shape를 Round ↔ Splat shape로 바꾸며 서서 본다. 그림자가 펭귄 모양을 따르는지, 바닥에 서 있는 느낌이 나아졌는지, 너무 진하거나 흐린지(세기 0.6, 흐림 0.3 × 높이는 조정 가능) 말해 준다. 같은 자리에서 `R1 RealityView`의 Floor shadow(RealityKit `GroundingShadowComponent`)와도 견준다.
@@ -174,9 +175,9 @@
 3. 펭귄을 화면 왼쪽이나 오른쪽 끝에 두고(1 m 안) Tangent-plane projection을 켜고 끈다. 차이가 보이는지 본다. 맥에서도 차이가 작았다. `R1 RealityView`에서 Projection을 tangential ↔ perspective로 바꿔 같은 자리를 본 것과 견준다.
 4. (T3) 셋 다 끈 채 펭귄 둘레를 천천히 반 바퀴 돈다. 층이 갑자기 바뀌며 번쩍이는 곳이 있는지 본다. 같은 길을 `R1 RealityView`로 한 번 더 돈다.
 5. (T4) Xcode에서 Product → Scheme → Edit Scheme → Run → Build Configuration을 Release로 바꿔 실행한다. `M Metal`로 1분 서 있다가 알려 준다. iPhone이 맥에 연결돼 있으면 Claude가 `xcrun devicectl device copy from … --domain-type appDataContainer --domain-identifier com.example.LifeSize4DAR`로 Documents를 `out/iphone-2026-12-1x/`(새 폴더)에 복사한다(Xcode에서 컨테이너를 내려받아도 된다). CSV의 정렬·GPU 시간으로 비용을 잰다.
-6. (렌더 배율) `M Metal`에서 펭귄 가까이(수평 0.3\~0.6 m) Render scale을 1 → 0.75 → 0.5로 바꾼다. 덜덜거림이 줄어드는지, 펭귄과 카메라 영상이 얼마나 흐려지는지 본다. 바꿀 때마다 로그에 `Metal drawable …px, render scale …` 줄이 남고, CSV GPU 시간으로 비용을 잰다. 같은 자리에서 `R1`의 부드러움과도 견준다.
+6. (렌더 배율·프레임 상한) `M Metal`에서 펭귄 가까이(수평 0.3\~0.6 m) Render scale을 1 → 0.75 → 0.5로 바꾼다. 덜덜거림이 줄어드는지, 펭귄과 카메라 영상이 얼마나 흐려지는지 본다. 그다음 Frame rate를 30으로 두고 0.75·0.5를 다시 본다. 같은 자리에서 `R1`의 부드러움과 견준다. 바꿀 때마다 로그에 `Metal drawable …px, render scale …` 줄과 설정 요약(`renderScale=… fps=…`)이 남고, CSV GPU·프레임 간격으로 비용을 잰다.
 
-모드(R1 ↔ M)를 바꿔도 이제 ARKit 설정이 그대로다. 카메라 영상이 멈추면 앱이 1초 뒤부터 3초 간격으로 세 단계로 되살린다. 마지막 단계는 추적을 새로 시작하므로 펭귄이 바닥에 다시 선다(#92 2차 고침, iPhone 미확인 → 'iPhone Metal 확인'의 2026-12-10 항목). 10초 넘게 움직이지 않으면 앱을 다시 실행한 뒤 알려 준다.
+모드(R1 ↔ M)를 바꾼 뒤 카메라 영상이 멈추면, 앱이 1초 뒤 세션을 멈췄다 다시 돌리고 펭귄은 제자리에 둔다. 3초 안에 안 돌아오면 추적을 새로 시작해 펭귄이 바닥에 다시 선다(#92 3차 고침, iPhone 미확인 → 'iPhone Metal 확인'의 2026-12-10 항목). 10초 넘게 움직이지 않으면 앱을 다시 실행한 뒤 알려 준다.
 
 - **2026-12-10 19:20 실행(iPhone 15 Pro Max, iOS 27.2.1, Debug, 소유자 확인)**:
   - 1번 일부: `M Metal`이 `R1`보다 펭귄이 또렷하다. Splat shape가 Round보다 그림자가 진하다. 펭귄 모양을 따르는지, 흐림, R1 Floor shadow와의 비교는 아직.

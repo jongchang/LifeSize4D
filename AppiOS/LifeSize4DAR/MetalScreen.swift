@@ -3,12 +3,10 @@ import SwiftUI
 
 /// M: the view of `MetalStage`.
 struct MetalScreen: UIViewRepresentable {
-    /// The camera delivers 60 images per second.
-    private static let framesPerSecond = 60
-
     let model: ARModel
     let sessionKey: ARSettings.SessionKey
     let renderScale: ARSettings.RenderScale
+    let frameRate: ARSettings.FrameRate
 
     final class Coordinator {
         var sessionKey: ARSettings.SessionKey?
@@ -22,7 +20,7 @@ struct MetalScreen: UIViewRepresentable {
         view.renderScale = renderScale.factor
         view.colorPixelFormat = MetalStage.rendererConfiguration.colorFormat
         view.depthStencilPixelFormat = MetalStage.rendererConfiguration.depthFormat
-        view.preferredFramesPerSecond = Self.framesPerSecond
+        view.preferredFramesPerSecond = frameRate.framesPerSecond
         (view.layer as? CAMetalLayer)?.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         view.delegate = model.makeMetalStage()
         return view
@@ -30,6 +28,7 @@ struct MetalScreen: UIViewRepresentable {
 
     func updateUIView(_ view: ScaledMetalView, context: Context) {
         view.renderScale = renderScale.factor
+        view.preferredFramesPerSecond = frameRate.framesPerSecond
         guard context.coordinator.sessionKey != sessionKey, let stage = model.stage else { return }
         context.coordinator.sessionKey = sessionKey
         Task { await model.runSession(of: stage) }

@@ -6,6 +6,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ## [Unreleased]
 
 ### Added
+- iPhone 앱 `M Metal`의 'Frame rate' 60 / 30(이슈 #88, 기본 60): 30이면 한 프레임이 16.7 ms를 넘어도 간격이 고르다. iPhone에서 R1은 30 fps로 고르게, M은 가까이서 60과 약 10 fps 사이를 오갔다. iPhone 미확인
 - iPhone 앱 `M Metal`의 'Render scale' 1 / 0.75 / 0.5(이슈 #88, 기본 1): 그리는 화소를 줄여 펭귄 가까이에서 GPU 시간을 줄인다. 카메라 영상도 함께 흐려진다. 맥 하네스 근접 장면 GPU가 화소 수에 거의 비례(1920² 15 ms, 1280² 6.7 ms, 960² 4.0 ms). iPhone 미확인
 - 렌더 품질 후보(이슈 #88, 모두 기본 끔): `SplatRenderer.quality`. T2 2D Mip 필터(Mip-Splatting 식 10, 0.1 px²)와 하네스 `--mip-filter`, `tools/ref_render.py --mip-filter`. 끄면 하네스 출력이 바이트까지 같고, 켜면 기준 렌더러와 67\~77 dB, 먼 거리에서 프레임 간 깜박임 46% 감소(맥)
 - 렌더 품질 후보 T1 접평면 투영(이슈 #88, 기본 끔): `SplatQuality.tangentPlane`, 하네스·`ref_render.py`의 `--tangent-plane`, 카메라를 돌리는 `--turn`. 기준 렌더러와 가운데 67.6 dB, 화면 가장자리 66.1 dB. 맥 GPU +9%
