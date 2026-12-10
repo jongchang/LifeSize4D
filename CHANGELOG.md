@@ -22,6 +22,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 
 ### Fixed
 - iPhone 앱 매 프레임 갱신(Codex 교차 리뷰): 컴퓨트 인코더를 먼저 만들고 RealityKit 버퍼를 교체한다(`LowLevelBuffer.replace(using:)`). 교체 버퍼는 초기화되지 않은 채로 넘어오므로, 전에는 인코더 생성이 실패하면 빈 버퍼가 보일 수 있었다. Apple 예제와 같은 순서다. iPhone 미확인(빌드만)
+- iPhone 앱 자체 리뷰(`/code-review high`, 소유자 실행 2026-12-11): 캡처 변환 도구가 앱이 저장하는 `rg11b10Float`도 읽고, 캡처 하나를 못 바꿔도 나머지를 계속 바꾸며, 빠진 파일의 이유(`skipped`·`errors`)를 출력한다. 'Find splat limit'은 배열을 메인 스레드 밖에서 만들고, 남은 메모리보다 큰 단계 전에 멈추며, 단계마다 시간과 남은 메모리를 로그에 남긴다. 화면 복사용 blit 인코더를 못 만들면 로그를 남긴다. iPhone 미확인(빌드·도구 테스트만)
 - iPhone 앱 캡처(Codex 교차 리뷰): 복사 준비(버퍼·blit 인코더)가 실패했거나 GPU 복사가 끝나지 않았거나 raw 파일 쓰기가 실패하면 그 파일을 JSON에서 빼고 `errors`에 이유를 적으며 '캡처 실패'로 알린다. 전에는 실패해도 '저장됨'이었다. 모드를 바꾼 뒤 늦게 끝난 이전 캡처는 로그만 남기고 새 캡처의 상태를 바꾸지 않는다. iPhone 미확인(빌드만)
 - 문서: 확인되지 않은 'RealityKit은 정적 버퍼만 지원' 주장을 바로잡는다(이슈 #84). README에서 RealityKit과 비교하는 문장과 코드에 쓰지 않은 Apple 샘플 *Gaussian splats on visionOS*를 빼고, DESIGN·BRIEF·ai-log-before-git에는 원문을 남긴 채 2026-12-08 정정 메모를 붙인다. RealityKit 경로는 미시험이다(이슈 #85)
 

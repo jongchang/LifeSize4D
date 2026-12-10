@@ -149,9 +149,13 @@ final class CaptureStore: @unchecked Sendable {
     private func passThrough(device: MTLDevice, commandBuffer: MTLCommandBuffer, source: MTLTexture, target: MTLTexture) {
         if source.pixelFormat == target.pixelFormat, source.width == target.width, source.height == target.height,
            source.sampleCount == target.sampleCount {
-            let blit = commandBuffer.makeBlitCommandEncoder()
-            blit?.copy(from: source, to: target)
-            blit?.endEncoding()
+            guard let blit = commandBuffer.makeBlitCommandEncoder() else {
+                // Nothing reaches the screen this frame. The step runs only while a capture is pending, so this is rare.
+                AppLog.write("capture: could not make the blit encoder for the screen copy")
+                return
+            }
+            blit.copy(from: source, to: target)
+            blit.endEncoding()
         } else {
             MPSImageBilinearScale(device: device).encode(commandBuffer: commandBuffer, sourceTexture: source,
                                                          destinationTexture: target)
