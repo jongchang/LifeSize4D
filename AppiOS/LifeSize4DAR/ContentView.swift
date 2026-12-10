@@ -1,0 +1,86 @@
+import SwiftUI
+
+/// The AR view with a small status text and the buttons over it.
+struct ContentView: View {
+    @Bindable var model: ARModel
+    @State private var isShowingSettings = false
+    /// Hides everything except the AR image, for screen recordings. A tap brings the controls back.
+    @State private var isClean = false
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            FrameworkView(model: model)
+                .ignoresSafeArea()
+                .onTapGesture { isClean = false }
+            if !isClean {
+                ControlPanel(model: model, isShowingSettings: $isShowingSettings, isClean: $isClean)
+            }
+        }
+        .onAppear { model.start() }
+        .sheet(isPresented: $isShowingSettings) {
+            SettingsView(model: model)
+                .presentationDetents([.medium, .large])
+                .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        }
+    }
+}
+
+/// The framework that is on; black while switching.
+struct FrameworkView: View {
+    let model: ARModel
+
+    var body: some View {
+        switch model.framework {
+        case .realityView: RealityViewScreen(model: model, settings: model.settings, isCapturing: model.isCapturing)
+        case .arView: ARViewScreen(model: model, settings: model.settings, isCapturing: model.isCapturing)
+        case nil: Color.black
+        }
+    }
+}
+
+struct ControlPanel: View {
+    let model: ARModel
+    @Binding var isShowingSettings: Bool
+    @Binding var isClean: Bool
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            StatusText(model: model)
+            ControlButtons(model: model, isShowingSettings: $isShowingSettings, isClean: $isClean)
+        }
+        .padding()
+        .background(.thinMaterial, in: .rect(cornerRadius: 20))
+        .padding()
+    }
+}
+
+struct StatusText: View {
+    let model: ARModel
+
+    var body: some View {
+        Text("""
+            \(model.framework?.rawValue ?? "switching") · \(model.splatCount) splats · \(model.framesPerSecond) fps
+            status: \(model.renderingStatus)
+            \(model.message)
+            """)
+            .font(.caption.monospacedDigit())
+    }
+}
+
+struct ControlButtons: View {
+    let model: ARModel
+    @Binding var isShowingSettings: Bool
+    @Binding var isClean: Bool
+
+    var body: some View {
+        HStack {
+            Button("Place", action: model.place)
+            Button("Capture", action: model.capture).disabled(model.isCapturing)
+            Button(model.isRecording ? "Stop" : "CSV", action: model.toggleRecording)
+            Button("Hide") { isClean = true }
+            Button("Settings") { isShowingSettings.toggle() }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+    }
+}

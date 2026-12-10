@@ -8,6 +8,7 @@
 ## 0. 폴더 구조
 - `Renderer/` — Swift Package `SplatCore`(읽기·4D 평가·정렬·래스터·접지, Metal 셰이더 원본 1개) + 실행 파일 `SplatHarness`(macOS, `swift run`, 서명 불필요).
 - `App/` — visionOS 앱(Xcode 프로젝트). `SplatCore`를 로컬 패키지로 쓴다. 앱과 하네스가 **같은 셰이더 파일·같은 Swift 렌더 코드**를 쓴다.
+- `AppiOS/` — iPhone AR 앱(별도 Xcode 프로젝트, iOS 27, 2026-12-08, 이슈 #85). `SplatCore`와 `App/LifeSize4D/Assets`의 펭귄을 그대로 쓴다. 13절.
 - `tools/ref_render.py` — 웹 셰이더 식을 그대로 옮긴 CPU 기준 렌더러(numpy). `tools/compare.py`(PSNR + 나란히 놓은 그림), `tools/g1_check.sh`(G1 한 번에 재현).
 - `Renderer/Tests/SplatCoreTests` — `swift test`(합성 `.splatv`로 읽기·정렬·접지·축·재생 확인).
 - `Packages/ScenePath/` — G5·G6 상호작용 계산과 장면·경로 파일 형식(순수 Swift, 렌더러와 무관, 2026-11-18). 결정·측정은 그 폴더의 README.md와 `docs/INTERACTION.md`. 앱은 아직 직접 쓰지 않는다(SpaceModel을 통해 `intersectFloor`만 씀).
@@ -366,3 +367,19 @@
 | 표시점 저장 → 재실행 → 옮긴 표시점으로 복원 | 27.2 시뮬레이터 `LS4D_MARKS`·`LS4D_MARKS_ACTION` | 기대값과 0.38 mm 이내, `docs/evidence/issue-11/` |
 | 손 관절 CSV 서식·관절 순서 | `cd Renderer && swift test`(`HandJointTelemetryTests`) + 27.2 시뮬레이터 `LS4D_HAND_LOG=1`(`JointName.allCases` 비교) | 6개 통과, 27개 이름·순서 일치, `docs/evidence/issue-13/` |
 | 기기에서만 | HANDOFF '기기 확인 순서' | 대기 |
+
+## 13. iPhone AR 비교 앱 (2026-12-08, 이슈 #85)
+목적: 같은 iPhone AR 화면에서 RealityKit 공식 스플랫과 우리 Metal 렌더러를 비교한다. 지금은 RealityKit 쪽 S1(t 고정)만 있다. iPhone 15 Pro Max(iOS 27.2.1)의 RealityView에서 펭귄이 보이는 것까지 확인했다(2026-12-08). 결과가 나오기 전에는 1절의 렌더 경로 이유를 다시 쓰지 않는다.
+
+- **결정**: 같은 저장소의 `AppiOS/`에 별도 Xcode 프로젝트로 둔다(소유자 결정). visionOS 프로젝트는 건드리지 않는다.
+  - 검토한 대안: 다른 저장소. `Package.swift`가 저장소 루트가 아니라 `Renderer/`에 있어 git 주소로 `SplatCore`에 의존할 수 없다. 렌더러를 고칠 때마다 두 저장소를 맞춰야 한다.
+- **결정**: 4D 식은 `SplatShaders.metal`의 공용 함수(`splatCenter`·`splatRotation`·`splatScale`·`temporalOpacity`) 하나다. `evaluateSplats`(우리 렌더러)와 `exportSplatAttributes`(RealityKit용 배열)가 함께 쓴다.
+  - 조기 종료 분기까지 공용 함수로 옮겨 보니 하네스 색 값이 256만 개 중 10\~199개 달라졌다(최대 0.0034, 깊이는 같음). 식만 공용으로 두니 4조건 24개 파일이 main과 바이트까지 같다.
+  - 시간 불투명도로 잘린 splat과 NaN이 나오는 splat은 유한한 투명 splat으로 쓴다(splat 수 고정).
+- **결정**: S1은 Apple 샘플처럼 `LowLevelBuffer`를 CPU에서 채운다. 매 프레임 GPU 갱신(`replace(using:)`)은 S2에서 시험한다.
+- **색**: SH 0차 계수 = (색 − 0.5) / 0.28209. 파일의 sRGB 값을 그대로 넘기는 방식과 선형으로 바꿔 넘기는 방식을 스위치로 두고 색 비교판으로 고른다.
+- **캡처**: RealityKit 후처리 단계에서 화면에 나갈 색·깊이 텍스처를 그대로 저장한다. 캡처할 때만 이 단계를 켠다. 함께 저장하는 카메라 자세는 요청 시점의 값이라, 픽셀 비교는 삼각대에 둔 캡처로만 한다.
+- **가정(iPhone에서 확인)**
+  - LiDAR 가림, 바닥 그림자, 사람 가림, 그레인, 모션 블러가 스플랫에 걸리는지. ARView가 스플랫을 그리는지.
+  - `SpatialTrackingSession`에 넘긴 ARSession의 월드 좌표가 RealityView의 월드 앵커 좌표와 같은지('Place'가 이것을 쓴다).
+  - RealityView에서 카메라를 감싼 검은 구로 카메라 영상을 가릴 수 있는지.
