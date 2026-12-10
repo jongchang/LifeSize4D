@@ -219,6 +219,7 @@ constant float kQuadRadius = 2.0;
 // The plain pipelines are built with 0, so their code is the same as without the options.
 constant uint kQualityOptions [[function_constant(2)]];
 constant uint kQualityMipFilter = 1u;
+// Bit 2 (SplatQuality.tangentPlane) selects splatVertexTangent and its fragments instead of setting a constant.
 // Variance of the 2D Mip filter in pixels^2: 0.1, "approximating a single pixel" (Mip-Splatting, Yu et al. 2024,
 // section 6.1; also the default kernel_size of its code). The 2D covariance in splatVertex is 4x the covariance of the
 // drawn Gaussian (Vrk = 4 Sigma, and the quad maps corner c to c * axis / 2 pixels), so the filter adds 4x this value.
@@ -353,6 +354,152 @@ fragment float4 splatDepthFragment(SplatVertexOut in [[stage_in]],
                                    constant FrameUniforms &frame [[buffer(0)]])
 {
     float A = -dot(in.corner, in.corner);
+    float B = exp(A) * in.color.a;
+    if (A < -4.0 || B < frame.depthAlphaThreshold) { discard_fragment(); }
+    return float4(0.0);
+}
+
+// MARK: - Tangent-plane projection (issue #88 T1)
+//
+// "Optimal projection" (Huang et al., ECCV 2024, section 5): each splat is projected onto the plane that touches the unit
+// sphere around the eye at the direction of its center, instead of onto the image plane. The Jacobian is then the same
+// for every splat (no stretching toward the image edges), and each pixel evaluates the Gaussian where its own ray meets
+// that plane (their eq. 16-17). The quad is the same ellipse box as in splatVertex, laid in the tangent plane and
+// projected to the screen. A pixel's ray r is affine in screen coordinates, so u.r, v.r and n.r interpolate linearly
+// and the fragment divides: q = (u.r, v.r) / n.r. No rasterization-rate-map or viewport origin is needed. Selected
+// with SplatQuality.tangentPlane.
+
+struct TangentSplatVertexOut {
+    float4 position [[position]];
+    float3 planeRay [[center_no_perspective]]; // (u.r, v.r, n.r) for the pixel's ray r: n = unit center direction,
+                                               // u, v = orthonormal basis of the plane
+    float3 conic [[flat]];                  // xx, xy, yy of 2 C^-1 (C = Vrk-scaled covariance in the plane)
+    float4 color [[flat]];                  // rgb (not premultiplied), a
+};
+
+vertex TangentSplatVertexOut splatVertexTangent(uint vertexID [[vertex_id]],
+                                                ushort ampID [[amplification_id]],
+                                                constant FrameUniforms &frame [[buffer(0)]],
+                                                const device ObjectUniforms *objects [[buffer(1)]],
+                                                const device EvalSplat *evalSplats [[buffer(2)]],
+                                                const device uint *sortedIndices [[buffer(3)]])
+{
+    TangentSplatVertexOut out;
+    out.position = float4(0.0, 0.0, -1.0, 1.0);   // outside the clip volume
+    out.planeRay = float3(0.0, 0.0, 1.0);
+    out.conic = float3(0.0);
+    out.color = float4(0.0);
+
+    // Same selection as splatVertex.
+    uint splatSlot = vertexID >> 2;
+    if (splatSlot >= frame.drawCount) { return out; }
+    EvalSplat e = evalSplats[sortedIndices[splatSlot]];
+    if (e.alpha <= 0.0) { return out; }
+    if (kIsDepthCullEnabled && e.alpha < frame.depthAlphaThreshold) { return out; }
+
+    ViewUniforms view = frame.views[min(uint(ampID), 1u)];
+    ObjectUniforms obj = objects[e.objectIndex];
+    float4x4 modelView = view.viewMatrix * obj.model;
+    float4 cam = modelView * float4(float3(e.center), 1.0);
+    if (cam.z > -0.05) { return out; }
+    float4 pos = view.projectionMatrix * cam;
+    float clip = 1.2 * pos.w;
+    if (pos.x < -clip || pos.x > clip || pos.y < -clip || pos.y > clip) { return out; }
+
+    float3 a = float3(e.covA), b = float3(e.covB);
+    float3x3 Vrk = float3x3(a.x, a.y, a.z,
+                            a.y, b.x, b.y,
+                            a.z, b.y, b.z);
+    float3x3 W = float3x3(modelView[0].xyz, modelView[1].xyz, modelView[2].xyz);
+    float3x3 viewCovariance = W * Vrk * transpose(W);
+
+    float distance = length(cam.xyz);
+    float3 n = cam.xyz / distance;
+    float3 helper = abs(n.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    float3 u = normalize(cross(helper, n));
+    float3 v = cross(n, u);
+    // Jacobian of x -> x / (n . x) at the center, in the (u, v) basis: rows u / distance and v / distance (eq. 14).
+    float3 ju = u / distance, jv = v / distance;
+    float3 vu = viewCovariance * ju, vv = viewCovariance * jv;
+    float c00 = dot(ju, vu);
+    float c01 = dot(ju, vv);
+    float c11 = dot(jv, vv);
+
+    // A pixel near the center, in the plane: rays r = ((ndc + offset) / scale, -1) meet the plane at r / (n . r), so one
+    // pixel step is the column (2 / (viewport * scale)) of the basis times -n.z. Pixel-space filters go through it.
+    float2 pixelStep = 2.0 / (view.viewport.xy * float2(view.projectionMatrix[0][0], view.projectionMatrix[1][1]));
+    float2 mu = -n.z * float2(u.x, u.y) * pixelStep;    // row u of the pixel -> plane map
+    float2 mv = -n.z * float2(v.x, v.y) * pixelStep;    // row v
+    float p00 = dot(mu, mu), p01 = dot(mu, mv), p11 = dot(mv, mv);
+    c00 += frame.lowPassPx2 * p00;
+    c01 += frame.lowPassPx2 * p01;
+    c11 += frame.lowPassPx2 * p11;
+    float alpha = e.alpha;
+    if ((kQualityOptions & kQualityMipFilter) != 0u) {
+        float detBefore = c00 * c11 - c01 * c01;
+        float filter = kVrkScale * kMipFilterVariancePx2;
+        c00 += filter * p00;
+        c01 += filter * p01;
+        c11 += filter * p11;
+        alpha *= sqrt(max(detBefore, 0.0) / (c00 * c11 - c01 * c01));
+    }
+    float det = c00 * c11 - c01 * c01;
+    if (!(det > 0.0)) { return out; }
+
+    // The ellipse box of splatVertex, in plane units: corner c maps to c * sqrt(2 lambda) / 2 along each axis.
+    float mid = (c00 + c11) / 2.0;
+    float radius = length(float2((c00 - c11) / 2.0, c01));
+    float lambda1 = mid + radius, lambda2 = mid - radius;
+    if (lambda2 < 0.0) { return out; }
+    float2 diag = float2(c01, lambda1 - c00);
+    float diagLen = length(diag);
+    float2 diagonalVector = diagLen > 1e-20 ? diag / diagLen : float2(1.0, 0.0);
+    float2 major = sqrt(2.0 * lambda1) / 2.0 * diagonalVector;
+    float2 minor = sqrt(2.0 * lambda2) / 2.0 * float2(diagonalVector.y, -diagonalVector.x);
+
+    const float2 corners[4] = { float2(-2.0, -2.0), float2(2.0, -2.0), float2(-2.0, 2.0), float2(2.0, 2.0) };
+    float2 corner = corners[vertexID & 3u];
+    if (kIsDepthCullEnabled) {
+        float cullRadius = min(kQuadRadius, sqrt(log(e.alpha / frame.depthAlphaThreshold)) + kDepthCullMargin);
+        corner *= cullRadius / kQuadRadius;
+    }
+    float2 offset = corner.x * major + corner.y * minor;
+    float3 cornerDirection = n + offset.x * u + offset.y * v;
+    if (cornerDirection.z > -1e-4) { return out; }   // the box reaches past the side of the eye
+    float4 cornerClip = view.projectionMatrix * float4(cornerDirection, 1.0);
+
+    // Same color as splatVertex.
+    float3 rgb = float3(float(e.rgb & 0xffu), float((e.rgb >> 8) & 0xffu), float((e.rgb >> 16) & 0xffu)) / 255.0;
+    if (frame.colorMode == 1u) { rgb = srgbToLinear(rgb); }
+    if (!isNeutralColorAdjustment(obj)) { rgb = applyColorAdjustment(rgb, obj); }
+
+    // Flat depth at the center like splatVertex; w is the same at all corners, so attributes interpolate linearly.
+    out.position = float4(cornerClip.xy / cornerClip.w * pos.w, pos.z, pos.w);
+    float3 ray = cornerDirection / -cornerDirection.z;
+    out.planeRay = float3(dot(u, ray), dot(v, ray), dot(n, ray));
+    out.conic = 2.0 / det * float3(c11, -c01, c00);
+    out.color = float4(rgb, alpha);
+    return out;
+}
+
+// The exponent A of exp(A) where the pixel's ray meets the splat's plane: -1/2 q^T Sigma^-1 q with Sigma = C / 4.
+static inline float tangentExponent(TangentSplatVertexOut in) {
+    float2 q = in.planeRay.xy / in.planeRay.z;
+    return -(in.conic.x * q.x * q.x + 2.0 * in.conic.y * q.x * q.y + in.conic.z * q.y * q.y);
+}
+
+fragment float4 splatColorFragmentTangent(TangentSplatVertexOut in [[stage_in]])
+{
+    float A = tangentExponent(in);
+    if (A < -4.0) { discard_fragment(); }
+    float B = exp(A) * in.color.a;
+    return float4(B * in.color.rgb, B);
+}
+
+fragment float4 splatDepthFragmentTangent(TangentSplatVertexOut in [[stage_in]],
+                                          constant FrameUniforms &frame [[buffer(0)]])
+{
+    float A = tangentExponent(in);
     float B = exp(A) * in.color.a;
     if (A < -4.0 || B < frame.depthAlphaThreshold) { discard_fragment(); }
     return float4(0.0);

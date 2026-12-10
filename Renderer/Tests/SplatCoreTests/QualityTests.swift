@@ -45,12 +45,35 @@ final class QualityTests: XCTestCase {
         XCTAssertLessThan(largestChange, 0.01)
     }
 
+    /// T1: in the middle of the image the plane facing the eye is the image plane, so the splat looks the same.
+    func testTangentPlaneMatchesThePlainProjectionInTheMiddle() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal is not available") }
+        let renderer = try makeOneSplatRenderer(device: device, scale: 0.1)
+        let plain = alphas(try renderOriginView(renderer, device: device).color)
+        renderer.quality = .tangentPlane
+        let tangent = alphas(try renderOriginView(renderer, device: device).color)
+        XCTAssertNil(renderer.qualityFailure)
+        XCTAssertGreaterThan(tangent.max() ?? 0, 0.4, "drawn")
+        XCTAssertLessThan(zip(plain, tangent).map { abs($0 - $1) }.max() ?? 1, 0.005)
+    }
+
+    /// T1: off to the side (here 22 degrees) the two projections differ, but the splat stays about as large.
+    func testTangentPlaneDiffersOffToTheSide() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal is not available") }
+        let renderer = try makeOneSplatRenderer(device: device, scale: 0.05, offset: 0.4)
+        let plain = alphas(try renderOriginView(renderer, device: device).color)
+        renderer.quality = .tangentPlane
+        let tangent = alphas(try renderOriginView(renderer, device: device).color)
+        XCTAssertGreaterThan(zip(plain, tangent).map { abs($0 - $1) }.max() ?? 0, 0.005)
+        XCTAssertEqual(tangent.reduce(0, +), plain.reduce(0, +), accuracy: plain.reduce(0, +) * 0.3)
+    }
+
     /// Turning every option off again gives the plain image back, bit for bit.
     func testOffAgainIsThePlainImage() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal is not available") }
         let renderer = try makeOneSplatRenderer(device: device, scale: 0.01)
         let plain = try renderOriginView(renderer, device: device)
-        renderer.quality = .mipFilter
+        renderer.quality = [.mipFilter, .tangentPlane]
         _ = try renderOriginView(renderer, device: device)
         renderer.quality = []
         let again = try renderOriginView(renderer, device: device)

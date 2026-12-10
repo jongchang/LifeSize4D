@@ -45,9 +45,12 @@ public struct SplatQuality: OptionSet, Hashable, CustomStringConvertible {
 
     /// T2: the 2D Mip filter of Mip-Splatting (about a pixel wider, fainter by the same factor).
     public static let mipFilter = SplatQuality(rawValue: 1 << 0)
+    /// T1: project each splat onto the plane facing the eye at its center (Huang et al. 2024), evaluated per pixel ray.
+    /// Needs a pass whose attributes interpolate in screen space as usual (it is not checked with rasterization rate maps).
+    public static let tangentPlane = SplatQuality(rawValue: 1 << 1)
 
     public var description: String {
-        let names = [(SplatQuality.mipFilter, "mipFilter")].filter { contains($0.0) }.map(\.1)
+        let names = [(SplatQuality.mipFilter, "mipFilter"), (SplatQuality.tangentPlane, "tangentPlane")].filter { contains($0.0) }.map(\.1)
         return names.isEmpty ? "none" : names.joined(separator: "+")
     }
 }
@@ -307,6 +310,8 @@ public final class SplatRenderer {
     /// `stencilFormat` (`.invalid` = none). The plain set (`.invalid`) is exactly the pipelines from before edge depth.
     static func makePassPipelines(device: MTLDevice, library: MTLLibrary, configuration: Configuration,
                                   stencilFormat: MTLPixelFormat, quality: SplatQuality = []) throws -> PassPipelines {
+        // The tangent-plane option has its own vertex and fragment functions (same names + "Tangent").
+        let functionSuffix = quality.contains(.tangentPlane) ? "Tangent" : ""
         func pipeline(fragment: String, writeColor: Bool, isDepthCullEnabled: Bool = false) throws -> MTLRenderPipelineState {
             let constants = MTLFunctionConstantValues()
             var cull = isDepthCullEnabled
@@ -317,8 +322,8 @@ public final class SplatRenderer {
             constants.setConstantValue(&options, type: .uint, index: SplatRenderer.qualityConstantIndex)
             let d = MTLRenderPipelineDescriptor()
             d.label = fragment
-            d.vertexFunction = try library.makeFunction(name: "splatVertex", constantValues: constants)
-            d.fragmentFunction = library.makeFunction(name: fragment)
+            d.vertexFunction = try library.makeFunction(name: "splatVertex" + functionSuffix, constantValues: constants)
+            d.fragmentFunction = library.makeFunction(name: fragment + functionSuffix)
             d.rasterSampleCount = configuration.sampleCount
             d.depthAttachmentPixelFormat = configuration.depthFormat
             d.stencilAttachmentPixelFormat = stencilFormat

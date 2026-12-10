@@ -7,6 +7,7 @@
 // Options:
 //   --t <0..1>            time (default 0)
 //   --yaw/--elev/--dist   orbit camera, same as tools/ref_render.py (file space, OpenCV-style camera)
+//   --turn <deg>          then turn the orbit camera right about its own up axis, so the object moves to the left
 //   --size <px>           square image size (default 800), --focal <px> (default = size)
 //   --color gamma|linear  blend space (default gamma = web look)
 //   --stereo              render two views (IPD 63 mm) with vertex amplification into a 2-layer target
@@ -21,6 +22,7 @@
 //   --no-depth            skip the depth pass
 //   --depth-cull          cull the depth pass analytically (issue #5): same depth, fewer fragments
 //   --mip-filter          2D Mip filter (issue #88 T2): splats about a pixel wider and fainter by the same factor
+//   --tangent-plane       project splats onto the plane facing the eye (issue #88 T1), evaluated per pixel ray
 //   --edge-depth          give every pixel with color (alpha > 1/255) a depth: object centroid depth where nothing wrote
 //                         depth (issue #50). Off by default, so the output is the same as before
 //   --solid               ignore the temporal opacity (what the app does for assets with uniform trbf)
@@ -48,6 +50,7 @@ struct Options {
     var t: Float = 0
     var yaw: Float = 0
     var elev: Float = 0
+    var turn: Float = 0
     var dist: Float = 3
     var size = 800
     var focal: Float?
@@ -87,6 +90,7 @@ func parseOptions() -> Options {
         case "--t": o.t = Float(value(a))!
         case "--yaw": o.yaw = Float(value(a))!
         case "--elev": o.elev = Float(value(a))!
+        case "--turn": o.turn = Float(value(a))!
         case "--dist": o.dist = Float(value(a))!
         case "--size": o.size = Int(value(a))!
         case "--focal": o.focal = Float(value(a))!
@@ -101,6 +105,7 @@ func parseOptions() -> Options {
         case "--depth-cull": o.isDepthCullEnabled = true
         case "--edge-depth": o.isEdgeDepthEnabled = true
         case "--mip-filter": o.quality.insert(.mipFilter)
+        case "--tangent-plane": o.quality.insert(.tangentPlane)
         case "--extras": o.extras = true
         case "--solid": o.solid = true
         case "--exposure": o.colorAdjustment.exposure = Float(value(a))!
@@ -256,7 +261,9 @@ if options.world, let g = grounding {
 } else {
     let cam = SplatMath.orbitCamera(yawDeg: options.yaw, elevDeg: options.elev, dist: options.dist)
     eyeWorld = cam.position
-    centerView = SplatMath.viewMatrixFromOpenCVCamera(rotation: cam.rotation, position: cam.position)
+    let angle = options.turn * .pi / 180
+    let turn = simd_float3x3(columns: (SIMD3(cos(angle), 0, -sin(angle)), SIMD3(0, 1, 0), SIMD3(sin(angle), 0, cos(angle))))
+    centerView = SplatMath.viewMatrixFromOpenCVCamera(rotation: cam.rotation * turn, position: cam.position)
 }
 var views: [ViewUniforms] = []
 if options.stereo {
@@ -435,10 +442,15 @@ if options.bench > 0 {
     print(String(format: "  cpu sort   avg %.3f ms  max %.3f ms", sum.sortMs / n, worst.sortMs))
     print(String(format: "  cpu encode avg %.3f ms  max %.3f ms", sum.encodeMs / n, worst.encodeMs))
     print(String(format: "  gpu        avg %.3f ms  max %.3f ms", sum.gpuMs / n, worst.gpuMs))
+    print("  quality \(options.quality)")
 } else {
     let times = renderFrame(t: options.t)
     print(String(format: "render t=%.3f color=%@ draw=%d sort %.3f ms, encode %.3f ms, gpu %.3f ms", options.t,
                  options.color == .linear ? "linear" : "gamma", times.drawCount, times.sortMs, times.encodeMs, times.gpuMs))
+    if let failure = renderer.qualityFailure {
+        fputs("quality options failed: \(failure)\n", stderr)
+        exit(1)
+    }
     if options.stereo {
         save(slice: 0, suffix: "_L")
         save(slice: 1, suffix: "_R")
