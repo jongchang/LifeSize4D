@@ -1,0 +1,39 @@
+# iPhone 15 Pro Max (iPhone16,2), iOS 27.2.1, Debug with debugger. Excerpts; settings summaries after '|' shortened.
+# Source: out/iphone-2026-12-10/documents-q5/log-20261210-230121-516.txt (2nd fix, 1756ce2)
+20261210-230236-336 framework R1 RealityView | …
+20261210-230236-367 tracking session: occlusion=true shadow=true all available
+20261210-230241-002 framework M Metal | …
+20261210-230242-237 AR frames stopped for 1.0 s without an interruption: runAgain
+20261210-230245-237 AR frames stopped for 4.0 s without an interruption: pauseAndRun
+20261210-230245-633 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261210-230245-637 AR frames came back after pauseAndRun
+20261210-230245-666 tracking normal
+20261210-230245-666 AR tracking started over: place the object again
+20261210-230338-213 framework R1 RealityView | …
+20261210-230338-235 tracking session: occlusion=true shadow=true all available
+20261210-230341-259 framework M Metal | …
+20261210-230342-486 AR frames stopped for 1.0 s without an interruption: runAgain
+20261210-230345-486 AR frames stopped for 4.0 s without an interruption: pauseAndRun
+20261210-230345-835 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261210-230345-835 AR frames came back after pauseAndRun
+20261210-230345-902 tracking normal
+20261210-230345-902 AR tracking started over: place the object again
+
+# Source: out/iphone-2026-12-11/documents-r1/log-20261210-231545-324.txt (3rd fix, d8815e5)
+20261210-232126-426 framework R1 RealityView | …
+20261210-232126-427 rebuild: old content stopped
+20261210-232126-440 rebuild: buffers filled
+20261210-232126-441 rebuild: done, splats 60091
+20261210-232126-458 session run: mesh=true depth=true people=true environment=true
+20261210-232126-519 tracking session: occlusion=true shadow=true all available
+20261210-232132-482 framework M Metal | …
+20261210-232132-505 session run: mesh=true depth=true people=true environment=true
+20261210-232132-514 Metal view 645x1398 px
+20261210-232132-514 Metal view 645x1398 px
+20261210-232132-514 Metal drawable 645x1398 px, render scale 0.5
+20261210-232132-523 camera image 1920x1440 420f, depth map 256x192 fdep
+20261210-232133-151 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261210-232134-282 AR frames stopped for 1.0 s without an interruption: pauseAndRun
+20261210-232134-748 AR frames came back after pauseAndRun
+20261210-232134-796 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.relocalizing)
+20261210-232137-363 tracking normal
