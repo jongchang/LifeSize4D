@@ -74,12 +74,13 @@
 1. **언제**: 위 작업이 아래 PR의 코드에 기대고, 머지를 기다리면 작업이 멈출 때만 쓴다. 기대지 않는 작업은 main에서 시작한다.
 2. **쓰기 전에** 쌓는 이유와 머지 때 드는 일을 소유자에게 설명한다. 아래 PR이 squash 머지될 때마다 위 PR을 main과 맞춰야 한다.
 3. **PR**: 위 PR은 `gh pr create --base <아래 PR 브랜치>`로 열고, 본문에 머지 순서(예: `#90 ← #91 ← #92`)를 적는다. 머지는 아래 PR부터 하나씩 한다. 아래 PR이 리뷰로 바뀌면 그 끝 커밋을 위 PR들에 차례로 merge한다. 아래 PR이 머지되면 브랜치 자동 삭제로 위 PR의 기준이 main으로 바뀌었는지 본다(`gh pr view <위 번호> --json baseRefName`).
-4. **머지 뒤 맞추기**: squash 머지는 main에 새 커밋 하나를 만든다. 위 브랜치는 같은 내용을 원래 커밋들로 갖고 있어서, main을 그냥 merge하면 같은 내용끼리 add/add·내용 충돌이 난다. 그래서 아래 PR의 끝 커밋 L을 공통 기준으로 삼아, 위 PR 작업(L 이후)만 main 위에 얹는다. 실무에서 흔한 `git rebase --onto <L> origin/main`과 같은 내용을, 이력을 다시 쓰지 않고(강제 push 없이) merge 커밋 하나로 남기는 방법이다. 위 브랜치에서:
+4. **머지 뒤 맞추기**: squash 머지는 main에 새 커밋 하나를 만든다. 위 브랜치는 같은 내용을 원래 커밋들로 갖고 있어서, main을 그냥 merge하면 같은 내용끼리 add/add·내용 충돌이 난다. 그래서 아래 PR의 끝 커밋 L을 공통 기준으로 삼아, 위 PR 작업(L 이후)만 main 위에 얹는다. 실무에서 흔한 `git rebase --onto origin/main <L>`과 같은 내용을, 이력을 다시 쓰지 않고(강제 push 없이) merge 커밋 하나로 남기는 방법이다. 위 브랜치에서:
    1. L(`gh pr view <아래 번호> --json headRefOid`)이 위 브랜치에 있는지 본다(`git merge-base --is-ancestor <L> HEAD`). 없으면 먼저 L을 merge한다. 맞추기 전 위 브랜치 끝을 U로 적어 둔다.
    2. `tree=$(git merge-tree --write-tree --merge-base=<L> origin/main HEAD)`: 결과 내용을 계산만 한다. 충돌이 있으면 0이 아닌 값으로 끝나며 충돌 파일을 알려 준다. 그때는 멈추고 소유자에게 알린다.
-   3. `git merge --ff-only $(git commit-tree "$tree" -p HEAD -p origin/main -m "<제목>" -m "<한국어 이유>")`: 그 내용을 U와 main을 부모로 하는 merge 커밋으로 남긴다.
+   3. `commit=$(git commit-tree "$tree" -p HEAD -p origin/main -m "<제목>" -m "<한국어 이유>") && git merge --ff-only "$commit"`: 그 내용을 U와 main을 부모로 하는 merge 커밋으로 남긴다. `$(…)`를 `git merge` 인자에 바로 넣지 않는다. 커밋 만들기가 실패하면 인자 없는 `git merge`가 업스트림을 대상으로 돌아 성공처럼 끝난다.
    - `git merge -s ours`로 맞추지 않는다. main에 다른 PR이 끼어 있으면, 그 PR의 변경이나 위 PR이 아래 PR의 변경을 되돌린 것이 충돌 표시 없이 사라질 수 있다(교차 리뷰에서 찾고 임시 저장소에서 재현, 2026-12-11).
 5. **검증과 기록**: push 전에 확인한다.
+   - `git merge-base --is-ancestor origin/main HEAD`가 성공해야 맞추기가 끝난 것이다.
    - PR이 보여 줄 파일(`git diff --name-only origin/main HEAD`)이 위 PR 작업(`git diff --name-only <L> <U>`)과 같다. main에 다른 PR이 끼지 않았으면 `git diff origin/main HEAD`와 `git diff <L> <U>`가 글자까지 같다.
    - 맞추기로 바뀐 것(`git diff <U> HEAD`)은 main에서 들어온 다른 PR의 변경뿐이어야 한다. 비어 있지 않으면 verify를 다시 돌린다.
    - 무엇을 했는지, 왜 했는지, 어떻게 확인했는지를 그 PR에 '머지 준비' 코멘트로 남긴다(예: [PR #91 코멘트](https://github.com/jongchang/LifeSize4D/pull/91#issuecomment-7598474981)).
