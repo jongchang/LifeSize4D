@@ -49,9 +49,13 @@ import SplatCore
         defer { commandBuffer.commit() }
 
         let target = settings.motion == .recreate ? try SplatBuffers(sameColorsAs: buffers) : buffers
-        guard source.encode(commandBuffer: commandBuffer, time: time, outputs: target.replace(using: commandBuffer)) else {
-            throw SplatSource.SourceError.evaluationFailed
-        }
+        // The encoder before `replace`: the replacing buffers are uninitialized (RealityFoundation documentation) and
+        // RealityKit shows them once this command buffer completes, so nothing may fail between the two. Apple's
+        // `LowLevelTexture` example makes its encoder first in the same way.
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else { throw SplatSource.SourceError.evaluationFailed }
+        encoder.label = "export splat attributes"
+        source.encode(encoder: encoder, time: time, outputs: target.replace(using: commandBuffer))
+        encoder.endEncoding()
         switch settings.motion {
         case .still, .inPlace:
             break
