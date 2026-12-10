@@ -21,7 +21,7 @@ final class CaptureStore: @unchecked Sendable {
     var isPending: Bool { lock.withLock { request != nil } }
 
     /// Asks for one capture. `completion` gets the description of the written files, on an arbitrary thread. A file that was
-    /// not written has no `file` entry, and `errors` says why.
+    /// not written has no `file` entry: `skipped` says why for a texture left out on purpose, `errors` for a failure.
     func requestCapture(name: String, completion: @escaping @Sendable ([String: Any]) -> Void) {
         lock.withLock { request = Request(name: name, framesLeft: Self.warmUpFrameCount, completion: completion) }
     }
@@ -50,23 +50,33 @@ final class CaptureStore: @unchecked Sendable {
         guard let due = takeDueRequest() else { return }
         var description: [String: Any] = ["name": due.name, "projection": projection.values, "drawn": drawn]
         var files: [(label: String, url: URL, buffer: MTLBuffer)] = []
+        var errors: [String] = []
         for (label, texture) in [("color", color), ("depth", depth)] + (grain.map { [("grain", $0)] } ?? []) {
             var info: [String: Any] = ["pixelFormat": texture.pixelFormat.rawValue, "width": texture.width,
                                        "height": texture.height, "sampleCount": texture.sampleCount, "depthLayers": texture.depth]
-            if let copy = copyToBuffer(texture, commandBuffer: commandBuffer) {
+            do {
+                let copy = try copyToBuffer(texture, commandBuffer: commandBuffer)
                 let fileName = "\(due.name)-\(label).raw"
                 info["file"] = fileName
                 info["bytesPerRow"] = copy.bytesPerRow
                 files.append((label, AppFiles.documents.appendingPathComponent(fileName), copy.buffer))
+            } catch {
+                // Other textures may be left out on purpose, but the color image is what a capture is for.
+                if error.isSkipped, label != Self.requiredLabel {
+                    info["skipped"] = "\(error)"
+                } else {
+                    errors.append("\(label): \(error)")
+                }
             }
             description[label] = info
         }
+        if !errors.isEmpty { description["errors"] = errors }
         let result = UncheckedBox(value: (description, files))
         commandBuffer.addCompletedHandler { commandBuffer in
             var (description, files) = result.value
             description["commandBufferStatus"] = commandBuffer.status.rawValue
             description["gpuTimeMs"] = (commandBuffer.gpuEndTime - commandBuffer.gpuStartTime) * 1000
-            var errors: [String] = []
+            var errors = description["errors"] as? [String] ?? []
             if commandBuffer.status != .completed {
                 // The copies may not have run, so their bytes are not written.
                 errors.append("GPU copy did not complete (status \(commandBuffer.status.rawValue)): "
@@ -89,6 +99,36 @@ final class CaptureStore: @unchecked Sendable {
     }
 
     // MARK: - Private
+
+    /// The texture a capture cannot do without.
+    private static let requiredLabel = "color"
+
+    /// Why `copyToBuffer` did not copy a texture.
+    private enum CopyFailure: Error, CustomStringConvertible {
+        case noReader(MTLPixelFormat)
+        case multisampled
+        case memoryless
+        case noBuffer
+        case noEncoder
+
+        /// A texture this app does not read, as opposed to a copy that could not be set up.
+        var isSkipped: Bool {
+            switch self {
+            case .noReader, .multisampled, .memoryless: true
+            case .noBuffer, .noEncoder: false
+            }
+        }
+
+        var description: String {
+            switch self {
+            case .noReader(let format): "no reader for pixel format \(format.rawValue)"
+            case .multisampled: "multisampled texture"
+            case .memoryless: "memoryless texture"
+            case .noBuffer: "could not make the copy buffer"
+            case .noEncoder: "could not make the blit encoder"
+            }
+        }
+    }
 
     /// Removes the file of `label` from `description`, for a file that was not written.
     private static func dropFile(of label: String, from description: inout [String: Any]) {
@@ -122,8 +162,10 @@ final class CaptureStore: @unchecked Sendable {
         }
     }
 
-    /// Returns nil for formats that this app has no reader for; the description still names the format.
-    private func copyToBuffer(_ texture: MTLTexture, commandBuffer: MTLCommandBuffer) -> (buffer: MTLBuffer, bytesPerRow: Int)? {
+    /// Encodes a copy of `texture` into a new shared buffer. Throws why it did not, which also says whether the texture was
+    /// left out on purpose; the description still names the format.
+    private func copyToBuffer(_ texture: MTLTexture,
+                              commandBuffer: MTLCommandBuffer) throws(CopyFailure) -> (buffer: MTLBuffer, bytesPerRow: Int) {
         let bytesPerPixel: Int
         switch texture.pixelFormat {
         case .rgba16Float, .bgra10_xr, .bgra10_xr_srgb: bytesPerPixel = 8
@@ -131,12 +173,16 @@ final class CaptureStore: @unchecked Sendable {
              .bgr10a2Unorm, .rg11b10Float, .depth32Float, .r32Float: bytesPerPixel = 4
         case .rg8Unorm, .r16Float, .r16Unorm: bytesPerPixel = 2
         case .r8Unorm, .r8Snorm: bytesPerPixel = 1
-        default: return nil
+        default: throw .noReader(texture.pixelFormat)
         }
+        guard texture.sampleCount == 1 else { throw .multisampled }
+        guard texture.storageMode != .memoryless else { throw .memoryless }
         let bytesPerRow = texture.width * bytesPerPixel
-        guard texture.sampleCount == 1, texture.storageMode != .memoryless,
-              let buffer = commandBuffer.device.makeBuffer(length: bytesPerRow * texture.height * texture.depth, options: .storageModeShared),
-              let blit = commandBuffer.makeBlitCommandEncoder() else { return nil }
+        guard let buffer = commandBuffer.device.makeBuffer(length: bytesPerRow * texture.height * texture.depth,
+                                                           options: .storageModeShared) else {
+            throw .noBuffer
+        }
+        guard let blit = commandBuffer.makeBlitCommandEncoder() else { throw .noEncoder }
         blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(),
                   sourceSize: MTLSize(width: texture.width, height: texture.height, depth: texture.depth),
                   to: buffer, destinationOffset: 0, destinationBytesPerRow: bytesPerRow,
