@@ -27,7 +27,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춘다(이슈 #82): '빌드 및 검증'(실행 명령·서명 안내)을 검증 층과 근거 링크만 적은 '검증 방법'으로 바꾸고, README에만 있던 실행 형태 2개(앱 번들 자산으로 `g1_check.sh`·하네스 실행)는 HANDOFF '실행 방법'으로 옮겼다. 출처 절의 담당 구분·권리 해명 줄을 출처 한 줄로 바꾸고, 사실과 달랐던 '개발자 팀 설정 미포함' 문장을 뺐다. HANDOFF 서명 항목을 실제 설정(소유자 자동 서명)에 맞추고, CLAUDE.md·AGENTS.md에 공통 규칙 13·14 안내를 넣었다
 
 ### Fixed
-- iPhone 앱: R1 ↔ M 전환 뒤 ARKit 프레임이 오지 않아 카메라 영상이 멈추던 문제(2026-12-10 세 번). 모든 모드가 같은 ARKit 설정을 써서 모드 전환 때 재설정하지 않는다. M·R2에서 프레임 시각이 1초 넘게 그대로이고 중단 알림이 없으면 같은 설정 `run` → `pause` 후 `run` → 추적 새로 시작 순서로 되살린다(`FrameWatchdog`, 단위 테스트 7개). 같은 설정 `run`만 하던 1차는 iPhone에서 효과가 없었고, 2차는 iPhone 미확인. 프레임 CSV의 `String(format:)` 인수를 Double로 명시했다(iOS 27 형식 경고, 기기 미확인)
+- iPhone 앱: R1 ↔ M 전환 뒤 ARKit 프레임이 오지 않아 카메라 영상이 멈추던 문제(2026-12-10 세 번). 모든 모드가 같은 ARKit 설정을 쓴다. M·R2에서 프레임 시각이 1초 넘게 그대로이고 중단 알림이 없으면 `pause` 후 `run`, 그래도 안 되면 추적을 새로 시작한다(`FrameWatchdog`, 단위 테스트 7개). `pause` 후 `run`은 iPhone에서 두 번 다 0.4초 만에 프레임을 되살렸다. 그 뒤 펭귄을 제자리에 두는 것은 iPhone 미확인. 같은 설정 `run`은 16번 모두 효과가 없어 뺐다. 프레임 CSV의 `String(format:)` 인수를 Double로 명시했다(iOS 27 형식 경고, 기기 미확인)
 - 문서: 확인되지 않은 'RealityKit은 정적 버퍼만 지원' 주장을 바로잡는다(이슈 #84). README에서 RealityKit과 비교하는 문장과 코드에 쓰지 않은 Apple 샘플 *Gaussian splats on visionOS*를 빼고, DESIGN·BRIEF·ai-log-before-git에는 원문을 남긴 채 2026-12-08 정정 메모를 붙인다. RealityKit 경로는 미시험이다(이슈 #85)
 
 ## [1.0.0] - 2026-12-05
