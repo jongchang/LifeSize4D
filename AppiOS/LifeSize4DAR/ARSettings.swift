@@ -1,5 +1,6 @@
 import CoreGraphics
 import RealityKit
+import SplatCore
 
 /// Every switch of the RealityKit and Metal checks (issues #85 and #87). A change is written to the log, so a screen recording
 /// can be matched to it.
@@ -61,6 +62,15 @@ struct ARSettings: Equatable {
         var id: Self { self }
     }
 
+    /// Metal only: the floor shadow under the object (issue #88 T5).
+    enum ShadowShape: String, CaseIterable, Identifiable {
+        /// The visionOS app's round blob under the center.
+        case contact = "Round"
+        /// The splats' own opacity seen from above, softer where they are higher.
+        case splats = "Splat shape"
+        var id: Self { self }
+    }
+
     static let copyCounts = [1, 2, 4, 8, 16]
     static let occlusionBiasesM: [Float] = [0, 0.03, 0.05, 0.1]
 
@@ -90,6 +100,20 @@ struct ARSettings: Equatable {
     var isMotionBlurOn = true
     /// Black instead of the camera image, to separate the virtual layer.
     var isCameraImageHidden = false
+
+    // Metal render quality candidates (issue #88), all off by default like in the visionOS app.
+    var shadowShape = ShadowShape.contact
+    /// T2: Mip-Splatting's 2D filter, against the shimmer of splats smaller than a pixel.
+    var isMipFilterOn = false
+    /// T1: splats projected onto the plane facing the eye, without the stretch near the screen edges.
+    var isTangentPlaneOn = false
+
+    var splatQuality: SplatQuality {
+        var quality: SplatQuality = []
+        if isMipFilterOn { quality.insert(.mipFilter) }
+        if isTangentPlaneOn { quality.insert(.tangentPlane) }
+        return quality
+    }
 
     /// The part that needs a new splat resource when it changes.
     var resourceKey: ResourceKey {
@@ -123,7 +147,10 @@ struct ARSettings: Equatable {
     func summary(for framework: Framework) -> String {
         let shared = "content=\(content.rawValue) motion=\(motion) t=\(time) occlusion=\(isOcclusionOn) shadow=\(isShadowOn) "
             + "person=\(isPersonOcclusionOn) grain=\(isGrainOn) cameraHidden=\(isCameraImageHidden)"
-        guard framework != .metal else { return "\(shared) occlusionSource=\(occlusionSource) occlusionBiasM=\(occlusionBiasM) lightMatching=\(isLightMatchingOn)" }
+        guard framework != .metal else {
+            return "\(shared) occlusionSource=\(occlusionSource) occlusionBiasM=\(occlusionBiasM) lightMatching=\(isLightMatchingOn) "
+                + "shadowShape=\(shadowShape) quality=\(splatQuality)"
+        }
         return "\(shared) copies=\(copyCount) sorting=\(sorting) projection=\(projection) color=\(colorEncoding) "
             + "motionBlur=\(isMotionBlurOn)"
     }

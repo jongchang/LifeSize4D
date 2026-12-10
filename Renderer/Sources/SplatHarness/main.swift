@@ -306,8 +306,6 @@ if options.extras, options.world {
     extras.occluderBiasM = 0
 }
 let shadowMap = options.splatShadow ? try SplatShadowMap(splatRenderer: renderer) : nil
-/// Strength of the splat shadow decal (issue #88 T5), the same value the iPhone app uses.
-let splatShadowStrength: Float = 0.6
 var shadowCenter = SIMD2<Float>(0, -options.worldDist)
 
 func makeTarget(format: MTLPixelFormat) -> MTLTexture {
@@ -366,8 +364,7 @@ func renderFrame(t: Float) -> FrameTimes {
         extras.encodeDecals([.debugGrid(center: SIMD3(0, 0, -options.worldDist))] + (shadowMap == nil ? [contactShadow] : []),
                             encoder: encoder, frame: frame, shouldDrawUnderExistingColor: frame.translucentLayerOpacity != nil)
         if let shadowMap {
-            extras.encodeSplatShadow(shadowMap, center: SIMD3(shadowCenter.x, 0, shadowCenter.y), strength: splatShadowStrength,
-                                     encoder: encoder, frame: frame)
+            extras.encodeSplatShadow(shadowMap, center: SIMD3(shadowCenter.x, 0, shadowCenter.y), encoder: encoder, frame: frame)
         }
     }
     renderer.encodeDraw(encoder: encoder, frame: frame, writeDepth: options.depth)
@@ -424,7 +421,8 @@ func saveShadowMap(_ map: SplatShadowMap) {
     values.withUnsafeBytes { try? Data($0).write(to: URL(fileURLWithPath: options.out + "_shadow.f32")) }
     let modelColumns = (0..<4).flatMap { c in (0..<4).map { r in model[c][r] } }
     let description: [String: Any] = [
-        "size": map.transmittance.width, "halfExtentM": map.halfExtentM, "penumbraSlope": map.penumbraSlope, "floorY": 0,
+        "size": map.transmittance.width, "halfExtentM": map.halfExtentM, "penumbraSlope": map.penumbraSlope,
+        "strength": map.strength, "floorY": 0,
         "center": [shadowCenter.x, shadowCenter.y], "modelColumnMajor": modelColumns, "t": options.t, "solid": options.solid,
         "asset": options.asset]
     if let json = try? JSONSerialization.data(withJSONObject: description, options: [.prettyPrinted, .sortedKeys]) {

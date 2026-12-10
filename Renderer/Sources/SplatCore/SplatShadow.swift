@@ -22,6 +22,8 @@ public final class SplatShadowMap {
     public static let defaultHalfExtentM: Float = 1
     /// Blur width per meter of height: a guess for light from the whole sky, to be tuned on the iPhone.
     public static let defaultPenumbraSlope: Float = 0.3
+    /// How dark the floor gets where no light comes through (the contact shadow's is 0.45): to be tuned on the iPhone.
+    public static let defaultStrength: Float = 0.6
 
     /// r16Float light transmittance, 1 = no shadow, with mipmaps. Row 0 is the -z edge of the map.
     public let transmittance: MTLTexture
@@ -29,6 +31,7 @@ public final class SplatShadowMap {
     public let heightSums: MTLTexture
     public var halfExtentM = SplatShadowMap.defaultHalfExtentM
     public var penumbraSlope = SplatShadowMap.defaultPenumbraSlope
+    public var strength = SplatShadowMap.defaultStrength
 
     private let splatRenderer: SplatRenderer
     private let pipeline: MTLRenderPipelineState

@@ -509,7 +509,9 @@ public final class SplatRenderer {
             qualityFailure = nil
             return pipelines
         } catch {
+            // Draw without the options from now on instead of building again every frame.
             qualityFailure = "\(quality): \(error)"
+            qualityPipelines[key] = base
             return base
         }
     }

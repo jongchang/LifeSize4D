@@ -11,7 +11,7 @@ With --decal-png it also draws the floor decal seen from above (gray floor, shad
 GPU maps the way splatShadowDecalFragment does (mip level by height), to look at the shape and darkness.
 
 Usage:
-  python3 tools/ref_shadow.py out/t5/shadow [--decal-png out/t5/decal.png] [--strength 0.6]
+  python3 tools/ref_shadow.py out/t5/shadow [--decal-png out/t5/decal.png] [--strength <0..1>]
 """
 import argparse
 import json
@@ -145,7 +145,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("prefix", help="harness --out prefix (reads <prefix>_shadow.f32 and <prefix>_shadow.json)")
     ap.add_argument("--decal-png", help="write the decal over a gray floor, seen from above")
-    ap.add_argument("--strength", type=float, default=0.6, help="shadow strength (default 0.6, as the harness)")
+    ap.add_argument("--strength", type=float, help="shadow strength (default: the harness value in the json)")
     args = ap.parse_args()
 
     info = json.load(open(args.prefix + "_shadow.json"))
@@ -173,7 +173,8 @@ def main():
           f"ref mean {np.nanmean(ref_h[covered]):.3f} m")
 
     if args.decal_png:
-        darkness = decal_darkness(gpu_T, gpu_sums, info["halfExtentM"], info["penumbraSlope"], args.strength)
+        strength = args.strength if args.strength is not None else info["strength"]
+        darkness = decal_darkness(gpu_T, gpu_sums, info["halfExtentM"], info["penumbraSlope"], strength)
         floor = FLOOR_GRAY * (1 - darkness)
         png = ref_render.linear_to_srgb(np.clip(floor, 0, 1))
         Image.fromarray((png * 255 + 0.5).astype(np.uint8)).save(args.decal_png)

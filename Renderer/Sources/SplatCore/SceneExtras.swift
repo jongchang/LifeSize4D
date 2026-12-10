@@ -261,9 +261,10 @@ public final class SceneExtrasRenderer {
     }
 
     /// Issue #88 T5: the floor shadow of `map` (filled by `SplatShadowMap.encode` for this frame) as a decal over the
-    /// map's square around `center`, darkening by `strength` where no light gets through. Drawn like `encodeDecals`.
-    public func encodeSplatShadow(_ map: SplatShadowMap, center: SIMD3<Float>, strength: Float,
-                                  encoder: MTLRenderCommandEncoder, frame: SplatRenderer.Frame) {
+    /// map's square around `center` (the map's own center, at floor height), darkening by `map.strength` where no light
+    /// gets through. Drawn like `encodeDecals`.
+    public func encodeSplatShadow(_ map: SplatShadowMap, center: SIMD3<Float>, encoder: MTLRenderCommandEncoder,
+                                  frame: SplatRenderer.Frame) {
         let isEdgeDepth = frame.isEdgeDepthActive
         if splatShadowPipelines[isEdgeDepth] == nil {
             splatShadowPipelines[isEdgeDepth] = try? SceneExtrasRenderer.makeDecalPipelines(
@@ -277,7 +278,7 @@ public final class SceneExtrasRenderer {
         encoder.setDepthStencilState(testOnlyDepthState)
         encoder.setVertexBuffer(splatRenderer.frameUniformBuffer(for: frame), offset: 0, index: 0)
         var u = DecalUniforms(center: SIMD4(center, 1), params: SIMD4(map.halfExtentM, map.halfExtentM, map.penumbraSlope, 0),
-                              color: SIMD4(0, 0, 0, strength))
+                              color: SIMD4(0, 0, 0, map.strength))
         encoder.setVertexBytes(&u, length: MemoryLayout<DecalUniforms>.stride, index: 1)
         encoder.setFragmentBytes(&u, length: MemoryLayout<DecalUniforms>.stride, index: 1)
         encoder.setFragmentTexture(map.transmittance, index: 0)

@@ -27,6 +27,12 @@ import SplatCore
     private let queue: MTLCommandQueue
     private let splats: SplatRenderer
     private let extras: SceneExtrasRenderer
+    /// Built the first time the splat-shaped shadow is chosen (issue #88 T5).
+    private var shadowMap: SplatShadowMap?
+    /// The map could not be made: the round shadow is drawn instead.
+    private var isShadowMapBroken = false
+    /// The last failure of the quality pipelines that was logged, so it is written once.
+    private var loggedQualityFailure: String?
     private let background: CameraBackground
     private let textures: CameraTextures
     private let captureStore: CaptureStore
@@ -97,6 +103,7 @@ import SplatCore
         let camera = viewUniforms(camera: frame.camera, viewportSize: viewportSize)
         let splatFrame = prepareSplats(eyeWorld: frame.camera.transform.position, commandBuffer: commandBuffer)
         if let splatFrame { splats.updateViews([camera], frame: splatFrame) }
+        let splatShadow = splatFrame.flatMap { encodeSplatShadowMap(frame: $0, commandBuffer: commandBuffer) }
 
         let waitStart = CACurrentMediaTime()
         guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable else { return }
@@ -115,7 +122,11 @@ import SplatCore
                 extras.occluderBiasM = settings.occlusionBiasM
                 extras.encodeOccluders(frame.anchors.compactMap { ($0 as? ARMeshAnchor)?.occluder }, encoder: encoder, frame: splatFrame)
             }
-            extras.encodeDecals(contactShadows(frame: splatFrame), encoder: encoder, frame: splatFrame)
+            if let splatShadow {
+                extras.encodeSplatShadow(splatShadow.map, center: splatShadow.center, encoder: encoder, frame: splatFrame)
+            } else {
+                extras.encodeDecals(contactShadows(frame: splatFrame), encoder: encoder, frame: splatFrame)
+            }
             splats.encodeDraw(encoder: encoder, frame: splatFrame, writeDepth: isCapturing || input.people != nil)
             if settings.isGrainOn, let noise = frame.cameraGrainTexture {
                 background.encodeGrain(input, noise: noise, intensity: frame.cameraGrainIntensity,
@@ -126,6 +137,7 @@ import SplatCore
                                     farthestM: Self.objectDepthM - (camera.viewMatrix * centroid).z)
         }
         encoder.endEncoding()
+        logQualityFailure()
         if isCapturing, let depth = pass.depthAttachment.texture {
             captureStore.captureIfDue(commandBuffer: commandBuffer, color: drawable.texture, depth: depth,
                                       projection: camera.projectionMatrix, drawn: drawnDescription(frame: frame, camera: camera),
@@ -161,6 +173,7 @@ import SplatCore
     /// Nil when there is nothing to draw or no place to stand.
     private func prepareSplats(eyeWorld: SIMD3<Float>, commandBuffer: MTLCommandBuffer) -> SplatRenderer.Frame? {
         guard let source, let standingTransform else { return nil }
+        splats.quality = settings.splatQuality
         splats.updateObject(0, model: standingTransform * source.groundedTransform, time: time,
                             colorAdjustment: light.correction.applied(toExposureEV: 0, temperature: 0, saturation: 1))
         return splats.prepareFrame(commandBuffer: commandBuffer, eyeWorld: eyeWorld)
@@ -171,6 +184,33 @@ import SplatCore
         guard settings.isShadowOn, let radius = source?.shadowRadiusM, let floorY = standingTransform?.position.y,
               let centroid = frame.objectCentroidsWorld.first else { return [] }
         return [.contactShadow(center: SIMD3(centroid.x, floorY, centroid.z), radius: radius)]
+    }
+
+    /// Issue #88 T5: fills the splat shadow map before the frame's pass when the splat-shaped shadow is on. Returns the map
+    /// and the floor point it is centered on, or nil for the round contact shadow (or none).
+    private func encodeSplatShadowMap(frame: SplatRenderer.Frame,
+                                      commandBuffer: MTLCommandBuffer) -> (map: SplatShadowMap, center: SIMD3<Float>)? {
+        guard settings.isShadowOn, settings.shadowShape == .splats, !isShadowMapBroken,
+              let floorY = standingTransform?.position.y, let centroid = frame.objectCentroidsWorld.first else { return nil }
+        if shadowMap == nil {
+            do {
+                shadowMap = try SplatShadowMap(splatRenderer: splats)
+            } catch {
+                AppLog.write("splat shadow map failed, drawing the round shadow: \(error)")
+                isShadowMapBroken = true
+                return nil
+            }
+        }
+        guard let shadowMap,
+              shadowMap.encode(commandBuffer: commandBuffer, frame: frame, center: SIMD2(centroid.x, centroid.z), floorY: floorY)
+        else { return nil }
+        return (shadowMap, SIMD3(centroid.x, floorY, centroid.z))
+    }
+
+    private func logQualityFailure() {
+        guard let failure = splats.qualityFailure, failure != loggedQualityFailure else { return }
+        loggedQualityFailure = failure
+        AppLog.write("quality \(splats.quality) failed, drawing without it: \(failure)")
     }
 
     /// Exactly what the captured frame was drawn with.
