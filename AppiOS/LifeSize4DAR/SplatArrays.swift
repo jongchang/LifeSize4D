@@ -13,6 +13,19 @@ struct SplatArrays {
     var colors: [Float] = []            // 3 per splat: zeroth-order coefficients
     var count: Int { opacities.count }
 
+    /// Bytes of one splat over the five arrays (3 + 3 + 4 + 1 + 3 floats).
+    static let bytesPerSplat = 14 * MemoryLayout<Float>.stride
+    // Values of the splats in `probe`: tiny, transparent and all at the origin.
+    private static let probeScaleM: Float = 0.001
+    private static let probeRotationComponent: Float = 0.5     // (0.5, 0.5, 0.5, 0.5) is a unit quaternion
+
+    /// `count` transparent splats for finding the splat limit; nothing is meant to be drawn.
+    static func probe(count: Int) -> SplatArrays {
+        SplatArrays(positions: .init(repeating: 0, count: count * 3), scales: .init(repeating: probeScaleM, count: count * 3),
+                    rotations: .init(repeating: probeRotationComponent, count: count * 4),
+                    opacities: .init(repeating: 0, count: count), colors: .init(repeating: 0, count: count * 3))
+    }
+
     /// Appends `offsets.count` copies moved by `offsets` (object space) and drops the original.
     func repeated(at offsets: [SIMD3<Float>]) -> SplatArrays {
         var result = SplatArrays()
