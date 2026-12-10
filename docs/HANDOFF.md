@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-10 (이슈 #88 — 렌더 품질 후보 T2 2D Mip 필터·T1 접평면 투영·T5 splat 바닥 그림자. 모두 기본 끔, 맥 확인, iPhone 확인 대기 → 'iPhone 렌더 품질 확인'. 이전 2026-12-08: 이슈 #87 1차 — iPhone 앱에 우리 Metal 렌더러 모드 'M Metal' 추가. **iPhone에서 펭귄이 바닥에 서서 걷고 의자에 가려지는 것을 확인(2026-12-09)** → 'iPhone Metal 확인'. 이슈 #85 S2 — iPhone 앱에 매 프레임 4D 갱신과 정렬 시험 추가. **RealityKit 제자리 갱신(A)으로 펭귄이 걷고 정렬도 따라오는 것을 확인** → `docs/evidence/issue-85/`. 이슈 #85 S1 — iPhone AR 앱 `AppiOS/` 추가. iPhone에서 펭귄이 보이는 것까지 확인, 나머지는 아래 'iPhone 확인 순서'. 이전 이슈 #84 — 'RealityKit은 정적 버퍼만 지원' 주장 정정: README에서 삭제, DESIGN 1절·11절 등에 정정 메모. RealityKit 경로는 미시험 → 이슈 #85. 이전 이슈 #82 — README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춤: '빌드 및 검증' → '검증 방법', 실행 명령은 아래 '실행 방법'으로, 서명·권리 문장 정리. 이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
+- 마지막 갱신: 2026-12-10 (이슈 #88 — 렌더 품질 후보 T2 2D Mip 필터·T1 접평면 투영·T5 splat 바닥 그림자. 모두 기본 끔, 맥 확인, iPhone 확인 중(R1→M 빠른 전환 뒤 ARKit 프레임 멈춤 발견, #88 옵션과 무관) → 'iPhone 렌더 품질 확인'. 이전 2026-12-08: 이슈 #87 1차 — iPhone 앱에 우리 Metal 렌더러 모드 'M Metal' 추가. **iPhone에서 펭귄이 바닥에 서서 걷고 의자에 가려지는 것을 확인(2026-12-09)** → 'iPhone Metal 확인'. 이슈 #85 S2 — iPhone 앱에 매 프레임 4D 갱신과 정렬 시험 추가. **RealityKit 제자리 갱신(A)으로 펭귄이 걷고 정렬도 따라오는 것을 확인** → `docs/evidence/issue-85/`. 이슈 #85 S1 — iPhone AR 앱 `AppiOS/` 추가. iPhone에서 펭귄이 보이는 것까지 확인, 나머지는 아래 'iPhone 확인 순서'. 이전 이슈 #84 — 'RealityKit은 정적 버퍼만 지원' 주장 정정: README에서 삭제, DESIGN 1절·11절 등에 정정 메모. RealityKit 경로는 미시험 → 이슈 #85. 이전 이슈 #82 — README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춤: '빌드 및 검증' → '검증 방법', 실행 명령은 아래 '실행 방법'으로, 서명·권리 문장 정리. 이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
 - 작성 모델: Opus 5.5 · Gemini (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -172,7 +172,17 @@
 2. 1 m와 5 m에서 옆으로 천천히 움직이며 2D Mip filter를 켜고 끈다. 깃털·발 같은 작은 부분의 반짝임이 줄어드는지(5 m), 가까이서 흐려 보이는지(1 m) 본다.
 3. 펭귄을 화면 왼쪽이나 오른쪽 끝에 두고(1 m 안) Tangent-plane projection을 켜고 끈다. 차이가 보이는지 본다. 맥에서도 차이가 작았다. `R1 RealityView`에서 Projection을 tangential ↔ perspective로 바꿔 같은 자리를 본 것과 견준다.
 4. (T3) 셋 다 끈 채 펭귄 둘레를 천천히 반 바퀴 돈다. 층이 갑자기 바뀌며 번쩍이는 곳이 있는지 본다. 같은 길을 `R1 RealityView`로 한 번 더 돈다.
-5. (T4) Xcode에서 Product → Scheme → Edit Scheme → Run → Build Configuration을 Release로 바꿔 실행한다. `M Metal`로 1분 서 있다가, 지난번처럼 앱 컨테이너를 내려받아 `out/iphone-2026-12-1x/`(새 폴더)에 둔다. CSV의 정렬·GPU 시간으로 비용을 잰다.
+5. (T4) Xcode에서 Product → Scheme → Edit Scheme → Run → Build Configuration을 Release로 바꿔 실행한다. `M Metal`로 1분 서 있다가 알려 준다. iPhone이 맥에 연결돼 있으면 Claude가 `xcrun devicectl device copy from … --domain-type appDataContainer --domain-identifier com.example.LifeSize4DAR`로 Documents를 `out/iphone-2026-12-1x/`(새 폴더)에 복사한다(Xcode에서 컨테이너를 내려받아도 된다). CSV의 정렬·GPU 시간으로 비용을 잰다.
+
+모드(R1 ↔ M)를 바꾼 뒤에는 몇 초 기다렸다가 다음 조작을 한다. 카메라 영상이 멈추면 앱을 다시 실행한다(아래 '멈춤').
+
+- **2026-12-10 19:20 실행(iPhone 15 Pro Max, iOS 27.2.1, Debug, 소유자 확인)**:
+  - 1번 일부: `M Metal`이 `R1`보다 펭귄이 또렷하다. Splat shape가 Round보다 그림자가 진하다. 펭귄 모양을 따르는지, 흐림, R1 Floor shadow와의 비교는 아직.
+  - 멈춤: 19:23:44에 R1에서 M으로 바꾼 지 0.7초 뒤부터 ARKit 프레임이 오지 않았다. 15초 안의 다섯 번째 전환이었고, 직전 R1은 2.1초 켜져 있었다. CSV의 `arTimestamp_s`가 4분 넘게 103082.041080 하나다. 렌더러는 마지막 카메라 프레임으로 계속 그렸다(약 26 fps, GPU 38 ms). 그래서 화면이 멈춘 것처럼 보였다. 세션 중단·실패 로그는 없다. Xcode 일시정지 때 메인 스레드는 drawable을 기다리고 있었다(`MetalStage.encode` → `currentRenderPassDescriptor`).
+    - #88 옵션과는 무관하다. 그 뒤 Round·quality none으로 바꿔도 계속 멈춰 있었다. 앞의 M 실행 15개는 프레임이 끝까지 왔다.
+    - 누가 세션을 멈췄는지는 모른다. 가정: R1의 RealityKit 정리가 M의 `session.run`보다 늦게 도착했다. 12-09 기록의 44.6초 정지는 앱을 나간 동안의 'AR session interrupted'라 다른 경우다.
+    - 멈춘 채 펭귄을 0.3 m 앞(휴대폰 높이 0.97 m)에 놓자 GPU가 45 → 83 ms가 됐다.
+  - 기록: `out/iphone-2026-12-10/documents-q1/`(로그와 그날 CSV 16개, `devicectl`로 복사)
 
 ## iPhone Metal 확인 (이슈 #87)
 - **2026-12-09 00:00 실행(iPhone 15 Pro Max, iOS 27.2.1, Debug, 소유자 확인)**: 카메라 영상이 똑바르고 펭귄이 바닥 한 자리에 선다. 걷는다. 물건이 펭귄을 가린다. 발·그림자가 잘리는지, 여유 거리 5 cm와 10 cm의 차이는 눈으로 구분되지 않는다.
