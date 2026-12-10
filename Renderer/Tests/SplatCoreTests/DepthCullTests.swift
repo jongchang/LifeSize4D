@@ -67,8 +67,10 @@ private func makeRenderer(device: MTLDevice, alpha: UInt8) throws -> SplatRender
 }
 
 /// Renders a 32x32 view of the origin from 1 m along +z with the depth pass on and returns all color bits (RGBA16F)
-/// and depth values.
-func renderOriginView(_ renderer: SplatRenderer, device: MTLDevice) throws -> (color: [UInt16], depth: [Float]) {
+/// and depth values. `drawFirst` and `drawLast` encode into the same pass before and after the splats.
+func renderOriginView(_ renderer: SplatRenderer, device: MTLDevice,
+                      drawFirst: (MTLRenderCommandEncoder) -> Void = { _ in },
+                      drawLast: (MTLRenderCommandEncoder) -> Void = { _ in }) throws -> (color: [UInt16], depth: [Float]) {
     func target(_ format: MTLPixelFormat) throws -> MTLTexture {
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: imageSize, height: imageSize,
                                                          mipmapped: false)
@@ -104,7 +106,9 @@ func renderOriginView(_ renderer: SplatRenderer, device: MTLDevice) throws -> (c
     renderer.updateViews([ViewUniforms(viewMatrix: SplatMath.lookAt(eye: eye, target: .zero),
                                        projectionMatrix: SplatMath.reverseZProjection(focalPx: sizePx, sizePx: sizePx),
                                        viewportSize: sizePx)], frame: frame)
+    drawFirst(encoder)
     renderer.encodeDraw(encoder: encoder, frame: frame, writeDepth: true)
+    drawLast(encoder)
     encoder.endEncoding()
     commandBuffer.commit()
     commandBuffer.waitUntilCompleted()

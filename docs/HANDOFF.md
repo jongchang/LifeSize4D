@@ -1,6 +1,6 @@
 # HANDOFF — 지금 어디까지 했나
 
-- 마지막 갱신: 2026-12-08 (이슈 #85 S2 — iPhone 앱에 매 프레임 4D 갱신과 정렬 시험 추가. **RealityKit 제자리 갱신(A)으로 펭귄이 걷고 정렬도 따라오는 것을 확인** → `docs/evidence/issue-85/`. 이슈 #85 S1 — iPhone AR 앱 `AppiOS/` 추가. iPhone에서 펭귄이 보이는 것까지 확인, 나머지는 아래 'iPhone 확인 순서'. 이전 이슈 #84 — 'RealityKit은 정적 버퍼만 지원' 주장 정정: README에서 삭제, DESIGN 1절·11절 등에 정정 메모. RealityKit 경로는 미시험 → 이슈 #85. 이전 이슈 #82 — README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춤: '빌드 및 검증' → '검증 방법', 실행 명령은 아래 '실행 방법'으로, 서명·권리 문장 정리. 이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
+- 마지막 갱신: 2026-12-08 (이슈 #87 1차 — iPhone 앱에 우리 Metal 렌더러 모드 'M Metal' 추가. **iPhone에서 펭귄이 바닥에 서서 걷고 의자에 가려지는 것을 확인(2026-12-09)** → 'iPhone Metal 확인'. 이슈 #85 S2 — iPhone 앱에 매 프레임 4D 갱신과 정렬 시험 추가. **RealityKit 제자리 갱신(A)으로 펭귄이 걷고 정렬도 따라오는 것을 확인** → `docs/evidence/issue-85/`. 이슈 #85 S1 — iPhone AR 앱 `AppiOS/` 추가. iPhone에서 펭귄이 보이는 것까지 확인, 나머지는 아래 'iPhone 확인 순서'. 이전 이슈 #84 — 'RealityKit은 정적 버퍼만 지원' 주장 정정: README에서 삭제, DESIGN 1절·11절 등에 정정 메모. RealityKit 경로는 미시험 → 이슈 #85. 이전 이슈 #82 — README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춤: '빌드 및 검증' → '검증 방법', 실행 명령은 아래 '실행 방법'으로, 서명·권리 문장 정리. 이슈 #80 — README 정보 위계·핵심 검증 결과 표·실기/비기기 검증 경계·기여 범위 개편; 이전 이슈 #56 R3-8 **v1.0.0 기기 검증판** 정리, Release 링크(#70), README 시각 자료(#72), 문서 동기화·보강·렌더링 수정(#74·#76·#78). 기기는 2026-12-02 반납(D84). 반납 뒤 바꾼 것(#49\~#52·#48·#39·#66)은 각 항목의 비기기 환경(단위 테스트·Mac 하네스·시뮬레이터·Python 테스트)까지 확인했고, 기기에서만 보이는 것은 아래 '기기 미확인' 목록에 모았다)
 - 작성 모델: Opus 5.5 · Gemini (이전: Fable 5.2, 11-17)
 
 ## 기기 상태
@@ -93,7 +93,7 @@
 ## 실행 방법 (지금 상태로)
 모두 맥 터미널, `~/Documents/resume_2026/4dgs/visionos-app`에서.
 - G1 한 번에 재현: `zsh tools/g1_check.sh` → PSNR 3줄 + `out/g1/cmp_t000.png`·`cmp_t025.png`·`cmp_t050.png`. 기본 자산 경로는 `../final/…`이라, `../final`이 없는 워크트리에서는 앱 번들 사본을 넘긴다: `zsh tools/g1_check.sh App/LifeSize4D/Assets/penguin_walk.splatv`(README에서 옮김, #82)
-- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 115개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 32개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`. iPhone 앱 빌드까지(서명 없음): `--ios`. Python 도구: `python3 -m unittest discover -s tools -p 'test_*.py'` → 24개 통과
+- 단위 테스트: `tools/verify.sh`(셋 다) 또는 `cd Renderer && swift test` → 130개 통과 / `cd Packages/ScenePath && swift test` → 45개 통과 / `cd Packages/SpaceModel && swift test` → 32개 통과. 시뮬레이터 빌드까지: `tools/verify.sh --sim`. iPhone 앱 빌드까지(서명 없음): `--ios`. Python 도구: `python3 -m unittest discover -s tools -p 'test_*.py'` → 24개 통과
 - 기기 자료 분석(Python, matplotlib 필요, 사용법 `tools/fixtures/README.md`): 프레임 `tools/analyze_frames.py`, 두 점 정합 `tools/analyze_registration.py`(줄자 오차는 `--tape-file`. 두 열 CSV면 둘째 열을 cm로 읽고, 빈 값·잘못된 값은 파일과 줄 번호로 알린다 — #66. 미측정이면 옵션을 생략), 추적 보류 시간축 `tools/plot_tracking_log.py`. 기기 결과는 `docs/evidence/device-2026-12-01/`에 이미 만들어 두었다
   - 합성 입력으로 바로 돌려 보기(README에서 옮김, #82): `python3 tools/analyze_frames.py tools/fixtures/frames-synthetic-*.csv` · `python3 tools/analyze_registration.py tools/fixtures/registration-synthetic.csv --tape-cm 1.5 2.0 1.0 2.5 1.5` · `python3 tools/plot_tracking_log.py tools/fixtures/tracking-console-synthetic.txt`. 결과는 기본으로 `out/frame-analysis/`·`out/registration-analysis/`·`out/tracking-analysis/`(`--out`으로 바꿀 수 있음)
 - 파일 속 이동(보폭) 측정: `cd Renderer && swift run -c release SplatHarness --asset <x.splatv> --meta ../App/LifeSize4D/Assets/<x>.meta.json --stride` (렌더 없이 숫자만)
@@ -156,7 +156,45 @@
 2. 기기를 다시 대여하면: 위 '기기 미확인 목록' 순서로.
 3. G5(Opus): `TODO(opus)` 검색 — 자산 선택(지금은 penguin_walk 하나만 번들, 다른 `.splatv`는 메타만 있음), 여러 오브젝트(렌더러는 8개까지 지원, 앱은 1개), 손으로 배치·회전, UI. 따라 걷기(#14)·E-2(#20·#21)는 보류(D82).
 4. 기기에서 더 보고 정할 값: `occluderBiasM`(0.03), 그림자 크기·세기, `lowPassPx2`. (깊이 단계 기본값은 켬으로 결정, 이슈 #49)
-5. iPhone AR 비교(소유자 결정 2026-12-08, Vision Pro 불필요): **#85** RealityKit S1 정지(iPhone에서 펭귄이 보임, 나머지 점검은 'iPhone 확인 순서') → S2 4D 관문(iPhone에서 움직임·정렬 확인) → 소유자 범위 확정(지금 여기) → **#87** iPhone Metal AR → **#88** 렌더 품질 후보 → **#89** 비교 측정과 문서.
+5. iPhone AR 비교(소유자 결정 2026-12-08, Vision Pro 불필요): **#85** RealityKit S1 정지(iPhone에서 펭귄이 보임, 나머지 점검은 'iPhone 확인 순서') → S2 4D 관문(iPhone에서 움직임·정렬 확인) → 소유자 범위 확정(완료) → **#87** iPhone Metal AR(1차 iPhone 확인됨. iPhone 확인 끝, PR #92 머지 대기) → **#88** 렌더 품질 후보(지금 여기) → **#89** 비교 측정과 문서.
+
+## iPhone Metal 확인 (이슈 #87)
+- **2026-12-09 00:00 실행(iPhone 15 Pro Max, iOS 27.2.1, Debug, 소유자 확인)**: 카메라 영상이 똑바르고 펭귄이 바닥 한 자리에 선다. 걷는다. 물건이 펭귄을 가린다. 발·그림자가 잘리는지, 여유 거리 5 cm와 10 cm의 차이는 눈으로 구분되지 않는다.
+  - 펭귄이 다른 곳에 다시 나타남: Motion을 바꾸기 0.4초 전에 ARKit 추적이 새로 시작돼 월드 원점이 바뀌었다(로그·CSV). 그때 프레임이 0.86초 비었다. 멈춘 원인은 모른다.
+  - R1로 돌아가면 펭귄이 없음: RealityKit 바닥 앵커가 추적이 정상이 된 뒤 5.5초까지 붙지 않았다(캡처 3장의 위치가 0).
+  - 고침(iPhone 미확인): 모든 모드가 AR 세션 하나와 자리 하나를 함께 쓴다. 추적이 새로 시작되면 자리를 버리고 바닥 평면에 다시 세운다. 앱을 나갔다 오면 ARKit이 원래 방을 10초 동안 찾는다.
+  - 기록: `out/iphone-2026-12-09/documents-m1/`
+- **2026-12-09 00:18 실행(같은 iPhone, Debug, 소유자 확인)**
+  - R1 ↔ M 전환: 펭귄이 같은 자리에 있다. 다른 앱에 갔다 오면 사라지거나 다른 곳에 나타났다 → 원인(방을 다시 찾기 직전에 자리를 버림)을 고침, iPhone 미확인.
+  - 사람 가림: 펭귄 뒤로 뻗은 손은 완전히 가려진다(visionOS에서는 안개처럼 흐리게 가려졌다). 앞에 둔 손은 따로 보고받지 않았다.
+  - 빛 맞춤: 방 불을 끄고 켜면 펭귄도 어두워졌다 밝아진다. 아주 가끔 깜박인다(원인 모름).
+  - 가림 비교: `LiDAR depth`가 `Room mesh`보다 경계가 잘 맞는다. 메시는 일부가 안 가려져 원근감이 깨진다 → **기본값 LiDAR depth 확정**.
+  - Place가 안 되거나 공중에 뜸: 가구 윗면을 바닥으로 받았다 → 바닥 높이에만 놓게 고침, iPhone 미확인.
+  - 그레인: 텍스처는 rgba16Float 256×256×10, 평균 0, 층 0\~8의 표준편차 0.016\~0.085, 층 9는 비어 있음. 세기는 캡처 두 번 모두 0. 어두운 방 결과는 아래 01:00 항목.
+  - 기록: `out/iphone-2026-12-09/documents-m2/`
+
+- **2026-12-09 00:35 실행(같은 iPhone, Debug)**: 'Place'를 눌러도 펭귄이 잘 안 보였다. 놓인 거리가 대부분 2.7\~3.7 m였다. 화면 가운데 선이 벽을 지나 닿은 먼 바닥에 놓았기 때문이다 → 보고 있는 면의 앞쪽 바닥, 가까운 거리에 놓게 고침(`PhonePlacement`, 맥 시험 5개). 다시 실행해 눈앞에 놓이는 것을 소유자가 확인했다. 앱 전환 뒤에는 ARKit이 매번 1\~2초 만에 원래 방을 다시 찾았다(로그). 기록: `out/iphone-2026-12-09/documents-m3/`
+
+- **2026-12-09 00:48 실행(같은 iPhone, Debug, 소유자 확인)**: 'Place'하면 바로 앞에 보인다. 다른 앱에 갔다 와도 같은 자리다. 펭귄 앞의 손이 펭귄을 가린다(손가락 사이 경계는 살짝 깨짐). 어두운 방에서 그레인을 켜면 펭귄이 점묘화처럼 자글자글하다. 그레인 세기는 어두울수록 올라가 1까지 간다(CSV). 기록: `out/iphone-2026-12-09/documents-m4/`
+
+- **2026-12-09 01:00 어두운 방 캡처(M 2장, R1 1장)**: 우리 그레인이 카메라 노이즈보다 13\~23배 강했고, 빛 보정이 +1 EV라 펭귄이 빛나 보였다 → 둘 다 고침(DESIGN 13절). **다시 실행해 소유자가 확인**: 불을 끄면 펭귄도 어두워지고, 점묘화 같은 느낌이 많이 사라졌다. 0.6 m 거리도 괜찮다. 설정 창은 절반 높이 시트에 배경 검정 35%다. 더 투명하게도 해 봤지만 소유자가 이 상태를 골랐다. 같은 장면의 R1 펭귄도 밝기가 어두운 방을 따라가지 않고, 배에서 잰 노이즈는 0.003이다. 'Place' 거리는 0.6 m로 줄였다(소유자 요청). 기록: `out/iphone-2026-12-09/documents-m5/`, `png-m5/`
+- **2026-12-10 멈춤과 고침(iPhone 미확인)**: #88 확인 중에 R1 ↔ M 전환 뒤 ARKit 새 프레임이 오지 않는 멈춤이 세 번 나왔다(19:23:44, 21:40:39, 22:00:05, iPhone 15 Pro Max, iOS 27.2.1, Debug). 세션 중단 로그는 없었고, 렌더러는 마지막 카메라 프레임을 계속 그렸다. 세 번째는 M → R1 전환 0.43초 뒤 R1 안에서 멈췄다. 세 번 모두 첫 전환에서는 멈추지 않았다. 누가 세션을 멈췄는지는 모른다.
+  - 1차 고침(`7c8f84f`): M·R2에서 프레임 시각이 1초 넘게 그대로이고 중단 알림이 없으면 같은 설정으로 `session.run`. **iPhone에서 효과 없음**: 22:00:07부터 3초마다 14번 다시 돌렸지만 프레임이 오지 않았다. R1의 `tracking.run`으로도 돌아오지 않았다.
+  - 2차 고침(iPhone 미확인): ① 모든 모드가 같은 ARKit 설정을 쓴다(메시·환경 텍스처·LiDAR 깊이·사람 분리를 설정에 따라 함께 켬). 모드를 바꿔도 ARKit을 재설정하지 않게 하려는 것이다. 세션을 돌릴 때마다 로그에 `session run: mesh=… depth=… people=… environment=…`가 남는다. ② 감시가 단계를 올린다: 1초 뒤 같은 설정으로 `run` → 3초 뒤 `pause` 후 `run` → 3초 뒤 추적을 새로 시작(`resetTracking`, 펭귄은 바닥이 잡히면 다시 선다), 그 뒤로는 3초마다 새로 시작. 로그 `AR frames stopped for … s without an interruption: <단계>`, 돌아오면 `AR frames came back after <단계>`.
+  - iPhone에서 볼 것: R1 ↔ M을 10번 넘게 바꿔도 멈추지 않는지. 멈추면 몇 초 안에 다시 움직이는지와 어느 단계에서 돌아왔는지(로그). M의 GPU·fps가 1차보다 나빠졌는지(M도 메시와 환경 텍스처를 돌린다). `AR session failed`가 찍히면 이 설정 조합을 기기가 받지 않는 것이다.
+  - 2차 결과(23:01, 소유자 확인): R1 ↔ M을 10번 넘게 바꿔 완전히 멈추지는 않았다. 같은 설정이었는데도 R1 → M 직후 두 번 멈췄고(설정 차이 가정은 약해짐), 두 번 다 같은 설정 `run`으로는 돌아오지 않고 `pause` 후 `run`에서 0.4초 만에 돌아왔다. 그 뒤 앱이 새 월드로 보고 펭귄을 다시 세워 위치가 바뀌었다. 카메라 좌표는 멈추기 전 자리 근처로 돌아왔다.
+  - 3차 고침(`d8815e5`): 효과가 없던 같은 설정 `run`을 빼고 1초 뒤 바로 `pause` 후 `run`. 이때 생기는 추적 재시작은 새 월드로 보지 않아 펭귄이 제자리에 남는다. 그래도 3초 안에 안 돌아오면 추적을 새로 시작한다. 같은 ARKit 설정은 유지한다(#89에서 두 모드의 ARKit 부하를 같게).
+  - 3차 결과(2026-12-10 23:21, 소유자 확인 '전과 비슷'): R1 → M 직후 한 번 멈췄고, 1.0초 뒤 `pause` 후 `run`, 0.47초 뒤 프레임이 돌아왔다. 새 월드로 보지 않아 펭귄을 다시 세우지 않았다. 재위치(relocalizing) 2.7초 동안 카메라 좌표가 크게 흔들렸다가 멈추기 전 자리 근처로 돌아왔다. 그동안 펭귄이 흔들려 보인다. 증거: `docs/evidence/issue-87/log-m6-freeze-recovery.txt`.
+  - 기록: `out/iphone-2026-12-10/documents-q1/`, `documents-q3/`, `documents-q4/`, `documents-q5/`
+
+**정리(2026-12-10)**: 기능 확인이 끝나 결과 표를 `docs/evidence/issue-87/README.md`에 옮겼다. PR #92가 머지되면 #87이 닫힌다. 녹화는 소유자 결정으로 #89로 옮겼다. #88에서 렌더 품질이 바뀔 수 있어, 비교 영상은 그 뒤에 조건(C1\~C5)을 갖춰 찍는다.
+
+**#89 녹화 초안**(그때 조건에 맞게 고친다): 화면 녹화를 켜고 'Hide'로 버튼을 숨긴다. Motion `A in place`. 같은 자리에서 `M Metal`로 한 번, `R1 RealityView`로 한 번, 같은 순서로 찍는다(각 1분).
+1. 'Place' 뒤 2 m까지 물러나 5초 멈춤 → 천천히 다가가 30 cm 앞까지 → 다시 2 m
+2. 펭귄 둘레를 반 바퀴
+3. 의자 뒤에 펭귄이 가려지는 쪽으로 이동
+4. 손을 펭귄 앞, 뒤로 5초씩
+5. 방 불 끄고 5초, 켜고 5초
 
 ## iPhone S2 확인 (이슈 #85 — 움직임 A·정렬 확인)
 - **2026-12-08 13:37 실행**: 정렬 시험(A)에서 `depth`·`distance` 모두 큰 판과 작은 사각형의 색이 늘 같다(소유자 확인). 수정 뒤 B → A 전환 1번, 멈추지 않음. 결과 표: `docs/evidence/issue-85/README.md`.

@@ -1,16 +1,21 @@
 import SwiftUI
 
-/// Every switch of the RealityKit checks (issue #85).
+/// Every switch of the RealityKit and Metal checks. What the Metal renderer does not use is disabled while it is on.
 struct SettingsView: View {
     @Bindable var model: ARModel
 
     var body: some View {
         Form {
-            FrameworkSection(model: model)
-            ContentSection(model: model)
-            SplatSection(settings: $model.settings)
-            WorldSection(settings: $model.settings)
+            Group {
+                FrameworkSection(model: model)
+                ContentSection(model: model)
+                WorldSection(settings: $model.settings, isMetal: model.framework == .metal)
+                SplatSection(settings: $model.settings)
+                    .disabled(model.framework == .metal)
+            }
+            .listRowBackground(Color.clear)
         }
+        .scrollContentBackground(.hidden)
     }
 }
 
@@ -49,10 +54,10 @@ private struct ContentSection: View {
             Picker("Copies", selection: $model.settings.copyCount) {
                 ForEach(ARSettings.copyCounts, id: \.self) { Text("\($0)") }
             }
-            .disabled(model.settings.motion != .still)
+            .disabled(model.settings.motion != .still || model.framework == .metal)
             Button("Find splat limit") { Task { await model.probeSplatLimit() } }
-                .disabled(model.isProbingSplatLimit)
-            Button("Back to floor anchor", action: model.returnToFloorAnchor)
+                .disabled(model.framework == .metal || model.isProbingSplatLimit)
+            Button("Back to floor plane", action: model.returnToFloorPlane)
         }
         .onAppear { time = model.settings.time }
     }
@@ -78,15 +83,27 @@ private struct SplatSection: View {
 
 private struct WorldSection: View {
     @Binding var settings: ARSettings
+    let isMetal: Bool
 
     var body: some View {
         Section("Real world") {
-            Toggle("Occlusion (LiDAR mesh)", isOn: $settings.isOcclusionOn)
-            Toggle("Grounding shadow", isOn: $settings.isShadowOn)
+            Toggle("Occlusion", isOn: $settings.isOcclusionOn)
+            Picker("Occlusion from", selection: $settings.occlusionSource) {
+                ForEach(ARSettings.OcclusionSource.allCases) { Text($0.rawValue) }
+            }
+            .disabled(!isMetal)
+            Picker("Occlusion margin", selection: $settings.occlusionBiasM) {
+                ForEach(ARSettings.occlusionBiasesM, id: \.self) { Text("\(Int(($0 * 100).rounded())) cm") }
+            }
+            .disabled(!isMetal)
             Toggle("People occlusion", isOn: $settings.isPersonOcclusionOn)
+            Toggle("Floor shadow", isOn: $settings.isShadowOn)
+            Toggle("Match room light", isOn: $settings.isLightMatchingOn)
+                .disabled(!isMetal)
+            Toggle("Hide camera image", isOn: $settings.isCameraImageHidden)
             Toggle("Camera grain", isOn: $settings.isGrainOn)
             Toggle("Motion blur", isOn: $settings.isMotionBlurOn)
-            Toggle("Hide camera image", isOn: $settings.isCameraImageHidden)
+                .disabled(isMetal)
         }
     }
 }

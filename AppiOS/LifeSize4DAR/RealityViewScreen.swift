@@ -8,14 +8,13 @@ struct RealityViewScreen: View {
     let model: ARModel
     let settings: ARSettings
     let isCapturing: Bool
-    @State private var stage: ARStage?
+    @State private var stage: RealityKitStage?
 
     var body: some View {
         RealityView { content in
-            let stage = model.makeStage(framework: .realityView, session: ARSession())
+            let stage = model.makeStage(framework: .realityView)
             content.camera = .spatialTracking
-            content.add(stage.floorAnchor)
-            content.add(stage.placedAnchor)
+            content.add(stage.worldAnchor)
             content.add(stage.backdropAnchor)
             stage.subscriptions = [
                 content.subscribe(to: GaussianSplatEvents.RenderingChanged.self) { model.renderingChanged($0) },
@@ -38,7 +37,7 @@ struct RealityViewScreen: View {
         var key: ARSettings.SessionKey
     }
 
-    private func apply(to content: inout RealityViewCameraContent, stage: ARStage) {
+    private func apply(to content: inout RealityViewCameraContent, stage: RealityKitStage) {
         content.renderingEffects.cameraGrain = settings.isGrainOn ? .enabled : .disabled
         content.renderingEffects.motionBlur = settings.isMotionBlurOn ? .enabled : .disabled
         content.renderingEffects.customPostProcessing = isCapturing ? .effect(CaptureEffect(store: model.captureStore)) : .none

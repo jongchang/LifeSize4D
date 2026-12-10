@@ -16,6 +16,8 @@ import UIKit
     private static let millisecondsPerSecond = 1000.0
     private static let frameRateWindowS = 1.0
     private static let captureTimeout = Duration.seconds(5)
+    /// How long ARKit may look for the old room after an interruption before it starts over.
+    private static let relocalizationTimeout = Duration.seconds(10)
 
     /// The framework on screen. Nil for a moment while switching, so that two AR sessions never run together.
     private(set) var framework: ARSettings.Framework?
@@ -30,7 +32,20 @@ import UIKit
     private(set) var isProbingSplatLimit = false
 
     @ObservationIgnored let captureStore = CaptureStore()
-    @ObservationIgnored private(set) var stage: ARStage?
+    /// One session for every framework: its world coordinates stay valid when the framework changes.
+    @ObservationIgnored let session = ARSession()
+    @ObservationIgnored private let sessionObserver = SessionObserver()
+    @ObservationIgnored private var relocalizationTimer: Task<Void, Never>?
+    /// Where the object stands in the world. Nil: on the next floor plane that ARKit finds.
+    @ObservationIgnored private var standingTransform: simd_float4x4?
+    /// False while ARKit starts or looks for the old room: its poses do not fit `standingTransform` then.
+    private var isWorldKnown: Bool {
+        switch session.currentFrame?.camera.trackingState {
+        case nil, .notAvailable, .limited(.initializing), .limited(.relocalizing): return false
+        default: return true
+        }
+    }
+    @ObservationIgnored private(set) var stage: (any ARStage)?
     @ObservationIgnored private let tracking = SpatialTrackingSession()
     @ObservationIgnored private var isTrackingRunning = false
     @ObservationIgnored private var penguin: SplatSource?
@@ -44,6 +59,8 @@ import UIKit
     @ObservationIgnored private var recorder: FrameRecorder?
     @ObservationIgnored private var pendingCaptureName: String?
     @ObservationIgnored private var frameTimes: [CFTimeInterval] = []
+    /// Runs the session again when its frames stop while the app draws (`FrameWatchdog`).
+    @ObservationIgnored private var frameWatchdog = FrameWatchdog()
 
     // MARK: - Life cycle
 
@@ -51,7 +68,10 @@ import UIKit
         guard framework == nil, stage == nil else { return }
         UIApplication.shared.isIdleTimerDisabled = true
         AppLog.write("launch \(AppFiles.buildDescription)")
-        AppLog.write(ARStage.supportSummary)
+        AppLog.write(ARSettings.supportSummary)
+        session.delegate = sessionObserver
+        sessionObserver.onWorldRestart = { [weak self] in self?.worldRestarted() }
+        sessionObserver.onRelocalizing = { [weak self] in self?.limitRelocalization() }
         do {
             let penguin = try SplatSource.penguin()
             self.penguin = penguin
@@ -63,7 +83,7 @@ import UIKit
         framework = .realityView
     }
 
-    /// Stops the current AR session first, then shows the other framework.
+    /// Takes the current framework off the screen first, then shows the other one.
     func switchFramework(to next: ARSettings.Framework) async {
         guard let current = framework, current != next else { return }
         recorder?.finish()
@@ -76,27 +96,49 @@ import UIKit
             await tracking.stop()
             isTrackingRunning = false
         }
-        stage?.session.pause()
         stage = nil
         framework = next
     }
 
-    /// Called when a framework view is created. Returns the stage it must add to its scene.
-    func makeStage(framework: ARSettings.Framework, session: ARSession) -> ARStage {
-        let stage = ARStage(framework: framework, session: session)
-        self.stage = stage
-        renderingStatus = "no event"
-        frameTimes = []
-        AppLog.write("framework \(framework.rawValue) | \(settings.summary)")
-        rebuildContent()
-        startRecording()
+    /// Called when a RealityKit view is created. Returns the stage it must add to its scene.
+    func makeStage(framework: ARSettings.Framework) -> RealityKitStage {
+        let stage = RealityKitStage(framework: framework)
+        begin(stage)
         return stage
     }
 
+    /// Called when the Metal view is created. Returns the stage that draws into it, or nil when Metal setup fails.
+    func makeMetalStage() -> MetalStage? {
+        do {
+            let stage = try MetalStage(session: session, captureStore: captureStore)
+            stage.onFrame = { [weak self] in self?.sceneUpdated(deltaTime: $0) }
+            stage.onDrawCall = { [weak self] in self?.restartStoppedFrames(clock: $0) }
+            begin(stage)
+            return stage
+        } catch {
+            report("Metal renderer failed to start: \(error)")
+            return nil
+        }
+    }
+
+    private func begin(_ stage: any ARStage) {
+        self.stage = stage
+        renderingStatus = stage.framework == .metal ? "own renderer" : "no event"
+        frameTimes = []
+        frameWatchdog = FrameWatchdog()
+        AppLog.write("framework \(stage.framework.rawValue) | \(settings.summary(for: stage.framework))")
+        rebuildContent()
+        startRecording()
+    }
+
     /// Runs (or re-runs) the AR session of `stage` with the current settings.
-    func runSession(of stage: ARStage) async {
-        let configuration = ARStage.makeConfiguration(settings: settings)
-        stage.session.run(configuration)
+    func runSession(of stage: any ARStage) async {
+        let configuration = settings.makeConfiguration()
+        session.run(configuration)
+        AppLog.write("session run: mesh=\(configuration.sceneReconstruction == .mesh) "
+                     + "depth=\(configuration.frameSemantics.contains(.smoothedSceneDepth)) "
+                     + "people=\(configuration.frameSemantics.contains(.personSegmentationWithDepth)) "
+                     + "environment=\(configuration.environmentTexturing == .automatic)")
         guard stage.framework == .realityView else { return }
         var sceneUnderstanding: Set<SpatialTrackingSession.Configuration.SceneUnderstandingCapability> = []
         if settings.isOcclusionOn { sceneUnderstanding.insert(.occlusion) }
@@ -104,7 +146,7 @@ import UIKit
         isTrackingRunning = true
         let unavailable = await tracking.run(.init(tracking: [.camera, .plane], sceneUnderstanding: sceneUnderstanding,
                                                    camera: .back),
-                                             session: stage.session, arConfiguration: configuration)
+                                             session: session, arConfiguration: configuration)
         let isUnavailableEmpty = unavailable.map { $0.anchor.isEmpty && $0.sceneUnderstanding.isEmpty } ?? true
         AppLog.write("tracking session: occlusion=\(settings.isOcclusionOn) shadow=\(settings.isShadowOn) "
                      + (isUnavailableEmpty ? "all available" : "unavailable \(String(describing: unavailable))"))
@@ -113,17 +155,72 @@ import UIKit
     // MARK: - Actions
 
     func place() {
-        guard let stage else { return }
-        if let point = stage.placeAtScreenCenter() {
-            report("placed at \(point)")
-        } else {
-            report("no floor in the middle of the screen")
+        guard isWorldKnown else {
+            report("ARKit is looking for the room: move the phone slowly around the old place")
+            return
+        }
+        guard let point = session.floorPointInView(), let eye = session.currentFrame?.camera.transform.position else {
+            report("no floor found yet: move the phone slowly over the floor")
+            return
+        }
+        stand(at: point)
+        let distance = simd_length(SIMD2(point.x - eye.x, point.z - eye.z))
+        report("placed \(String(format: "%.1f", distance)) m away")
+        AppLog.write("placed at \(point), eye \(eye)")
+    }
+
+    func returnToFloorPlane() { standingTransform = nil }
+
+    /// Stands the object at `point`, facing the camera.
+    private func stand(at point: SIMD3<Float>) {
+        guard let camera = session.currentFrame?.camera.transform else { return }
+        standingTransform = .standing(at: point, facing: camera.position)
+    }
+
+    private func worldRestarted() {
+        relocalizationTimer?.cancel()
+        standingTransform = nil
+        report("AR tracking started over: place the object again")
+    }
+
+    /// Tries to get the session's frames back when they have stopped, one step further each time (`FrameWatchdog`). The
+    /// first step keeps the world and the standing point; the last one starts a new world. RealityView mode is left out:
+    /// there `SpatialTrackingSession` runs the session.
+    private func restartStoppedFrames(clock: CFTimeInterval) {
+        guard let framework, framework != .realityView else { return }
+        let event = frameWatchdog.update(clock: clock, frameTimestamp: session.currentFrame?.timestamp,
+                                         isInterrupted: sessionObserver.isInterrupted)
+        switch event {
+        case nil:
+            return
+        case .recovered(let step):
+            AppLog.write("AR frames came back after \(step)")
+        case .retry(let step, let stalledS):
+            AppLog.write("AR frames stopped for \(String(format: "%.1f", stalledS)) s without an interruption: \(step)")
+            let configuration = settings.makeConfiguration()
+            switch step {
+            case .pauseAndRun:
+                sessionObserver.expectOwnRestart()
+                session.pause()
+                session.run(configuration)
+            case .restartTracking:
+                session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
+                worldRestarted()
+            }
         }
     }
 
-    func returnToFloorAnchor() {
-        stage?.returnToFloorAnchor()
-        report("back on the floor anchor")
+    /// Starts over when ARKit does not find the old room in time.
+    private func limitRelocalization() {
+        relocalizationTimer?.cancel()
+        relocalizationTimer = Task {
+            try? await Task.sleep(for: Self.relocalizationTimeout)
+            guard !Task.isCancelled, framework != nil, case .limited(.relocalizing) = session.currentFrame?.camera.trackingState else {
+                return
+            }
+            session.run(settings.makeConfiguration(), options: [.resetTracking, .removeExistingAnchors])
+            worldRestarted()
+        }
     }
 
     func capture() {
@@ -132,7 +229,7 @@ import UIKit
         var conditions = frameDescription()
         conditions["device"] = AppFiles.deviceDescription
         conditions["framework"] = framework.rawValue
-        conditions["settings"] = settings.summary
+        conditions["settings"] = settings.summary(for: framework)
         conditions["splats"] = splatCount
         let conditionsJSON = Self.json(conditions)
         captureStore.requestCapture(name: name) { [weak self] description in
@@ -150,7 +247,7 @@ import UIKit
             guard pendingCaptureName == name, captureStore.cancelCapture() else { return }
             pendingCaptureName = nil
             isCapturing = false
-            report("capture timed out: RealityKit did not run the post-process step")
+            report("capture timed out: no frame was taken")
         }
     }
 
@@ -191,7 +288,7 @@ import UIKit
         AppLog.write("RenderingChanged \(renderingStatus)")
     }
 
-    /// Called on every scene update.
+    /// Called on every RealityKit scene update and before every Metal frame.
     func sceneUpdated(deltaTime: TimeInterval) {
         let now = CACurrentMediaTime()
         frameTimes.append(now)
@@ -199,24 +296,33 @@ import UIKit
             framesPerSecond = Int((Double(frameTimes.count - 1) / (now - first)).rounded())
             frameTimes = [now]
         }
+        // Metal calls it on every draw call instead (`MetalStage.onDrawCall`), also when there is no AR frame.
+        if !(stage is MetalStage) { restartStoppedFrames(clock: now) }
+        let isWorldKnown = isWorldKnown
+        if standingTransform == nil, isWorldKnown, let point = session.floorPointInView() {
+            stand(at: point)
+            AppLog.write("standing on the floor at \(point)")
+        }
+        stage?.standingTransform = isWorldKnown ? standingTransform : nil
         updateMotion(clock: now)
         guard let recorder, let stage else { return }
-        recorder.append(clock: now, sceneDeltaTime: deltaTime, frame: stage.session.currentFrame, time: shownTime,
-                        splatCount: splatCount, renderingStatus: renderingStatus, liveSplats: liveSplats)
+        recorder.append(clock: now, sceneDeltaTime: deltaTime, frame: session.currentFrame, time: shownTime,
+                        splatCount: splatCount, renderingStatus: renderingStatus,
+                        costs: (stage as? MetalStage)?.costs ?? liveSplats?.costs ?? FrameCosts())
     }
 
     // MARK: - Private
 
     private func applyChange(from old: ARSettings) {
-        AppLog.write("settings | \(settings.summary)")
+        if let framework { AppLog.write("settings | \(settings.summary(for: framework))") }
+        (stage as? MetalStage)?.settings = settings
         if settings.resourceKey != old.resourceKey || settings.isShadowOn != old.isShadowOn { rebuildContent() }
         startRecording()
     }
 
-    /// Shows new splats for the current settings. The log lines tell how far it got if the app ever stops here.
+    /// Shows new splats for the current settings.
     private func rebuildContent() {
-        guard let stage else { return }
-        liveSplats = nil        // first: no update may run while the content changes
+        liveSplats = nil        // first: no update may run while the content or the framework changes
         sortMarker = nil
         extraEntity?.removeFromParent()
         extraEntity = nil
@@ -224,6 +330,23 @@ import UIKit
         if settings.motion != .still { playback = Playback(mode: playback.mode, durationS: playback.durationS) }
         shownTime = settings.motion == .still ? settings.time : 0
         splatCount = 0
+        if let stage = stage as? RealityKitStage { rebuildContent(of: stage) }
+        if let stage = stage as? MetalStage { rebuildContent(of: stage) }
+    }
+
+    private func rebuildContent(of stage: MetalStage) {
+        let source = settings.content == .penguin ? penguin : settings.content == .sortTest ? sortTest : nil
+        stage.settings = settings
+        do {
+            try stage.show(source)
+            splatCount = source?.asset.count ?? 0
+        } catch {
+            report("splat buffers failed: \(error)")
+        }
+    }
+
+    /// The log lines tell how far it got if the app ever stops here.
+    private func rebuildContent(of stage: RealityKitStage) {
         AppLog.write("rebuild: old content stopped")
 
         let splats = stage.splatEntity
@@ -251,7 +374,7 @@ import UIKit
 
     /// Adds the meshes that go with the content (sort marker, color references). Returns the 4D source of the content,
     /// or nil when it has none.
-    private func showExtras(on stage: ARStage) -> SplatSource? {
+    private func showExtras(on stage: RealityKitStage) -> SplatSource? {
         let extra: Entity?
         let source: SplatSource?
         switch settings.content {
@@ -271,6 +394,10 @@ import UIKit
 
     /// Advances the 4D clock and the splats, and points the sort marker at the nearer patch.
     private func updateMotion(clock: CFTimeInterval) {
+        if let stage = stage as? MetalStage {
+            if settings.motion != .still { shownTime = playback.advance(to: clock) }
+            stage.time = shownTime
+        }
         if let liveSplats {
             shownTime = playback.advance(to: clock)
             do {
@@ -280,8 +407,8 @@ import UIKit
                 report("splat update failed, motion stopped: \(error)")
             }
         }
-        if let sortMarker, let stage, let camera = stage.session.currentFrame?.camera.transform.columns.3 {
-            let eye = stage.standingPoint.convert(position: SIMD3(camera.x, camera.y, camera.z), from: nil)
+        if let sortMarker, let stage = stage as? RealityKitStage, let camera = session.currentFrame?.camera.transform {
+            let eye = stage.standingPoint.convert(position: camera.position, from: nil)
             sortMarker.update(eye: eye, time: shownTime)
         }
     }
@@ -289,7 +416,7 @@ import UIKit
     /// Starts a new frame CSV. Called for every change, so that one file has one set of conditions.
     private func startRecording() {
         recorder?.finish()
-        recorder = framework.map { FrameRecorder(header: "\(AppFiles.buildDescription) | \($0.rawValue) | \(settings.summary)") }
+        recorder = framework.map { FrameRecorder(header: "\(AppFiles.buildDescription) | \($0.rawValue) | \(settings.summary(for: $0))") }
     }
 
     /// Only the capture still waited for changes the state; one that finishes after a framework switch is only logged.
@@ -313,20 +440,19 @@ import UIKit
         AppLog.write(text)
     }
 
-    /// Camera pose and light of the latest AR frame. RealityKit may draw a frame next to it, so compare pixels with
-    /// this pose only when the phone stands still.
+    /// Camera pose and light of the latest AR frame. The captured frame is drawn a little later, so compare pixels with
+    /// this pose only when the phone stands still. A Metal capture also has the exact values ("drawn").
     private func frameDescription() -> [String: Any] {
-        guard let frame = stage?.session.currentFrame, let stage else { return [:] }
-        func values(_ matrix: simd_float4x4) -> [Float] { (0..<4).flatMap { column in (0..<4).map { matrix[column][$0] } } }
+        guard let frame = session.currentFrame else { return [:] }
         let intrinsics = frame.camera.intrinsics
         var description: [String: Any] = [
             "t": shownTime,
             "arTimestamp": frame.timestamp,
-            "cameraTransform": values(frame.camera.transform),
+            "cameraTransform": frame.camera.transform.values,
             "cameraIntrinsics": (0..<3).flatMap { column in (0..<3).map { intrinsics[column][$0] } },
             "imageResolution": [frame.camera.imageResolution.width, frame.camera.imageResolution.height],
-            "standingPoint": values(stage.standingPoint.transformMatrix(relativeTo: nil)),
         ]
+        if let standingTransform { description["standingPoint"] = standingTransform.values }
         if let light = frame.lightEstimate {
             description["ambientIntensity"] = light.ambientIntensity
             description["ambientColorTemperature"] = light.ambientColorTemperature

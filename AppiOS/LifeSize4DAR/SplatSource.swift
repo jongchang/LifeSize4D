@@ -11,6 +11,8 @@ import SplatCore
     /// Distance between copies in the splat load check.
     private static let copySpacingM: Float = 0.8
     private static let copiesPerRow = 4
+    /// Contact shadow radius, the same as in the visionOS app: twice the RMS footprint.
+    private static let shadowRadiusPerFootprint: Float = 2
 
     /// File space -> standing point: +y up, +z forward, feet at y = 0, meters.
     let groundedTransform: simd_float4x4
@@ -19,10 +21,12 @@ import SplatCore
     /// For `makeArrays`, which waits for the GPU.
     private let arrayQueue: MTLCommandQueue
     let meta: AssetMeta?
-    private let asset: SplatvAsset
+    let asset: SplatvAsset
+    /// Radius of the contact shadow the Metal renderer draws. Nil: no shadow.
+    let shadowRadiusM: Float?
     private let exporter: SplatAttributeExporter
 
-    private init(asset: SplatvAsset, meta: AssetMeta?, groundedTransform: simd_float4x4) throws {
+    private init(asset: SplatvAsset, meta: AssetMeta?, groundedTransform: simd_float4x4, shadowRadiusM: Float?) throws {
         guard let device = MTLCreateSystemDefaultDevice(), let updateQueue = device.makeCommandQueue(),
               let arrayQueue = device.makeCommandQueue() else {
             throw SourceError.metalUnavailable
@@ -30,6 +34,7 @@ import SplatCore
         self.asset = asset
         self.meta = meta
         self.groundedTransform = groundedTransform
+        self.shadowRadiusM = shadowRadiusM
         self.updateQueue = updateQueue
         self.arrayQueue = arrayQueue
         exporter = try SplatAttributeExporter(device: device, asset: asset)
@@ -43,12 +48,13 @@ import SplatCore
         let asset = try SplatvAsset(url: url)
         let grounding = GroundingInfo.compute(asset: asset, axis: AxisConvention(meta: meta), solidOpacity: true)
         let heightM = meta.realHeightM.map(Float.init) ?? defaultHeightM
-        return try SplatSource(asset: asset, meta: meta, groundedTransform: grounding.groundedTransform(realHeightM: heightM))
+        return try SplatSource(asset: asset, meta: meta, groundedTransform: grounding.groundedTransform(realHeightM: heightM),
+                               shadowRadiusM: grounding.footprintRMS * grounding.scale(realHeightM: heightM) * shadowRadiusPerFootprint)
     }
 
     /// Two patches that swap places (`SortTestAsset`).
     static func sortTest() throws -> SplatSource {
-        try SplatSource(asset: SortTestAsset.make(), meta: nil, groundedTransform: matrix_identity_float4x4)
+        try SplatSource(asset: SortTestAsset.make(), meta: nil, groundedTransform: matrix_identity_float4x4, shadowRadiusM: nil)
     }
 
     /// Encodes the evaluation at `time` into `outputs`. Solid, like the visionOS app: the file's temporal opacity is one

@@ -1,0 +1,60 @@
+20261209-004812-221 launch iPhone16,2 iOS 27.2.1 Debug debugger
+20261209-004812-223 AR support: mesh=true smoothedSceneDepth=true personSegmentationWithDepth=true both=true
+20261209-004812-895 framework R1 RealityView | content=Penguin motion=still t=0.0 occlusion=true shadow=true person=true grain=true cameraHidden=false copies=1 sorting=depth projection=tangential color=sRGB motionBlur=true
+20261209-004812-895 rebuild: old content stopped
+20261209-004812-897 rebuild: buffers filled
+20261209-004812-897 rebuild: done, splats 60091
+20261209-004812-951 tracking session: occlusion=true shadow=true all available
+20261209-004813-529 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261209-004814-349 tracking normal
+20261209-004818-097 standing on the floor at SIMD3<Float>(-0.0019446332, -1.0240138, -0.88108015)
+20261209-004832-735 placed 1.2 m away
+20261209-004832-735 placed at SIMD3<Float>(-0.5660907, -1.028833, -0.89904404), eye SIMD3<Float>(-0.036977198, -0.025757559, 0.15483046)
+20261209-004902-872 placed 0.6 m away
+20261209-004902-873 placed at SIMD3<Float>(-0.1857783, -1.0313863, -0.4244308), eye SIMD3<Float>(-0.03645058, -0.16443741, 0.11311256)
+20261209-004905-306 placed 1.2 m away
+20261209-004905-306 placed at SIMD3<Float>(-0.48038873, -1.0305697, -0.9444694), eye SIMD3<Float>(-0.04846597, -0.044219144, 0.20081611)
+20261209-004922-542 placed 0.5 m away
+20261209-004922-542 placed at SIMD3<Float>(0.050010912, -1.0311122, -0.2280727), eye SIMD3<Float>(-0.041433737, -0.06748925, 0.26349404)
+20261209-004925-243 placed 1.2 m away
+20261209-004925-244 placed at SIMD3<Float>(-0.9397237, -1.0312635, -0.5851377), eye SIMD3<Float>(-0.13106406, -0.0460784, 0.2631599)
+20261209-004952-113 framework M Metal | content=Penguin motion=still t=0.0 occlusion=true shadow=true person=true grain=true cameraHidden=false occlusionSource=depth occlusionBiasM=0.05 lightMatching=true
+20261209-004952-120 Metal view 1290x2796 px
+20261209-004952-222 camera image 1920x1440 420f, depth map 256x192 fdep
+20261209-004954-450 placed 1.2 m away
+20261209-004954-451 placed at SIMD3<Float>(-0.5410253, -1.034339, -0.9109058), eye SIMD3<Float>(-0.072639465, -0.018407404, 0.189526)
+20261209-005003-192 AR session interrupted
+20261209-005006-392 AR session interruption ended
+20261209-005006-519 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261209-005007-310 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.relocalizing)
+20261209-005008-510 tracking normal
+20261209-005011-886 placed 1.2 m away
+20261209-005011-887 placed at SIMD3<Float>(-0.88426185, -1.031177, -0.7488861), eye SIMD3<Float>(-0.1393772, -0.038203485, 0.22071522)
+20261209-005014-413 AR session interrupted
+20261209-005017-046 AR session interruption ended
+20261209-005017-191 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261209-005018-125 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.relocalizing)
+20261209-005019-221 tracking normal
+20261209-005023-376 placed 0.5 m away
+20261209-005023-376 placed at SIMD3<Float>(0.14623643, -1.023845, -0.21506554), eye SIMD3<Float>(-0.034659073, -0.024653073, 0.25106412)
+20261209-005025-981 AR session interrupted
+20261209-005029-093 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261209-005029-093 AR session interruption ended
+20261209-005030-139 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.relocalizing)
+20261209-005032-107 tracking normal
+20261209-005133-808 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.insufficientFeatures)
+20261209-005156-262 tracking normal
+20261209-005218-433 settings | content=Penguin motion=still t=0.0 occlusion=true shadow=true person=true grain=false cameraHidden=false occlusionSource=depth occlusionBiasM=0.05 lightMatching=true
+20261209-005218-984 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261209-005219-890 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.relocalizing)
+20261209-005227-921 settings | content=Penguin motion=still t=0.0 occlusion=true shadow=true person=true grain=true cameraHidden=false occlusionSource=depth occlusionBiasM=0.05 lightMatching=true
+20261209-005229-914 AR tracking started over: place the object again
+20261209-005229-964 tracking normal
+20261209-005229-967 standing on the floor at SIMD3<Float>(0.40530258, -0.75072944, -0.45838282)
+20261209-005231-607 settings | content=Penguin motion=still t=0.0 occlusion=true shadow=true person=true grain=true cameraHidden=true occlusionSource=depth occlusionBiasM=0.05 lightMatching=true
+20261209-005239-448 settings | content=Penguin motion=still t=0.0 occlusion=true shadow=true person=true grain=false cameraHidden=true occlusionSource=depth occlusionBiasM=0.05 lightMatching=true
+20261209-005242-409 settings | content=Penguin motion=still t=0.0 occlusion=true shadow=true person=true grain=true cameraHidden=true occlusionSource=depth occlusionBiasM=0.05 lightMatching=true
+20261209-005244-883 settings | content=Penguin motion=still t=0.0 occlusion=true shadow=true person=true grain=false cameraHidden=true occlusionSource=depth occlusionBiasM=0.05 lightMatching=true
+20261209-005254-759 settings | content=Penguin motion=still t=0.0 occlusion=true shadow=true person=true grain=false cameraHidden=false occlusionSource=depth occlusionBiasM=0.05 lightMatching=true
+20261209-005312-944 settings | content=Penguin motion=still t=0.0 occlusion=true shadow=true person=true grain=true cameraHidden=false occlusionSource=depth occlusionBiasM=0.05 lightMatching=true
+20261209-005319-822 AR session interrupted

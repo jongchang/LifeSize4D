@@ -1,12 +1,14 @@
 import CoreGraphics
 import RealityKit
 
-/// Every switch of the RealityKit checks (issue #85). A change is written to the log, so a screen recording can be matched to it.
+/// Every switch of the RealityKit and Metal checks (issues #85 and #87). A change is written to the log, so a screen recording
+/// can be matched to it.
 struct ARSettings: Equatable {
-    /// Which RealityKit view draws the scene.
+    /// What draws the scene: one of two RealityKit views, or our Metal renderer.
     enum Framework: String, CaseIterable, Identifiable {
         case realityView = "R1 RealityView"
         case arView = "R2 ARView"
+        case metal = "M Metal"
         var id: Self { self }
     }
 
@@ -17,7 +19,8 @@ struct ARSettings: Equatable {
         var id: Self { self }
     }
 
-    /// How a new t reaches RealityKit. All but `still` evaluate the splats on the GPU on every scene update.
+    /// How a new t reaches RealityKit. All but `still` evaluate the splats on the GPU on every scene update. For the Metal
+    /// renderer they are all the same: it evaluates every frame anyway.
     enum Motion: String, CaseIterable, Identifiable {
         case still = "Still"
         /// Writes into the same buffers (`LowLevelBuffer.replace`). The component is not touched.
@@ -49,7 +52,17 @@ struct ARSettings: Equatable {
         var colorSpaceName: CFString { isLinear ? CGColorSpace.linearSRGB : CGColorSpace.sRGB }
     }
 
+    /// What hides the splats in the Metal renderer.
+    enum OcclusionSource: String, CaseIterable, Identifiable {
+        /// The LiDAR depth image of the frame (256x192).
+        case depth = "LiDAR depth"
+        /// The room mesh that ARKit builds up over time.
+        case mesh = "Room mesh"
+        var id: Self { self }
+    }
+
     static let copyCounts = [1, 2, 4, 8, 16]
+    static let occlusionBiasesM: [Float] = [0, 0.03, 0.05, 0.1]
 
     var content = Content.penguin
     var motion = Motion.still
@@ -65,8 +78,14 @@ struct ARSettings: Equatable {
 
     // Blending with the real world.
     var isOcclusionOn = true
+    /// Metal only. RealityKit always uses the room mesh.
+    var occlusionSource = OcclusionSource.depth
+    /// Metal only: how far the real world is pushed back, so that measurement noise does not cut off the feet.
+    var occlusionBiasM: Float = 0.05
     var isShadowOn = true
     var isPersonOcclusionOn = true
+    /// Metal only: exposure and white balance follow ARKit's light estimate.
+    var isLightMatchingOn = true
     var isGrainOn = true
     var isMotionBlurOn = true
     /// Black instead of the camera image, to separate the virtual layer.
@@ -90,19 +109,22 @@ struct ARSettings: Equatable {
 
     /// The part that needs the AR session to run again when it changes.
     var sessionKey: SessionKey {
-        SessionKey(isOcclusionOn: isOcclusionOn, isShadowOn: isShadowOn, isPersonOcclusionOn: isPersonOcclusionOn)
+        SessionKey(isOcclusionOn: isOcclusionOn, occlusionSource: occlusionSource, isShadowOn: isShadowOn, isPersonOcclusionOn: isPersonOcclusionOn)
     }
 
     struct SessionKey: Equatable {
         var isOcclusionOn: Bool
+        var occlusionSource: OcclusionSource
         var isShadowOn: Bool
         var isPersonOcclusionOn: Bool
     }
 
-    /// One line for the log, the CSV header and the capture metadata.
-    var summary: String {
-        "content=\(content.rawValue) motion=\(motion) t=\(time) copies=\(copyCount) sorting=\(sorting) projection=\(projection) "
-            + "color=\(colorEncoding) occlusion=\(isOcclusionOn) shadow=\(isShadowOn) person=\(isPersonOcclusionOn) "
-            + "grain=\(isGrainOn) motionBlur=\(isMotionBlurOn) cameraHidden=\(isCameraImageHidden)"
+    /// One line for the log, the CSV header and the capture metadata, with the switches that `framework` uses.
+    func summary(for framework: Framework) -> String {
+        let shared = "content=\(content.rawValue) motion=\(motion) t=\(time) occlusion=\(isOcclusionOn) shadow=\(isShadowOn) "
+            + "person=\(isPersonOcclusionOn) grain=\(isGrainOn) cameraHidden=\(isCameraImageHidden)"
+        guard framework != .metal else { return "\(shared) occlusionSource=\(occlusionSource) occlusionBiasM=\(occlusionBiasM) lightMatching=\(isLightMatchingOn)" }
+        return "\(shared) copies=\(copyCount) sorting=\(sorting) projection=\(projection) color=\(colorEncoding) "
+            + "motionBlur=\(isMotionBlurOn)"
     }
 }

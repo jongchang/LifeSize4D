@@ -6,6 +6,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ## [Unreleased]
 
 ### Added
+- iPhone AR 앱에 우리 Metal 렌더러 모드 'M Metal'(이슈 #87 1차): 카메라 영상 위에 같은 펭귄을 같은 시계로 그리고, LiDAR 깊이로 가리며, 접촉 그림자를 깐다. 배치·캡처·CSV는 RealityKit 모드와 함께 쓴다. 카메라 배경은 `SplatCore`의 `CameraBackground`이고 맥 단위 테스트로 색·회전·가림을 확인했다. iPhone 15 Pro Max에서 펭귄이 바닥에 서서 걷고 물건에 가려지는 것을 확인. 모든 모드가 AR 세션과 자리를 함께 써서 모드를 바꿔도 펭귄이 같은 곳에 남게 했다. 2차로 사람 가림, 방 빛에 맞춘 노출·색온도, 재구성 메시 가림 선택, 카메라 그레인을 더했다. iPhone에서 모드 전환 때 자리 유지, 빛 맞춤, LiDAR 깊이 가림이 메시보다 나은 것을 확인
 - iPhone AR 앱에 매 프레임 4D 갱신(이슈 #85 S2): 같은 버퍼 제자리 갱신과 매 프레임 리소스 재생성을 'Motion'으로 고른다. 정렬이 현재 위치를 따라오는지 보는 'Sort test' 장면, CSV에 갱신 CPU·GPU 시간. iPhone 15 Pro Max에서 제자리 갱신으로 펭귄이 걷고 정렬이 따라오는 것을 확인(`docs/evidence/issue-85/`)
 - iPhone AR 앱 `AppiOS/`(이슈 #85 S1, 별도 Xcode 프로젝트, iOS 27): 실제 바닥에 실제 크기로 선 펭귄(t 고정)을 RealityKit `GaussianSplatComponent`로 그린다. RealityView ↔ ARView 전환, 가림·그림자·사람 가림·그레인·모션 블러·정렬·투영·색 전달 스위치, 색 비교판, 캡처·프레임 CSV·로그 저장. iPhone 15 Pro Max에서 펭귄이 보이는 것까지 확인
 - `SplatAttributeExporter`(이슈 #85): 시각 t의 위치·크기·회전·불투명도를 우리 렌더러와 같은 4D 식으로 계산해 배열로 낸다. 하네스 출력은 main과 바이트 동일. `tools/verify.sh --ios`, `tools/ios_capture_to_png.py`
@@ -21,9 +22,11 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춘다(이슈 #82): '빌드 및 검증'(실행 명령·서명 안내)을 검증 층과 근거 링크만 적은 '검증 방법'으로 바꾸고, README에만 있던 실행 형태 2개(앱 번들 자산으로 `g1_check.sh`·하네스 실행)는 HANDOFF '실행 방법'으로 옮겼다. 출처 절의 담당 구분·권리 해명 줄을 출처 한 줄로 바꾸고, 사실과 달랐던 '개발자 팀 설정 미포함' 문장을 뺐다. HANDOFF 서명 항목을 실제 설정(소유자 자동 서명)에 맞추고, CLAUDE.md·AGENTS.md에 공통 규칙 13·14 안내를 넣었다
 
 ### Fixed
+- iPhone 앱 `M Metal`(Codex 교차 리뷰): 프레임 멈춤 감시를 그리기 호출마다 먼저 돌린다. 전에는 AR 프레임이 아예 없으면(`currentFrame`이 nil) 감시 전에 그리기가 끝나, 첫 프레임이 오지 않는 멈춤은 되살리지 못했다. iPhone 미확인(빌드만)
 - iPhone 앱 매 프레임 갱신(Codex 교차 리뷰): 컴퓨트 인코더를 먼저 만들고 RealityKit 버퍼를 교체한다(`LowLevelBuffer.replace(using:)`). 교체 버퍼는 초기화되지 않은 채로 넘어오므로, 전에는 인코더 생성이 실패하면 빈 버퍼가 보일 수 있었다. Apple 예제와 같은 순서다. iPhone 미확인(빌드만)
 - iPhone 앱 자체 리뷰(`/code-review high`, 소유자 실행 2026-12-11): 캡처 변환 도구가 앱이 저장하는 `rg11b10Float`도 읽고, 캡처 하나를 못 바꿔도 나머지를 계속 바꾸며, 빠진 파일의 이유(`skipped`·`errors`)를 출력한다. 'Find splat limit'은 배열을 메인 스레드 밖에서 만들고, 남은 메모리보다 큰 단계 전에 멈추며, 단계마다 시간과 남은 메모리를 로그에 남긴다. 화면 복사용 blit 인코더를 못 만들면 로그를 남긴다. iPhone 미확인(빌드·도구 테스트만)
 - iPhone 앱 캡처(Codex 교차 리뷰): 복사 준비(버퍼·blit 인코더)가 실패했거나 GPU 복사가 끝나지 않았거나 raw 파일 쓰기가 실패하면 그 파일을 JSON에서 빼고 `errors`에 이유를 적으며 '캡처 실패'로 알린다. 전에는 실패해도 '저장됨'이었다. 모드를 바꾼 뒤 늦게 끝난 이전 캡처는 로그만 남기고 새 캡처의 상태를 바꾸지 않는다. iPhone 미확인(빌드만)
+- iPhone 앱: R1 ↔ M 전환 뒤 ARKit 프레임이 오지 않아 카메라 영상이 멈추던 문제(2026-12-10 세 번). 모든 모드가 같은 ARKit 설정을 쓴다. M·R2에서 프레임 시각이 1초 넘게 그대로이고 중단 알림이 없으면 `pause` 후 `run`, 그래도 안 되면 추적을 새로 시작한다(`FrameWatchdog`, 단위 테스트 7개). `pause` 후 `run`은 iPhone에서 두 번 다 0.4초 만에 프레임을 되살렸다. 그 뒤 펭귄을 다시 세우지 않고 제자리에 둔다(iPhone에서 한 번 확인, 0.47초에 되살림). 같은 설정 `run`은 16번 모두 효과가 없어 뺐다. 프레임 CSV의 `String(format:)` 인수를 Double로 명시했다(iOS 27 형식 경고, 기기 미확인)
 - 문서: 확인되지 않은 'RealityKit은 정적 버퍼만 지원' 주장을 바로잡는다(이슈 #84). README에서 RealityKit과 비교하는 문장과 코드에 쓰지 않은 Apple 샘플 *Gaussian splats on visionOS*를 빼고, DESIGN·BRIEF·ai-log-before-git에는 원문을 남긴 채 2026-12-08 정정 메모를 붙인다. RealityKit 경로는 미시험이다(이슈 #85)
 
 ## [1.0.0] - 2026-12-05

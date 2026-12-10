@@ -103,6 +103,15 @@ public enum SplatMath {
                       SIMD4(0, 0, near, 0))
     }
 
+    /// The same image as `projection`, with the depth of `reverseZProjection(focalPx:sizePx:near:)`. For projections made
+    /// elsewhere (ARKit), whose depth convention then does not matter.
+    public static func reverseZProjection(imageOf projection: simd_float4x4, near: Float) -> simd_float4x4 {
+        var result = projection
+        for column in 0..<3 { result[column].z = 0 }
+        result[3].z = near
+        return result
+    }
+
     /// View matrix from a camera given in the web viewer's convention: `rotation` columns are the
     /// camera's x (right), y (down), z (forward) axes in world space.
     public static func viewMatrixFromOpenCVCamera(rotation r: simd_float3x3, position p: SIMD3<Float>) -> simd_float4x4 {
