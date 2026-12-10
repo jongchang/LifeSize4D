@@ -41,6 +41,7 @@
 - 먼 거리(10 m 넘게)에서 2D Mip filter의 차이.
 - R1 Floor shadow가 보이지 않는 이유.
 - 0.75 / 30으로 몇 분 동안 켜 두었을 때의 발열(02:14 실행의 0.75 / 30 구간은 이미 `serious`에서 시작했다).
+- GPU p50이 얼마나 정확한지. CSV의 GPU 시간은 행마다 '가장 최근에 끝난 command buffer' 값을 적은 것이라, 같은 값이 여러 행에 반복되거나 빠질 수 있다(Codex 교차 리뷰 🟡, #94). 그 때문에 중앙값이 얼마나 달라지는지는 확인하지 않았다.
 - Xcode로 Release를 실행하면 디버거가 붙는 동안 앱이 70초 멈췄다(`log-release.txt` 첫 부분). 이유는 모른다. 측정에는 쓰지 않았다.
 
 원래 로그·CSV는 `out/iphone-2026-12-10/documents-q6/`, `out/iphone-2026-12-11/documents-r1/`·`documents-r3/`에 있다. 이번에는 화면 캡처를 찍지 않았다.
