@@ -118,7 +118,14 @@ def linear_to_srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(c, 1 / 2.4) - 0.055)
 
 
-def render(d, t, R, position, fx, fy, W, H, color="gamma", sort="eval", stats=None, solid=False):
+# Variance of the 2D Mip filter in pixels^2 (Mip-Splatting section 6.1), kMipFilterVariancePx2 in SplatShaders.metal.
+# cov2d below is 4x the covariance of the drawn Gaussian (Vrk = 4 Sigma, pixel offset = corner * axis / 2).
+MIP_FILTER_VARIANCE_PX2 = 0.1
+VRK_SCALE = 4.0
+
+
+def render(d, t, R, position, fx, fy, W, H, color="gamma", sort="eval", stats=None, solid=False, mip_filter=False,
+           tangent=False):
     pos, rot, topacity = eval_time(d, t)
     if solid:  # app mode for assets with uniform trbf: no temporal fade (padding entries stay hidden)
         topacity = np.where(d["trbf_scale"] > 0, 1.0, 0.0)
@@ -163,6 +170,12 @@ def render(d, t, R, position, fx, fy, W, H, color="gamma", sort="eval", stats=No
         T = J @ Wm  # (n,2,3)
         cov2d = T @ Vrk @ np.transpose(T, (0, 2, 1))
         a, b, dd = cov2d[:, 0, 0], cov2d[:, 0, 1], cov2d[:, 1, 1]
+        mip_scale = np.ones(n)
+        if mip_filter:  # Mip-Splatting eq. 10: wider by the filter, fainter by sqrt(det before / det after)
+            det_before = a * dd - b * b
+            a = a + VRK_SCALE * MIP_FILTER_VARIANCE_PX2
+            dd = dd + VRK_SCALE * MIP_FILTER_VARIANCE_PX2
+            mip_scale = np.sqrt(np.maximum(det_before, 0.0) / (a * dd - b * b))
         mid = (a + dd) / 2
         radius = np.hypot((a - dd) / 2, b)
         lam1, lam2 = mid + radius, mid - radius
@@ -178,10 +191,15 @@ def render(d, t, R, position, fx, fy, W, H, color="gamma", sort="eval", stats=No
         ndc_x = clip_x / clip_w
         ndc_y = clip_y / clip_w
 
+    if tangent:
+        plane = tangent_planes(cam, Wm @ Vrk @ Wm.T, fx, fy, W, H, mip_filter)
+        keep &= plane["ok"]
+        mip_scale = plane["mip_scale"]
+
     rgb = d["rgba"][:, :3]
     if color == "linear":
         rgb = srgb_to_linear(rgb)
-    vcolor = np.concatenate([rgb, (d["rgba"][:, 3] * topacity)[:, None]], axis=1) * fade[:, None]
+    vcolor = np.concatenate([rgb, (d["rgba"][:, 3] * topacity * mip_scale)[:, None]], axis=1) * fade[:, None]
 
     # pixel-space center and half-axes (image y down). pixel offset = corner * axis / 2.
     cx = (ndc_x + 1) * 0.5 * W
@@ -203,6 +221,28 @@ def render(d, t, R, position, fx, fy, W, H, color="gamma", sort="eval", stats=No
     fb = np.zeros((H, W, 4), dtype=np.float64)
     drawn = 0
     for i in idx:
+        if tangent:
+            x0, x1, y0, y1 = plane["box"][i]
+            x0, x1, y0, y1 = max(x0, 0), min(x1, W), max(y0, 0), min(y1, H)
+            if x0 >= x1 or y0 >= y1:
+                continue
+            rx = ((np.arange(x0, x1) + 0.5 - W / 2) / fx)[None, :]
+            ry = ((np.arange(y0, y1) + 0.5 - H / 2) / fy)[:, None]
+            n_, u_, v_, k = plane["n"][i], plane["u"][i], plane["v"][i], plane["conic"][i]
+            dot_n = n_[0] * rx + n_[1] * ry + n_[2]
+            qx = (u_[0] * rx + u_[1] * ry + u_[2]) / dot_n
+            qy = (v_[0] * rx + v_[1] * ry + v_[2]) / dot_n
+            A = -(k[0] * qx * qx + 2 * k[1] * qx * qy + k[2] * qy * qy)
+            mask = A >= -4.0
+            if not mask.any():
+                continue
+            B = np.where(mask, np.exp(A) * vcolor[i, 3], 0.0)
+            dst = fb[y0:y1, x0:x1]
+            one_minus_da = 1.0 - dst[..., 3]
+            dst[..., :3] += (one_minus_da * B)[..., None] * vcolor[i, :3]
+            dst[..., 3] += one_minus_da * B
+            drawn += 1
+            continue
         u, v = ax1[i], ax2[i]
         ex = 2 * (abs(u[0]) + abs(v[0]))
         ey = 2 * (abs(u[1]) + abs(v[1]))
@@ -236,6 +276,62 @@ def render(d, t, R, position, fx, fy, W, H, color="gamma", sort="eval", stats=No
     return fb
 
 
+def tangent_planes(cam, view_cov, fx, fy, W, H, mip_filter):
+    """Tangent-plane projection (issue #88 T1, splatVertexTangent in SplatShaders.metal; Huang et al. 2024 eq. 12-17).
+    Camera space here is x right, y down, z forward. Returns per splat: unit center direction n, plane basis u, v,
+    conic = 2 C^-1 (C = Vrk-scaled covariance in the plane), opacity factor of the Mip filter, pixel box, ok."""
+    n_count = cam.shape[0]
+    dist = np.linalg.norm(cam, axis=1)
+    n = cam / dist[:, None]
+    helper = np.where((np.abs(n[:, 1]) < 0.99)[:, None], np.array([0.0, 1.0, 0.0]), np.array([1.0, 0.0, 0.0]))
+    u = np.cross(helper, n)
+    u /= np.linalg.norm(u, axis=1)[:, None]
+    v = np.cross(n, u)
+    ju, jv = u / dist[:, None], v / dist[:, None]
+    c00 = np.einsum("ni,nij,nj->n", ju, view_cov, ju)
+    c01 = np.einsum("ni,nij,nj->n", ju, view_cov, jv)
+    c11 = np.einsum("ni,nij,nj->n", jv, view_cov, jv)
+    mip_scale = np.ones(n_count)
+    if mip_filter:
+        mu = n[:, 2:3] * np.stack([u[:, 0] / fx, u[:, 1] / fy], axis=1)
+        mv = n[:, 2:3] * np.stack([v[:, 0] / fx, v[:, 1] / fy], axis=1)
+        p00, p01, p11 = (mu * mu).sum(1), (mu * mv).sum(1), (mv * mv).sum(1)
+        det_before = c00 * c11 - c01 * c01
+        f = VRK_SCALE * MIP_FILTER_VARIANCE_PX2
+        c00, c01, c11 = c00 + f * p00, c01 + f * p01, c11 + f * p11
+        with np.errstate(divide="ignore", invalid="ignore"):
+            mip_scale = np.sqrt(np.maximum(det_before, 0.0) / (c00 * c11 - c01 * c01))
+    det = c00 * c11 - c01 * c01
+    mid = (c00 + c11) / 2
+    radius = np.hypot((c00 - c11) / 2, c01)
+    lam1, lam2 = mid + radius, mid - radius
+    ok = (det > 0) & (lam2 >= 0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        conic = np.stack([c11, -c01, c00], axis=1) * (2.0 / det)[:, None]
+    diag = np.stack([c01, lam1 - c00], axis=1)
+    dlen = np.linalg.norm(diag, axis=1)
+    diag = np.where((dlen < 1e-20)[:, None], np.array([1.0, 0.0]), diag / np.maximum(dlen, 1e-30)[:, None])
+    major = (np.sqrt(2 * np.maximum(lam1, 0)) / 2)[:, None] * diag
+    minor = (np.sqrt(2 * np.maximum(lam2, 0)) / 2)[:, None] * np.stack([diag[:, 1], -diag[:, 0]], axis=1)
+    box = np.zeros((n_count, 4), dtype=np.int64)
+    xs, ys = [], []
+    for cx_, cy_ in ((-2, -2), (2, -2), (-2, 2), (2, 2)):
+        off = cx_ * major + cy_ * minor
+        corner = n + off[:, 0:1] * u + off[:, 1:2] * v
+        ok &= corner[:, 2] > 1e-4
+        with np.errstate(divide="ignore", invalid="ignore"):
+            xs.append(fx * corner[:, 0] / corner[:, 2] + W / 2)
+            ys.append(fy * corner[:, 1] / corner[:, 2] + H / 2)
+    xs, ys = np.stack(xs, 1), np.stack(ys, 1)
+    ok &= np.isfinite(xs).all(1) & np.isfinite(ys).all(1)
+    xs, ys = np.where(ok[:, None], xs, 0), np.where(ok[:, None], ys, 0)
+    box[:, 0] = np.floor(xs.min(1)).astype(np.int64)
+    box[:, 1] = np.ceil(xs.max(1)).astype(np.int64) + 1
+    box[:, 2] = np.floor(ys.min(1)).astype(np.int64)
+    box[:, 3] = np.ceil(ys.max(1)).astype(np.int64) + 1
+    return dict(n=n, u=u, v=v, conic=conic, mip_scale=mip_scale, box=box, ok=ok)
+
+
 def to_png(fb, color):
     rgb = fb[..., :3]
     if color == "linear":
@@ -249,6 +345,7 @@ def main():
     ap.add_argument("--t", type=float, default=0.0)
     ap.add_argument("--yaw", type=float, default=0.0)
     ap.add_argument("--elev", type=float, default=0.0)
+    ap.add_argument("--turn", type=float, default=0.0, help="degrees: turn the camera right about its own up axis")
     ap.add_argument("--dist", type=float, default=3.0)
     ap.add_argument("--size", type=int, default=800)
     ap.add_argument("--focal", type=float, default=None, help="pixels; default = json camera fx scaled to --size")
@@ -256,6 +353,8 @@ def main():
     ap.add_argument("--sort", choices=["eval", "static", "dist"], default="eval",
                     help="eval: view depth of pos(t); static: view depth of the static position (web); dist: distance of pos(t)")
     ap.add_argument("--solid", action="store_true", help="ignore the temporal opacity (not what the web does)")
+    ap.add_argument("--mip-filter", action="store_true", help="2D Mip filter (issue #88 T2), as SplatHarness --mip-filter")
+    ap.add_argument("--tangent-plane", action="store_true", help="tangent-plane projection (issue #88 T1)")
     ap.add_argument("--out", required=True, help="output path without extension")
     args = ap.parse_args()
 
@@ -265,9 +364,12 @@ def main():
     W = H = args.size
     f = args.focal if args.focal is not None else cam0["fx"] * args.size / cam0["width"]
     R, position = orbit_camera(args.yaw, args.elev, args.dist)
+    c, s = np.cos(np.radians(args.turn)), np.sin(np.radians(args.turn))
+    R = R @ np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
     stats = {}
     t0 = time.time()
-    fb = render(d, args.t, R, position, f, f, W, H, color=args.color, sort=args.sort, stats=stats, solid=args.solid)
+    fb = render(d, args.t, R, position, f, f, W, H, color=args.color, sort=args.sort, stats=stats, solid=args.solid,
+                mip_filter=args.mip_filter, tangent=args.tangent_plane)
     np.save(args.out + ".npy", fb.astype(np.float32))
     Image.fromarray(to_png(fb, args.color)).save(args.out + ".png")
     print(f"ref_render: {args.asset} t={args.t} yaw={args.yaw} elev={args.elev} color={args.color} sort={args.sort} "

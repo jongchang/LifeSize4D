@@ -10,6 +10,8 @@ struct SettingsView: View {
                 FrameworkSection(model: model)
                 ContentSection(model: model)
                 WorldSection(settings: $model.settings, isMetal: model.framework == .metal)
+                MetalQualitySection(settings: $model.settings)
+                    .disabled(model.framework != .metal)
                 SplatSection(settings: $model.settings)
                     .disabled(model.framework == .metal)
             }
@@ -76,6 +78,28 @@ private struct SplatSection: View {
             }
             Picker("Color", selection: $settings.colorEncoding) {
                 ForEach(ARSettings.ColorEncoding.allCases) { Text($0.rawValue) }
+            }
+        }
+    }
+}
+
+/// Issue #88: render quality candidates of the Metal renderer, to compare on the phone. All off by default.
+private struct MetalQualitySection: View {
+    @Binding var settings: ARSettings
+
+    var body: some View {
+        Section("Metal quality") {
+            Picker("Shadow shape", selection: $settings.shadowShape) {
+                ForEach(ARSettings.ShadowShape.allCases) { Text($0.rawValue) }
+            }
+            .disabled(!settings.isShadowOn)
+            Toggle("2D Mip filter", isOn: $settings.isMipFilterOn)
+            Toggle("Tangent-plane projection", isOn: $settings.isTangentPlaneOn)
+            Picker("Render scale", selection: $settings.renderScale) {
+                ForEach(ARSettings.RenderScale.allCases) { Text($0.rawValue) }
+            }
+            Picker("Frame rate", selection: $settings.frameRate) {
+                ForEach(ARSettings.FrameRate.allCases) { Text($0.rawValue) }
             }
         }
     }

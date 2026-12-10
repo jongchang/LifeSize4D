@@ -6,6 +6,11 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ## [Unreleased]
 
 ### Added
+- iPhone 앱 `M Metal`의 'Frame rate' 60 / 30(이슈 #88, 기본 30): 30이면 한 프레임이 16.7 ms를 넘어도 간격이 고르다. iPhone에서 R1은 30 fps로 고르게, M은 가까이서 60과 약 10 fps 사이를 오갔다. 1 / 60은 식힌 휴대폰을 42초 만에 발열 serious로 만들어 GPU가 약 1.7배 느려졌고, 0.75 / 30은 그 상태에서도 1 m 안팎에서 거의 30 fps였다(iPhone 15 Pro Max, Release). 그래서 기본을 0.75 / 30으로 했다(소유자 결정)
+- iPhone 앱 `M Metal`의 'Render scale' 1 / 0.75 / 0.5(이슈 #88, 기본 0.75): 그리는 화소를 줄여 펭귄 가까이에서 GPU 시간을 줄인다. 카메라 영상도 함께 흐려진다. 맥 하네스 근접 장면 GPU가 화소 수에 거의 비례(1920² 15 ms, 1280² 6.7 ms, 960² 4.0 ms). iPhone 가까이(0.3\~0.6 m)에서 GPU p50이 배율 1에서 100\~134 ms, 0.75에서 72 ms, 0.5에서 47\~50 ms(발열 serious). 흐림은 아주 살짝(소유자)
+- 렌더 품질 후보(이슈 #88, 모두 기본 끔): `SplatRenderer.quality`. T2 2D Mip 필터(Mip-Splatting 식 10, 0.1 px²)와 하네스 `--mip-filter`, `tools/ref_render.py --mip-filter`. 끄면 하네스 출력이 바이트까지 같고, 켜면 기준 렌더러와 67\~77 dB, 먼 거리에서 프레임 간 깜박임 46% 감소(맥)
+- 렌더 품질 후보 T1 접평면 투영(이슈 #88, 기본 끔): `SplatQuality.tangentPlane`, 하네스·`ref_render.py`의 `--tangent-plane`, 카메라를 돌리는 `--turn`. 기준 렌더러와 가운데 67.6 dB, 화면 가장자리 66.1 dB. 맥 GPU +9%
+- 렌더 품질 후보 T5 splat 바닥 그림자(이슈 #88, 기본 끔): `SplatShadowMap`(위에서 본 투과율·높이 맵, 정렬 없음)과 `SceneExtrasRenderer.encodeSplatShadow`(높이만큼 흐린 바닥 데칼), 하네스 `--splat-shadow`, CPU 기준 `tools/ref_shadow.py`. 기준과 T 최대 차이 0.013. 맥 GPU +0.4 ms
 - iPhone AR 앱에 우리 Metal 렌더러 모드 'M Metal'(이슈 #87 1차): 카메라 영상 위에 같은 펭귄을 같은 시계로 그리고, LiDAR 깊이로 가리며, 접촉 그림자를 깐다. 배치·캡처·CSV는 RealityKit 모드와 함께 쓴다. 카메라 배경은 `SplatCore`의 `CameraBackground`이고 맥 단위 테스트로 색·회전·가림을 확인했다. iPhone 15 Pro Max에서 펭귄이 바닥에 서서 걷고 물건에 가려지는 것을 확인. 모든 모드가 AR 세션과 자리를 함께 써서 모드를 바꿔도 펭귄이 같은 곳에 남게 했다. 2차로 사람 가림, 방 빛에 맞춘 노출·색온도, 재구성 메시 가림 선택, 카메라 그레인을 더했다. iPhone에서 모드 전환 때 자리 유지, 빛 맞춤, LiDAR 깊이 가림이 메시보다 나은 것을 확인
 - iPhone AR 앱에 매 프레임 4D 갱신(이슈 #85 S2): 같은 버퍼 제자리 갱신과 매 프레임 리소스 재생성을 'Motion'으로 고른다. 정렬이 현재 위치를 따라오는지 보는 'Sort test' 장면, CSV에 갱신 CPU·GPU 시간. iPhone 15 Pro Max에서 제자리 갱신으로 펭귄이 걷고 정렬이 따라오는 것을 확인(`docs/evidence/issue-85/`)
 - iPhone AR 앱 `AppiOS/`(이슈 #85 S1, 별도 Xcode 프로젝트, iOS 27): 실제 바닥에 실제 크기로 선 펭귄(t 고정)을 RealityKit `GaussianSplatComponent`로 그린다. RealityView ↔ ARView 전환, 가림·그림자·사람 가림·그레인·모션 블러·정렬·투영·색 전달 스위치, 색 비교판, 캡처·프레임 CSV·로그 저장. iPhone 15 Pro Max에서 펭귄이 보이는 것까지 확인
@@ -15,6 +20,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - README 위쪽 '데모 영상': 메인·서브 영상이 README 안에서 바로 재생된다. 저장소에는 영상을 넣지 않으므로 H.264로 줄인 판(1080p 9.0 MB·720p 8.8 MB, 소리·메타데이터 없음)을 GitHub 첨부(user-attachments)로 올려 링크했다. 원본 4K는 v1.0.0 Release(이슈 #72)
 
 ### Changed
+- iPhone 앱 'Place': 바닥 평면을 못 찾으면 화면 가운데 시선이 카메라보다 낮은 수평면(책상 위 등)과 만나는 바로 그 점에 세운다(처음에는 높이만 책상에서 가져오고 거리는 0.6 m로 잘라, 책상이 그보다 멀면 공중에 섰다 — Codex 교차 리뷰로 고침)(소유자 요청 2026-12-10, 바닥을 비추기 어려운 집 밖 확인용). 바닥이 있으면 전처럼 바닥이 먼저이고, 바닥이 나타날 때 저절로 세우는 것은 바닥에만 한다. `PhonePlacement.standingHeight` 단위 테스트 3개
 - README·HANDOFF에서 [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)와 첨부 데모 영상 2개로 링크한다('첨부 예정' 문구 정리, 이슈 #70)
 - 기기에서 어두운 방일 때 자동 노출 보정이 하한 `−2.00 EV`에 걸린 사실(`R2_console.txt`, Auto를 적용한 room light 로그 35줄 중 11줄)을 기준 문서인 HANDOFF '측정값'과 `docs/evidence/device-2026-12-01/README.md` 2-5절에 적는다. 같은 README와 ARCHITECTURE에서 범위 표시 `~`가 취소선으로, 굵게 `**`가 글자 그대로 보이던 곳도 고친다(이슈 #76)
 - 나머지 문서도 GitHub에서 제대로 보이게 고친다: README 굵게 5곳, DESIGN 굵게 3곳·취소선 16곳, `Packages/ScenePath/README.md` 굵게 1곳, INTERACTION·BRIEF·SPLATV_SPEC·ai-log-before-git 취소선 각 1곳. 범위 표시는 `\~`로, 굵게는 안쪽으로 옮겼고 글 내용은 그대로다(이슈 #78)

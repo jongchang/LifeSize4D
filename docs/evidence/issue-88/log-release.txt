@@ -1,0 +1,24 @@
+# iPhone 15 Pro Max (iPhone16,2), iOS 27.2.1. Settings summaries after '|' shortened to the #88 fields.
+# Release, launched by Xcode with the debugger: out/iphone-2026-12-11/documents-r3/log-20261211-013642-719.txt
+20261211-013642-717 launch iPhone16,2 iOS 27.2.1 Release debugger
+20261211-013642-720 AR support: mesh=true smoothedSceneDepth=true personSegmentationWithDepth=true both=true
+20261211-013752-698 framework R1 RealityView | …
+
+# Release, launched from the home screen, no debugger, no cable: out/iphone-2026-12-11/documents-r3/log-20261211-021421-864.txt
+20261211-021421-864 launch iPhone16,2 iOS 27.2.1 Release
+20261211-021421-865 AR support: mesh=true smoothedSceneDepth=true personSegmentationWithDepth=true both=true
+20261211-021422-788 framework R1 RealityView | …
+20261211-021422-837 tracking session: occlusion=true shadow=true all available
+20261211-021423-164 tracking limited((extension in ARKit):__C.ARCamera.TrackingState.Reason.initializing)
+20261211-021424-098 tracking normal
+20261211-021450-373 standing on the floor at SIMD3<Float>(0.34709653, -0.86985475, 0.6150496)
+20261211-021455-955 placed 0.6 m away
+20261211-021455-955 placed at SIMD3<Float>(-0.13553685, -0.8684318, 0.91541696) on the floor, eye SIMD3<Float>(-0.29766405, 0.06474888, 0.33773646)
+20261211-021459-522 framework M Metal | shadowShape=contact quality=none renderScale=1 fps=60
+20261211-021459-527 Metal drawable 1290x2796 px, render scale 1.0
+20261211-021459-528 camera image 1920x1440 420f, depth map 256x192 fdep
+20261211-021502-054 placed 0.6 m away
+20261211-021502-055 placed at SIMD3<Float>(-0.17906557, -0.8712323, 0.81868005) on the floor, eye SIMD3<Float>(-0.33384085, 0.11054458, 0.27388293)
+20261211-021705-353 settings | shadowShape=contact quality=none renderScale=0.75 fps=60
+20261211-021705-431 Metal drawable 968x2097 px, render scale 0.75
+20261211-021707-479 settings | shadowShape=contact quality=none renderScale=0.75 fps=30

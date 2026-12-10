@@ -27,6 +27,26 @@ final class PhonePlacementTests: XCTestCase {
         }
     }
 
+    private func stand(floorY: Float?, levelSurface: SIMD3<Float>?) -> SIMD3<Float>? {
+        PhonePlacement.standingPoint(eye: .zero, forward: SIMD3(0, -0.3, -1), floorY: floorY, levelSurface: levelSurface,
+                                     surface: nil)
+    }
+
+    func testFloorComesBeforeATable() {
+        XCTAssertEqual(stand(floorY: -1, levelSurface: SIMD3(0, -0.4, -1.2))?.y, -1)
+    }
+
+    /// Away from home only a table top was found (2026-12-10). The view meets it 1.2 m away; the old rule stood at the table's
+    /// height but 0.6 m away, in the air if the table ends in between (Codex review).
+    func testWithoutAFloorTheObjectStandsWhereTheViewMeetsTheTable() {
+        XCTAssertEqual(stand(floorY: nil, levelSurface: SIMD3(0.1, -0.4, -1.2)), SIMD3(0.1, -0.4, -1.2))
+    }
+
+    func testWithoutAFloorASurfaceAboveTheCameraIsNotUsed() {
+        XCTAssertNil(stand(floorY: nil, levelSurface: SIMD3(0, 0.8, -1)))
+        XCTAssertNil(stand(floorY: nil, levelSurface: nil))
+    }
+
     func testDistanceIsLimited() {
         XCTAssertEqual(place(forward: SIMD3(0, 0, -1), surface: SIMD3(0, 0, -0.3)).z, -PhonePlacement.minimumDistanceM)
         XCTAssertEqual(place(forward: SIMD3(0, 0, -1), surface: SIMD3(0, 0, -9)).z, -PhonePlacement.distanceM)

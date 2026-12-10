@@ -7,6 +7,7 @@
 // Options:
 //   --t <0..1>            time (default 0)
 //   --yaw/--elev/--dist   orbit camera, same as tools/ref_render.py (file space, OpenCV-style camera)
+//   --turn <deg>          then turn the orbit camera right about its own up axis, so the object moves to the left
 //   --size <px>           square image size (default 800), --focal <px> (default = size)
 //   --color gamma|linear  blend space (default gamma = web look)
 //   --stereo              render two views (IPD 63 mm) with vertex amplification into a 2-layer target
@@ -20,10 +21,14 @@
 //   --bench <frames>      time sort / encode / GPU over an animated sequence
 //   --no-depth            skip the depth pass
 //   --depth-cull          cull the depth pass analytically (issue #5): same depth, fewer fragments
+//   --mip-filter          2D Mip filter (issue #88 T2): splats about a pixel wider and fainter by the same factor
+//   --tangent-plane       project splats onto the plane facing the eye (issue #88 T1), evaluated per pixel ray
 //   --edge-depth          give every pixel with color (alpha > 1/255) a depth: object centroid depth where nothing wrote
 //                         depth (issue #50). Off by default, so the output is the same as before
 //   --solid               ignore the temporal opacity (what the app does for assets with uniform trbf)
 //   --extras              with --world: fake floor grid, contact shadow and a test box occluder (G3s/G4 paths)
+//   --splat-shadow        with --world --extras: floor shadow from the splats' opacity instead of the contact shadow
+//                         (issue #88 T5); also writes <out>_shadow.f32 (transmittance map) and <out>_shadow.json
 //   --exposure <x>        color adjustment: brightness multiplier (default 1)
 //   --temperature <t>     color adjustment: white balance in [-1, 1], + = warmer (default 0)
 //   --saturation <s>      color adjustment: 0 = gray, 1 = unchanged (default 1)
@@ -47,6 +52,7 @@ struct Options {
     var t: Float = 0
     var yaw: Float = 0
     var elev: Float = 0
+    var turn: Float = 0
     var dist: Float = 3
     var size = 800
     var focal: Float?
@@ -60,7 +66,9 @@ struct Options {
     var depth = true
     var isDepthCullEnabled = false
     var isEdgeDepthEnabled = false
+    var quality: SplatQuality = []
     var extras = false
+    var splatShadow = false
     var solid = false
     var colorAdjustment = ColorAdjustment.neutral
     /// World x / z offset of the ghost from the object; nil = no ghost.
@@ -85,6 +93,7 @@ func parseOptions() -> Options {
         case "--t": o.t = Float(value(a))!
         case "--yaw": o.yaw = Float(value(a))!
         case "--elev": o.elev = Float(value(a))!
+        case "--turn": o.turn = Float(value(a))!
         case "--dist": o.dist = Float(value(a))!
         case "--size": o.size = Int(value(a))!
         case "--focal": o.focal = Float(value(a))!
@@ -98,7 +107,10 @@ func parseOptions() -> Options {
         case "--no-depth": o.depth = false
         case "--depth-cull": o.isDepthCullEnabled = true
         case "--edge-depth": o.isEdgeDepthEnabled = true
+        case "--mip-filter": o.quality.insert(.mipFilter)
+        case "--tangent-plane": o.quality.insert(.tangentPlane)
         case "--extras": o.extras = true
+        case "--splat-shadow": o.splatShadow = true
         case "--solid": o.solid = true
         case "--exposure": o.colorAdjustment.exposure = Float(value(a))!
         case "--temperature": o.colorAdjustment.temperature = Float(value(a))!
@@ -233,6 +245,7 @@ print(String(format: "device %@, shader compile + pipelines %.0f ms", device.nam
 renderer.colorMode = options.color
 renderer.isDepthCullEnabled = options.isDepthCullEnabled
 renderer.isEdgeDepthEnabled = options.isEdgeDepthEnabled
+renderer.quality = options.quality
 if options.isEdgeDepthEnabled, !renderer.isEdgeDepthSupported {
     print("edge depth: not supported on this device (\(renderer.edgeDepthUnsupportedReason ?? "unknown")), drawing without it")
 }
@@ -252,7 +265,9 @@ if options.world, let g = grounding {
 } else {
     let cam = SplatMath.orbitCamera(yawDeg: options.yaw, elevDeg: options.elev, dist: options.dist)
     eyeWorld = cam.position
-    centerView = SplatMath.viewMatrixFromOpenCVCamera(rotation: cam.rotation, position: cam.position)
+    let angle = options.turn * .pi / 180
+    let turn = simd_float3x3(columns: (SIMD3(cos(angle), 0, -sin(angle)), SIMD3(0, 1, 0), SIMD3(sin(angle), 0, cos(angle))))
+    centerView = SplatMath.viewMatrixFromOpenCVCamera(rotation: cam.rotation * turn, position: cam.position)
 }
 var views: [ViewUniforms] = []
 if options.stereo {
@@ -290,6 +305,8 @@ if options.extras, options.world {
     }
     extras.occluderBiasM = 0
 }
+let shadowMap = options.splatShadow ? try SplatShadowMap(splatRenderer: renderer) : nil
+var shadowCenter = SIMD2<Float>(0, -options.worldDist)
 
 func makeTarget(format: MTLPixelFormat) -> MTLTexture {
     let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: options.size, height: options.size, mipmapped: false)
@@ -312,6 +329,11 @@ func renderFrame(t: Float) -> FrameTimes {
     for index in renderer.objects.indices { renderer.updateObject(index, time: t) }
     let commandBuffer = queue.makeCommandBuffer()!
     guard var frame = renderer.prepareFrame(commandBuffer: commandBuffer, eyeWorld: eyeWorld) else { return times }
+    let hasExtras = options.extras && options.world
+    if hasExtras, let shadowMap, let centroid = frame.objectCentroidsWorld.first {
+        shadowCenter = SIMD2(centroid.x, centroid.z)
+        shadowMap.encode(commandBuffer: commandBuffer, frame: frame, center: shadowCenter, floorY: 0)
+    }
     let pass = MTLRenderPassDescriptor()
     pass.colorAttachments[0].texture = colorTexture
     pass.colorAttachments[0].loadAction = .clear
@@ -333,15 +355,17 @@ func renderFrame(t: Float) -> FrameTimes {
         encoder.setViewport(viewport)
     }
     // Same order as the app (FrameRenderer): occluders -> translucent layer -> decals -> splats -> edge depth.
-    let hasExtras = options.extras && options.world
     if hasExtras { extras.encodeOccluders(occluders, encoder: encoder, frame: frame) }
     renderer.encodeTranslucentLayer(encoder: encoder, frame: frame)
     if hasExtras, let g = grounding {
         let centroid = frame.objectCentroidsWorld.first ?? SIMD3(0, 0, -options.worldDist)
         let radius = max(g.footprintRMS * g.scale(realHeightM: realHeight) * 2.0, 0.05)
-        extras.encodeDecals([.debugGrid(center: SIMD3(0, 0, -options.worldDist)),
-                             .contactShadow(center: SIMD3(centroid.x, 0, centroid.z), radius: radius)],
+        let contactShadow = FloorDecal.contactShadow(center: SIMD3(centroid.x, 0, centroid.z), radius: radius)
+        extras.encodeDecals([.debugGrid(center: SIMD3(0, 0, -options.worldDist))] + (shadowMap == nil ? [contactShadow] : []),
                             encoder: encoder, frame: frame, shouldDrawUnderExistingColor: frame.translucentLayerOpacity != nil)
+        if let shadowMap {
+            extras.encodeSplatShadow(shadowMap, center: SIMD3(shadowCenter.x, 0, shadowCenter.y), encoder: encoder, frame: frame)
+        }
     }
     renderer.encodeDraw(encoder: encoder, frame: frame, writeDepth: options.depth)
     renderer.encodeEdgeDepth(encoder: encoder, frame: frame)
@@ -374,6 +398,37 @@ func readDepth(slice: Int) -> [Float] {
                               from: MTLRegionMake2D(0, 0, options.size, options.size), mipmapLevel: 0, slice: slice)
     }
     return d
+}
+
+/// Writes level 0 of the splat shadow maps as float32 (T, then B * height and B per texel; row 0 = -z edge) and the
+/// numbers that made them, for tools/ref_shadow.py.
+func saveShadowMap(_ map: SplatShadowMap) {
+    func read(_ texture: MTLTexture, channels: Int) -> [Float] {
+        let size = texture.width
+        let bytesPerRow = size * channels * 2
+        guard let buffer = device.makeBuffer(length: bytesPerRow * size, options: .storageModeShared),
+              let commandBuffer = queue.makeCommandBuffer(), let blit = commandBuffer.makeBlitCommandEncoder() else { return [] }
+        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                  sourceSize: MTLSize(width: size, height: size, depth: 1), to: buffer, destinationOffset: 0,
+                  destinationBytesPerRow: bytesPerRow, destinationBytesPerImage: bytesPerRow * size)
+        blit.endEncoding()
+        commandBuffer.commit()
+        commandBuffer.waitUntilCompleted()
+        let half = buffer.contents().bindMemory(to: Float16.self, capacity: size * size * channels)
+        return (0..<size * size * channels).map { Float(half[$0]) }
+    }
+    let values = read(map.transmittance, channels: 1) + read(map.heightSums, channels: 2)
+    values.withUnsafeBytes { try? Data($0).write(to: URL(fileURLWithPath: options.out + "_shadow.f32")) }
+    let modelColumns = (0..<4).flatMap { c in (0..<4).map { r in model[c][r] } }
+    let description: [String: Any] = [
+        "size": map.transmittance.width, "halfExtentM": map.halfExtentM, "penumbraSlope": map.penumbraSlope,
+        "strength": map.strength, "floorY": 0,
+        "center": [shadowCenter.x, shadowCenter.y], "modelColumnMajor": modelColumns, "t": options.t, "solid": options.solid,
+        "asset": options.asset]
+    if let json = try? JSONSerialization.data(withJSONObject: description, options: [.prettyPrinted, .sortedKeys]) {
+        try? json.write(to: URL(fileURLWithPath: options.out + "_shadow.json"))
+    }
+    print("  wrote \(options.out)_shadow.f32, \(options.out)_shadow.json")
 }
 
 func save(slice: Int, suffix: String) {
@@ -431,14 +486,20 @@ if options.bench > 0 {
     print(String(format: "  cpu sort   avg %.3f ms  max %.3f ms", sum.sortMs / n, worst.sortMs))
     print(String(format: "  cpu encode avg %.3f ms  max %.3f ms", sum.encodeMs / n, worst.encodeMs))
     print(String(format: "  gpu        avg %.3f ms  max %.3f ms", sum.gpuMs / n, worst.gpuMs))
+    print("  quality \(options.quality)")
 } else {
     let times = renderFrame(t: options.t)
     print(String(format: "render t=%.3f color=%@ draw=%d sort %.3f ms, encode %.3f ms, gpu %.3f ms", options.t,
                  options.color == .linear ? "linear" : "gamma", times.drawCount, times.sortMs, times.encodeMs, times.gpuMs))
+    if let failure = renderer.qualityFailure {
+        fputs("quality options failed: \(failure)\n", stderr)
+        exit(1)
+    }
     if options.stereo {
         save(slice: 0, suffix: "_L")
         save(slice: 1, suffix: "_R")
     } else {
         save(slice: 0, suffix: "")
     }
+    if let shadowMap { saveShadowMap(shadowMap) }
 }
