@@ -71,6 +71,22 @@ struct ARSettings: Equatable {
         var id: Self { self }
     }
 
+    /// Metal only: the drawable's pixels per screen pixel in each direction (issue #88).
+    enum RenderScale: String, CaseIterable, Identifiable {
+        case full = "1"
+        case threeQuarters = "0.75"
+        case half = "0.5"
+        var id: Self { self }
+
+        var factor: CGFloat {
+            switch self {
+            case .full: 1
+            case .threeQuarters: 0.75
+            case .half: 0.5
+            }
+        }
+    }
+
     static let copyCounts = [1, 2, 4, 8, 16]
     static let occlusionBiasesM: [Float] = [0, 0.03, 0.05, 0.1]
 
@@ -107,6 +123,8 @@ struct ARSettings: Equatable {
     var isMipFilterOn = false
     /// T1: splats projected onto the plane facing the eye, without the stretch near the screen edges.
     var isTangentPlaneOn = false
+    /// Fewer pixels to fill near the object, at the cost of a softer image, camera included.
+    var renderScale = RenderScale.full
 
     var splatQuality: SplatQuality {
         var quality: SplatQuality = []
@@ -149,7 +167,7 @@ struct ARSettings: Equatable {
             + "person=\(isPersonOcclusionOn) grain=\(isGrainOn) cameraHidden=\(isCameraImageHidden)"
         guard framework != .metal else {
             return "\(shared) occlusionSource=\(occlusionSource) occlusionBiasM=\(occlusionBiasM) lightMatching=\(isLightMatchingOn) "
-                + "shadowShape=\(shadowShape) quality=\(splatQuality)"
+                + "shadowShape=\(shadowShape) quality=\(splatQuality) renderScale=\(renderScale.rawValue)"
         }
         return "\(shared) copies=\(copyCount) sorting=\(sorting) projection=\(projection) color=\(colorEncoding) "
             + "motionBlur=\(isMotionBlurOn)"

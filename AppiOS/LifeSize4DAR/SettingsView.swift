@@ -95,6 +95,9 @@ private struct MetalQualitySection: View {
             .disabled(!settings.isShadowOn)
             Toggle("2D Mip filter", isOn: $settings.isMipFilterOn)
             Toggle("Tangent-plane projection", isOn: $settings.isTangentPlaneOn)
+            Picker("Render scale", selection: $settings.renderScale) {
+                ForEach(ARSettings.RenderScale.allCases) { Text($0.rawValue) }
+            }
         }
     }
 }
