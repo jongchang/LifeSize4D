@@ -138,9 +138,11 @@ struct ARSettings: Equatable {
     var isMipFilterOn = false
     /// T1: splats projected onto the plane facing the eye, without the stretch near the screen edges.
     var isTangentPlaneOn = false
-    /// Fewer pixels to fill near the object, at the cost of a softer image, camera included.
-    var renderScale = RenderScale.full
-    var frameRate = FrameRate.sixty
+    /// Fewer pixels to fill near the object, at the cost of a softer image, camera included. 0.75 and 30 frames per second
+    /// by default (owner's choice, 2026-12-11): on an iPhone 15 Pro Max, 1 and 60 made the phone hot (`serious`) within
+    /// 42 s, and the GPU was then about 1.7 times slower; 0.75 and 30 stayed close to 30 frames per second at about 1 m.
+    var renderScale = RenderScale.threeQuarters
+    var frameRate = FrameRate.thirty
 
     var splatQuality: SplatQuality {
         var quality: SplatQuality = []

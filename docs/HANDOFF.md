@@ -159,15 +159,15 @@
 5. iPhone AR 비교(소유자 결정 2026-12-08, Vision Pro 불필요): **#85** RealityKit S1 정지(iPhone에서 펭귄이 보임, 나머지 점검은 'iPhone 확인 순서') → S2 4D 관문(iPhone에서 움직임·정렬 확인) → 소유자 범위 확정(완료) → **#87** iPhone Metal AR(1차 iPhone 확인됨. iPhone 확인 끝, PR #92 머지 대기) → **#88** 렌더 품질 후보(맥 확인 끝, iPhone 확인 대기 → 'iPhone 렌더 품질 확인') → **#89** 비교 측정과 문서.
 
 ## iPhone 렌더 품질 확인 (이슈 #88)
-렌더할 때 바꿀 수 있는 후보 세 가지와 렌더 배율을 `M Metal` 모드의 설정 'Metal quality'에 넣었다. 모두 기본 끔이라 #87 화면은 그대로다. visionOS 앱에는 켜는 경로가 없다. 맥 결과와 설계는 DESIGN 14절에 있다.
+렌더할 때 바꿀 수 있는 후보 세 가지와 렌더 배율·프레임 상한을 `M Metal` 모드의 설정 'Metal quality'에 넣었다. 후보 세 가지는 기본 끔이다. 렌더 배율·프레임 상한은 기본 0.75 / 30이라(2026-12-11 소유자 결정, 아래 02:14 실행) #87 때보다 M이 조금 흐리고 초당 30 프레임이다. visionOS 앱에는 켜는 경로가 없다. 맥 결과와 설계는 DESIGN 14절에 있다.
 
 | 스위치 | 무엇 | 맥 결과 |
 |---|---|---|
 | Shadow shape: Round / Splat shape (T5) | 펭귄을 위에서 본 불투명도로 만든 바닥 그림자. 높을수록 흐리다 | 기준과 T 최대 차이 0.013, GPU +0.4 ms |
 | 2D Mip filter (T2) | 픽셀보다 작은 splat을 한 픽셀 폭으로 넓히고 그만큼 옅게 | 먼 거리 깜박임 −46%, GPU 차이 없음 |
 | Tangent-plane projection (T1) | 화면 가장자리에서 splat이 늘어나는 근사 오차 제거 | 가장자리에서 평균 차이 0.0032, GPU +9% |
-| Render scale: 1 / 0.75 / 0.5 | M의 그리는 화소를 가로세로 그 배율로 줄인다. 카메라 영상도 함께 흐려진다 | 같은 근접 장면 GPU 1920² 15 ms, 1280² 6.7 ms, 960² 4.0 ms |
-| Frame rate: 60 / 30 | M이 요청하는 초당 프레임. 30이면 한 프레임이 16.7 ms를 넘을 때도 간격이 고르다(R1은 iPhone에서 30 fps로 고르게 돌았다) | 맥 측정 없음 |
+| Render scale: 1 / 0.75 / 0.5(기본 0.75) | M의 그리는 화소를 가로세로 그 배율로 줄인다. 카메라 영상도 함께 흐려진다 | 같은 근접 장면 GPU 1920² 15 ms, 1280² 6.7 ms, 960² 4.0 ms |
+| Frame rate: 60 / 30(기본 30) | M이 요청하는 초당 프레임. 30이면 한 프레임이 16.7 ms를 넘을 때도 간격이 고르다(R1은 iPhone에서 30 fps로 고르게 돌았다) | 맥 측정 없음 |
 
 **소유자 확인 순서**(iPhone 15 Pro Max, 이 브랜치 `feat/render-quality-options`에서 Xcode로 `AppiOS/LifeSize4DAR.xcodeproj` 실행, Debug). 설정을 바꿀 때마다 로그와 CSV 머리줄에 `shadowShape=… quality=…`가 남는다.
 1. `M Metal`, 'Place'로 0.6\~1 m 앞에 세운다. Shadow shape를 Round ↔ Splat shape로 바꾸며 서서 본다. 그림자가 펭귄 모양을 따르는지, 바닥에 서 있는 느낌이 나아졌는지, 너무 진하거나 흐린지(세기 0.6, 흐림 0.3 × 높이는 조정 가능) 말해 준다. 같은 자리에서 `R1 RealityView`의 Floor shadow(RealityKit `GroundingShadowComponent`)와도 견준다.
