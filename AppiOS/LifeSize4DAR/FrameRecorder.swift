@@ -29,6 +29,9 @@ struct FrameCosts {
     var sortMs: Double?
     var frameGPUMs: Double?
     var submission: Submission?
+    /// How the Metal renderer drew the splats: the quality options it applied (`SplatRenderer.appliedQuality`). It differs
+    /// from the chosen ones when their pipelines failed to build. Nil when no splats were drawn (issue #94).
+    var appliedQuality: SplatQuality?
 
     /// Puts the GPU time of `submission` into its column.
     mutating func setSubmissionGPUTime(_ milliseconds: Double?) {
@@ -56,7 +59,7 @@ struct FrameCosts {
 @MainActor final class FrameRecorder {
     private static let columns = "frame,clock_s,clockDt_ms,sceneDt_ms,arTimestamp_s,tracking,camX,camY,camZ,quatX,quatY,quatZ,"
         + "quatW,ambientIntensity,ambientTemperature_K,grainIntensity,t,splats,renderingStatus,thermal,"
-        + FrameCosts.csvColumns + ",requestedT,submission"
+        + FrameCosts.csvColumns + ",requestedT,submission,appliedQuality"
     private static let maximumFrameCount = 3600      // one minute at 60 fps
     /// How many rows may wait for a GPU time: one second at 60 fps. At most three command buffers are in flight, so a row
     /// normally waits two or three frames; this only keeps a time that never comes from holding the file back.
@@ -104,7 +107,8 @@ struct FrameCosts {
             String(format: "%.5f", time), "\(splatCount)", renderingStatus.replacingOccurrences(of: ",", with: ""),
             Self.name(of: ProcessInfo.processInfo.thermalState),
         ]
-        let trailing = [String(format: "%.5f", requestedTime), costs.submission.map { String($0.number) } ?? ""]
+        let trailing = [String(format: "%.5f", requestedTime), costs.submission.map { String($0.number) } ?? "",
+                        costs.appliedQuality?.description ?? ""]
         let row = PendingRow(leading: leading.joined(separator: ","), costs: costs, trailing: trailing.joined(separator: ","))
         write(joiner.add(row, submission: costs.submission?.number))
         frameIndex += 1
