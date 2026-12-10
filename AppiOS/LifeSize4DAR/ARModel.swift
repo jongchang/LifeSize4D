@@ -144,14 +144,16 @@ import UIKit
             report("ARKit is looking for the room: move the phone slowly around the old place")
             return
         }
-        guard let point = session.floorPointInView(), let eye = session.currentFrame?.camera.transform.position else {
-            report("no floor found yet: move the phone slowly over the floor")
+        guard let point = session.floorPointInView(isLevelSurfaceAllowed: true), let frame = session.currentFrame else {
+            report("no floor or table found yet: point the phone at one and move it slowly")
             return
         }
         stand(at: point)
+        let eye = frame.camera.transform.position
         let distance = simd_length(SIMD2(point.x - eye.x, point.z - eye.z))
-        report("placed \(String(format: "%.1f", distance)) m away")
-        AppLog.write("placed at \(point), eye \(eye)")
+        let isOnFloor = frame.floorCenter != nil
+        report("placed \(String(format: "%.1f", distance)) m away" + (isOnFloor ? "" : " on the surface in view: no floor found"))
+        AppLog.write("placed at \(point) on \(isOnFloor ? "the floor" : "a level surface without a floor plane"), eye \(eye)")
     }
 
     func returnToFloorPlane() { standingTransform = nil }

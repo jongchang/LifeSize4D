@@ -26,14 +26,23 @@ extension ARFrame {
 }
 
 extension ARSession {
-    /// A floor point in view, in the direction of the camera (`PhonePlacement`). Nil while no floor is known.
-    func floorPointInView() -> SIMD3<Float>? {
-        guard let frame = currentFrame, let floorY = frame.floorCenter?.y else { return nil }
+    /// A floor point in view, in the direction of the camera (`PhonePlacement`). With `isLevelSurfaceAllowed` and no floor
+    /// known, a point on the level surface in the middle of the image instead, such as a table top. Nil when there is none.
+    func floorPointInView(isLevelSurfaceAllowed: Bool = false) -> SIMD3<Float>? {
+        guard let frame = currentFrame else { return nil }
+        let floorY = frame.floorCenter?.y
+        guard floorY != nil || isLevelSurfaceAllowed else { return nil }
         let camera = frame.camera.transform
         let forward = -SIMD3(camera.columns.2.x, camera.columns.2.y, camera.columns.2.z)
-        let query = ARRaycastQuery(origin: camera.position, direction: forward, allowing: .estimatedPlane, alignment: .any)
-        return PhonePlacement.floorPoint(eye: camera.position, forward: forward, floorY: floorY,
-                                         surface: raycast(query).first?.worldTransform.position)
+        func surface(_ alignment: ARRaycastQuery.TargetAlignment) -> SIMD3<Float>? {
+            let query = ARRaycastQuery(origin: camera.position, direction: forward, allowing: .estimatedPlane, alignment: alignment)
+            return raycast(query).first?.worldTransform.position
+        }
+        let levelSurfaceY = floorY == nil ? surface(.horizontal)?.y : nil
+        guard let height = PhonePlacement.standingHeight(floorY: floorY, eyeY: camera.position.y, levelSurfaceY: levelSurfaceY) else {
+            return nil
+        }
+        return PhonePlacement.floorPoint(eye: camera.position, forward: forward, floorY: height, surface: surface(.any))
     }
 }
 

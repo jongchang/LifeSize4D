@@ -27,6 +27,20 @@ final class PhonePlacementTests: XCTestCase {
         }
     }
 
+    func testFloorComesBeforeATable() {
+        XCTAssertEqual(PhonePlacement.standingHeight(floorY: -1, eyeY: 0, levelSurfaceY: -0.4), -1)
+    }
+
+    /// Away from home only a table top was found (2026-12-10).
+    func testWithoutAFloorATableBelowTheCameraIsUsed() {
+        XCTAssertEqual(PhonePlacement.standingHeight(floorY: nil, eyeY: 0, levelSurfaceY: -0.4), -0.4)
+    }
+
+    func testWithoutAFloorASurfaceAboveTheCameraIsNotUsed() {
+        XCTAssertNil(PhonePlacement.standingHeight(floorY: nil, eyeY: 0, levelSurfaceY: 0.8))
+        XCTAssertNil(PhonePlacement.standingHeight(floorY: nil, eyeY: 0, levelSurfaceY: nil))
+    }
+
     func testDistanceIsLimited() {
         XCTAssertEqual(place(forward: SIMD3(0, 0, -1), surface: SIMD3(0, 0, -0.3)).z, -PhonePlacement.minimumDistanceM)
         XCTAssertEqual(place(forward: SIMD3(0, 0, -1), surface: SIMD3(0, 0, -9)).z, -PhonePlacement.distanceM)

@@ -18,6 +18,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - README 위쪽 '데모 영상': 메인·서브 영상이 README 안에서 바로 재생된다. 저장소에는 영상을 넣지 않으므로 H.264로 줄인 판(1080p 9.0 MB·720p 8.8 MB, 소리·메타데이터 없음)을 GitHub 첨부(user-attachments)로 올려 링크했다. 원본 4K는 v1.0.0 Release(이슈 #72)
 
 ### Changed
+- iPhone 앱 'Place': 바닥 평면을 못 찾으면 화면 가운데의 카메라보다 낮은 수평면(책상 위 등)에 세운다(소유자 요청 2026-12-10, 바닥을 비추기 어려운 집 밖 확인용). 바닥이 있으면 전처럼 바닥이 먼저이고, 바닥이 나타날 때 저절로 세우는 것은 바닥에만 한다. `PhonePlacement.standingHeight` 단위 테스트 3개
 - README·HANDOFF에서 [v1.0.0 Release](https://github.com/jongchang/LifeSize4D/releases/tag/v1.0.0)와 첨부 데모 영상 2개로 링크한다('첨부 예정' 문구 정리, 이슈 #70)
 - 기기에서 어두운 방일 때 자동 노출 보정이 하한 `−2.00 EV`에 걸린 사실(`R2_console.txt`, Auto를 적용한 room light 로그 35줄 중 11줄)을 기준 문서인 HANDOFF '측정값'과 `docs/evidence/device-2026-12-01/README.md` 2-5절에 적는다. 같은 README와 ARCHITECTURE에서 범위 표시 `~`가 취소선으로, 굵게 `**`가 글자 그대로 보이던 곳도 고친다(이슈 #76)
 - 나머지 문서도 GitHub에서 제대로 보이게 고친다: README 굵게 5곳, DESIGN 굵게 3곳·취소선 16곳, `Packages/ScenePath/README.md` 굵게 1곳, INTERACTION·BRIEF·SPLATV_SPEC·ai-log-before-git 취소선 각 1곳. 범위 표시는 `\~`로, 굵게는 안쪽으로 옮겼고 글 내용은 그대로다(이슈 #78)
