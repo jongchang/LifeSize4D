@@ -168,9 +168,9 @@
 | Tangent-plane projection (T1) | 화면 가장자리에서 splat이 늘어나는 근사 오차 제거 | 가장자리에서 평균 차이 0.0032, GPU +9% |
 
 **소유자 확인 순서**(iPhone 15 Pro Max, 이 브랜치 `feat/render-quality-options`에서 Xcode로 `AppiOS/LifeSize4DAR.xcodeproj` 실행, Debug). 설정을 바꿀 때마다 로그와 CSV 머리줄에 `shadowShape=… quality=…`가 남는다.
-1. `M Metal`, 'Place'로 0.6\~1 m 앞에 세운다. Shadow shape를 Round ↔ Splat shape로 바꾸며 서서 본다. 그림자가 펭귄 모양을 따르는지, 바닥에 서 있는 느낌이 나아졌는지, 너무 진하거나 흐린지(세기 0.6, 흐림 0.3 × 높이는 조정 가능) 말해 준다.
-2. 2 m 이상 물러나 옆으로 천천히 움직이며 2D Mip filter를 켜고 끈다. 깃털·발 같은 작은 부분의 반짝임이 줄어드는지, 가까이서 흐려 보이는지 본다.
-3. 펭귄을 화면 왼쪽이나 오른쪽 끝에 두고(1 m 안) Tangent-plane projection을 켜고 끈다. 차이가 보이는지 본다. 맥에서도 차이가 작았다.
+1. `M Metal`, 'Place'로 0.6\~1 m 앞에 세운다. Shadow shape를 Round ↔ Splat shape로 바꾸며 서서 본다. 그림자가 펭귄 모양을 따르는지, 바닥에 서 있는 느낌이 나아졌는지, 너무 진하거나 흐린지(세기 0.6, 흐림 0.3 × 높이는 조정 가능) 말해 준다. 같은 자리에서 `R1 RealityView`의 Floor shadow(RealityKit `GroundingShadowComponent`)와도 견준다.
+2. 1 m와 5 m에서 옆으로 천천히 움직이며 2D Mip filter를 켜고 끈다. 깃털·발 같은 작은 부분의 반짝임이 줄어드는지(5 m), 가까이서 흐려 보이는지(1 m) 본다.
+3. 펭귄을 화면 왼쪽이나 오른쪽 끝에 두고(1 m 안) Tangent-plane projection을 켜고 끈다. 차이가 보이는지 본다. 맥에서도 차이가 작았다. `R1 RealityView`에서 Projection을 tangential ↔ perspective로 바꿔 같은 자리를 본 것과 견준다.
 4. (T3) 셋 다 끈 채 펭귄 둘레를 천천히 반 바퀴 돈다. 층이 갑자기 바뀌며 번쩍이는 곳이 있는지 본다. 같은 길을 `R1 RealityView`로 한 번 더 돈다.
 5. (T4) Xcode에서 Product → Scheme → Edit Scheme → Run → Build Configuration을 Release로 바꿔 실행한다. `M Metal`로 1분 서 있다가, 지난번처럼 앱 컨테이너를 내려받아 `out/iphone-2026-12-1x/`(새 폴더)에 둔다. CSV의 정렬·GPU 시간으로 비용을 잰다.
 
