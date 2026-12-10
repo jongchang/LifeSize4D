@@ -19,6 +19,7 @@ public struct SplatvAsset {
     }
 
     public static let wordsPerSplat = 16
+    static let magic: UInt32 = 0x674b
 
     public let name: String
     /// Number of splats in the file, including padding entries.
@@ -45,9 +46,9 @@ public struct SplatvAsset {
 
     public init(data: Data, name: String) throws {
         guard data.count >= 8 else { throw LoadError.truncated }
-        let magic: UInt32 = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: UInt32.self) }
+        let fileMagic = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: UInt32.self) }
         let jsonLen = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self) })
-        guard magic == 0x674b else { throw LoadError.badMagic(magic) }
+        guard fileMagic == Self.magic else { throw LoadError.badMagic(fileMagic) }
         guard data.count >= 8 + jsonLen else { throw LoadError.truncated }
         let json = try JSONSerialization.jsonObject(with: data.subdata(in: 8..<(8 + jsonLen)))
         guard let chunks = json as? [[String: Any]], let chunk = chunks.first,

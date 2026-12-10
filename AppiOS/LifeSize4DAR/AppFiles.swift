@@ -20,6 +20,24 @@ enum AppFiles {
         let machine = withUnsafeBytes(of: &info.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         return "\(machine) \(UIDevice.current.systemName) \(UIDevice.current.systemVersion)"
     }()
+
+    /// The device with the build configuration and whether a debugger slows the app down.
+    @MainActor static let buildDescription: String = {
+        #if DEBUG
+        let configuration = "Debug"
+        #else
+        let configuration = "Release"
+        #endif
+        return "\(deviceDescription) \(configuration)\(isDebuggerAttached ? " debugger" : "")"
+    }()
+
+    /// Apple Technical Q&A QA1361: the kernel marks a process that is being debugged.
+    private static var isDebuggerAttached: Bool {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var name = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        return sysctl(&name, UInt32(name.count), &info, &size, nil, 0) == 0 && info.kp_proc.p_flag & P_TRACED != 0
+    }
 }
 
 /// Appends lines to one file on a serial queue, so that the main thread does no file I/O.

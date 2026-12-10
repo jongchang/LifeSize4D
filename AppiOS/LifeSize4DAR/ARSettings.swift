@@ -1,7 +1,7 @@
 import CoreGraphics
 import RealityKit
 
-/// Every switch of the S1 checks (issue #85). A change is written to the log, so a screen recording can be matched to it.
+/// Every switch of the RealityKit checks (issue #85). A change is written to the log, so a screen recording can be matched to it.
 struct ARSettings: Equatable {
     /// Which RealityKit view draws the scene.
     enum Framework: String, CaseIterable, Identifiable {
@@ -12,7 +12,20 @@ struct ARSettings: Equatable {
 
     enum Content: String, CaseIterable, Identifiable {
         case penguin = "Penguin"
+        case sortTest = "Sort test"
         case colorChart = "Color chart"
+        var id: Self { self }
+    }
+
+    /// How a new t reaches RealityKit. All but `still` evaluate the splats on the GPU on every scene update.
+    enum Motion: String, CaseIterable, Identifiable {
+        case still = "Still"
+        /// Writes into the same buffers (`LowLevelBuffer.replace`). The component is not touched.
+        case inPlace = "A in place"
+        /// Like `inPlace`, and sets the same component again.
+        case inPlaceAndSet = "A2 in place + set"
+        /// New buffers, resource and component every time.
+        case recreate = "B recreate"
         var id: Self { self }
     }
 
@@ -39,9 +52,10 @@ struct ARSettings: Equatable {
     static let copyCounts = [1, 2, 4, 8, 16]
 
     var content = Content.penguin
-    /// 4D time in [0, 1]. Fixed while drawing in S1.
+    var motion = Motion.still
+    /// 4D time in [0, 1] while `motion` is `still`.
     var time: Float = 0
-    /// Copies of the penguin inside one splat resource, to load the renderer.
+    /// Copies of the penguin inside one splat resource, to load the renderer. Only while `motion` is `still`.
     var copyCount = 1
 
     // Splat resource. The first three values are RealityKit's defaults.
@@ -60,12 +74,13 @@ struct ARSettings: Equatable {
 
     /// The part that needs a new splat resource when it changes.
     var resourceKey: ResourceKey {
-        ResourceKey(content: content, time: time, copyCount: copyCount, sorting: sorting, projection: projection,
+        ResourceKey(content: content, motion: motion, time: time, copyCount: copyCount, sorting: sorting, projection: projection,
                     colorEncoding: colorEncoding)
     }
 
     struct ResourceKey: Equatable {
         var content: Content
+        var motion: Motion
         var time: Float
         var copyCount: Int
         var sorting: Sorting
@@ -86,7 +101,7 @@ struct ARSettings: Equatable {
 
     /// One line for the log, the CSV header and the capture metadata.
     var summary: String {
-        "content=\(content.rawValue) t=\(time) copies=\(copyCount) sorting=\(sorting) projection=\(projection) "
+        "content=\(content.rawValue) motion=\(motion) t=\(time) copies=\(copyCount) sorting=\(sorting) projection=\(projection) "
             + "color=\(colorEncoding) occlusion=\(isOcclusionOn) shadow=\(isShadowOn) person=\(isPersonOcclusionOn) "
             + "grain=\(isGrainOn) motionBlur=\(isMotionBlurOn) cameraHidden=\(isCameraImageHidden)"
     }

@@ -3,6 +3,7 @@ import Observation
 import os
 import QuartzCore
 import RealityKit
+import SplatCore
 import UIKit
 
 /// State of the app: settings, the running stage, the splat entity, and what gets written to Documents.
@@ -26,15 +27,20 @@ import UIKit
     private(set) var renderingStatus = "no event"
     private(set) var framesPerSecond = 0
     private(set) var isCapturing = false
-    private(set) var isRecording = false
     private(set) var isProbingSplatLimit = false
 
     @ObservationIgnored let captureStore = CaptureStore()
     @ObservationIgnored private(set) var stage: ARStage?
     @ObservationIgnored private let tracking = SpatialTrackingSession()
     @ObservationIgnored private var isTrackingRunning = false
-    @ObservationIgnored private var penguin: PenguinSource?
-    @ObservationIgnored private var contentEntity: Entity?
+    @ObservationIgnored private var penguin: SplatSource?
+    @ObservationIgnored private var sortTest: SplatSource?
+    @ObservationIgnored private var extraEntity: Entity?
+    @ObservationIgnored private var liveSplats: LiveSplats?
+    @ObservationIgnored private var sortMarker: SortMarker?
+    @ObservationIgnored private var playback = Playback()
+    /// The t on screen: the slider while still, the clock while moving.
+    @ObservationIgnored private var shownTime: Float = 0
     @ObservationIgnored private var recorder: FrameRecorder?
     @ObservationIgnored private var pendingCaptureName: String?
     @ObservationIgnored private var frameTimes: [CFTimeInterval] = []
@@ -44,16 +50,24 @@ import UIKit
     func start() {
         guard framework == nil, stage == nil else { return }
         UIApplication.shared.isIdleTimerDisabled = true
-        AppLog.write("launch \(AppFiles.deviceDescription)")
+        AppLog.write("launch \(AppFiles.buildDescription)")
         AppLog.write(ARStage.supportSummary)
-        do { penguin = try PenguinSource() } catch { report("penguin failed to load: \(error)") }
+        do {
+            let penguin = try SplatSource.penguin()
+            self.penguin = penguin
+            playback = Playback(meta: penguin.meta)
+            sortTest = try SplatSource.sortTest()
+        } catch {
+            report("assets failed to load: \(error)")
+        }
         framework = .realityView
     }
 
     /// Stops the current AR session first, then shows the other framework.
     func switchFramework(to next: ARSettings.Framework) async {
         guard let current = framework, current != next else { return }
-        stopRecording()
+        recorder?.finish()
+        recorder = nil
         captureStore.cancelCapture()
         pendingCaptureName = nil     // a capture that already left finishes without touching the next one
         isCapturing = false
@@ -75,6 +89,7 @@ import UIKit
         frameTimes = []
         AppLog.write("framework \(framework.rawValue) | \(settings.summary)")
         rebuildContent()
+        startRecording()
         return stage
     }
 
@@ -139,17 +154,6 @@ import UIKit
         }
     }
 
-    func toggleRecording() {
-        if isRecording {
-            stopRecording()
-        } else if let framework {
-            let recorder = FrameRecorder(header: "\(AppFiles.deviceDescription) | \(framework.rawValue) | \(settings.summary)")
-            self.recorder = recorder
-            isRecording = true
-            report("recording \(recorder.fileName)")
-        }
-    }
-
     /// Finds where RealityKit refuses a splat resource. Nothing is drawn. The arrays are made off the main thread, and the
     /// probe stops before a step that needs more memory than the app has left (`os_proc_available_memory`).
     func probeSplatLimit() async {
@@ -168,7 +172,7 @@ import UIKit
             let start = CACurrentMediaTime()
             let arrays = await Task.detached(priority: .userInitiated) { SplatArrays.probe(count: count) }.value
             do {
-                _ = try arrays.makeComponent(settings: settings)
+                _ = try SplatBuffers(arrays).makeComponent(settings: settings)
                 let elapsedMs = Int((CACurrentMediaTime() - start) * Self.millisecondsPerSecond)
                 AppLog.write("splat limit: \(count) accepted in \(elapsedMs) ms, "
                              + "\(os_proc_available_memory() / Self.bytesPerMegabyte) MB left")
@@ -195,9 +199,10 @@ import UIKit
             framesPerSecond = Int((Double(frameTimes.count - 1) / (now - first)).rounded())
             frameTimes = [now]
         }
+        updateMotion(clock: now)
         guard let recorder, let stage else { return }
-        recorder.append(clock: now, sceneDeltaTime: deltaTime, frame: stage.session.currentFrame, time: settings.time,
-                        splatCount: splatCount, renderingStatus: renderingStatus)
+        recorder.append(clock: now, sceneDeltaTime: deltaTime, frame: stage.session.currentFrame, time: shownTime,
+                        splatCount: splatCount, renderingStatus: renderingStatus, liveSplats: liveSplats)
     }
 
     // MARK: - Private
@@ -205,47 +210,86 @@ import UIKit
     private func applyChange(from old: ARSettings) {
         AppLog.write("settings | \(settings.summary)")
         if settings.resourceKey != old.resourceKey || settings.isShadowOn != old.isShadowOn { rebuildContent() }
-        if isRecording { stopRecording() }      // one CSV = one set of conditions
+        startRecording()
     }
 
-    /// Makes a new splat entity for the current settings and puts it on the standing point.
+    /// Shows new splats for the current settings. The log lines tell how far it got if the app ever stops here.
     private func rebuildContent() {
         guard let stage else { return }
-        contentEntity?.removeFromParent()
-        contentEntity = nil
+        liveSplats = nil        // first: no update may run while the content changes
+        sortMarker = nil
+        extraEntity?.removeFromParent()
+        extraEntity = nil
+        // Motion always starts at t = 0 going forward, so that runs can be compared.
+        if settings.motion != .still { playback = Playback(mode: playback.mode, durationS: playback.durationS) }
+        shownTime = settings.motion == .still ? settings.time : 0
         splatCount = 0
-        let content = Entity()
-        let splats = Entity()
-        content.addChild(splats)
+        AppLog.write("rebuild: old content stopped")
+
+        let splats = stage.splatEntity
         let isLinear = settings.colorEncoding.isLinear
         do {
-            let arrays: SplatArrays
-            switch settings.content {
-            case .penguin:
-                guard let penguin else { return }
-                arrays = try penguin.makeArrays(time: settings.time, copyCount: settings.copyCount, isLinear: isLinear)
-                splats.transform = Transform(matrix: penguin.groundedTransform)
-            case .colorChart:
-                arrays = ColorChart.makeArrays(isLinear: isLinear)
-                content.addChild(ColorChart.makeReferences())
-            }
-            splats.components.set(try arrays.makeComponent(settings: settings))
+            let source = showExtras(on: stage)
+            guard source != nil || settings.content == .colorChart else { throw SplatSource.SourceError.assetMissing }
+            let copyCount = settings.motion == .still && settings.content == .penguin ? settings.copyCount : 1
+            let buffers = try SplatBuffers(source?.makeArrays(time: shownTime, copyCount: copyCount, isLinear: isLinear)
+                                           ?? ColorChart.makeArrays(isLinear: isLinear))
+            AppLog.write("rebuild: buffers filled")
+            splats.transform = source.map { Transform(matrix: $0.groundedTransform) } ?? .identity
+            splats.components.set(try buffers.makeComponent(settings: settings))
             splats.components.set(GroundingShadowComponent(castsShadow: settings.isShadowOn))
-            splatCount = arrays.count
-            AppLog.write("splats \(arrays.count)")
+            if let source, settings.motion != .still {
+                liveSplats = LiveSplats(source: source, settings: settings, entity: splats, buffers: buffers)
+            }
+            splatCount = buffers.count
+            AppLog.write("rebuild: done, splats \(buffers.count)")
         } catch {
+            splats.components.remove(GaussianSplatComponent.self)
             report("splat resource failed: \(error)")
         }
-        stage.standingPoint.addChild(content)
-        contentEntity = content
     }
 
-    private func stopRecording() {
-        guard let recorder else { return }
-        recorder.finish()
-        self.recorder = nil
-        isRecording = false
-        report("saved \(recorder.fileName)")
+    /// Adds the meshes that go with the content (sort marker, color references). Returns the 4D source of the content,
+    /// or nil when it has none.
+    private func showExtras(on stage: ARStage) -> SplatSource? {
+        let extra: Entity?
+        let source: SplatSource?
+        switch settings.content {
+        case .penguin:
+            (extra, source) = (nil, penguin)
+        case .sortTest:
+            let marker = SortMarker()
+            sortMarker = marker
+            (extra, source) = (marker.entity, sortTest)
+        case .colorChart:
+            (extra, source) = (ColorChart.makeReferences(), nil)
+        }
+        if let extra { stage.standingPoint.addChild(extra) }
+        extraEntity = extra
+        return source
+    }
+
+    /// Advances the 4D clock and the splats, and points the sort marker at the nearer patch.
+    private func updateMotion(clock: CFTimeInterval) {
+        if let liveSplats {
+            shownTime = playback.advance(to: clock)
+            do {
+                try liveSplats.update(time: shownTime)
+            } catch {
+                self.liveSplats = nil
+                report("splat update failed, motion stopped: \(error)")
+            }
+        }
+        if let sortMarker, let stage, let camera = stage.session.currentFrame?.camera.transform.columns.3 {
+            let eye = stage.standingPoint.convert(position: SIMD3(camera.x, camera.y, camera.z), from: nil)
+            sortMarker.update(eye: eye, time: shownTime)
+        }
+    }
+
+    /// Starts a new frame CSV. Called for every change, so that one file has one set of conditions.
+    private func startRecording() {
+        recorder?.finish()
+        recorder = framework.map { FrameRecorder(header: "\(AppFiles.buildDescription) | \($0.rawValue) | \(settings.summary)") }
     }
 
     /// Only the capture still waited for changes the state; one that finishes after a framework switch is only logged.
@@ -276,6 +320,7 @@ import UIKit
         func values(_ matrix: simd_float4x4) -> [Float] { (0..<4).flatMap { column in (0..<4).map { matrix[column][$0] } } }
         let intrinsics = frame.camera.intrinsics
         var description: [String: Any] = [
+            "t": shownTime,
             "arTimestamp": frame.timestamp,
             "cameraTransform": values(frame.camera.transform),
             "cameraIntrinsics": (0..<3).flatMap { column in (0..<3).map { intrinsics[column][$0] } },

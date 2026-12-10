@@ -6,6 +6,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 ## [Unreleased]
 
 ### Added
+- iPhone AR 앱에 매 프레임 4D 갱신(이슈 #85 S2): 같은 버퍼 제자리 갱신과 매 프레임 리소스 재생성을 'Motion'으로 고른다. 정렬이 현재 위치를 따라오는지 보는 'Sort test' 장면, CSV에 갱신 CPU·GPU 시간. iPhone 15 Pro Max에서 제자리 갱신으로 펭귄이 걷고 정렬이 따라오는 것을 확인(`docs/evidence/issue-85/`)
 - iPhone AR 앱 `AppiOS/`(이슈 #85 S1, 별도 Xcode 프로젝트, iOS 27): 실제 바닥에 실제 크기로 선 펭귄(t 고정)을 RealityKit `GaussianSplatComponent`로 그린다. RealityView ↔ ARView 전환, 가림·그림자·사람 가림·그레인·모션 블러·정렬·투영·색 전달 스위치, 색 비교판, 캡처·프레임 CSV·로그 저장. iPhone 15 Pro Max에서 펭귄이 보이는 것까지 확인
 - `SplatAttributeExporter`(이슈 #85): 시각 t의 위치·크기·회전·불투명도를 우리 렌더러와 같은 4D 식으로 계산해 배열로 낸다. 하네스 출력은 main과 바이트 동일. `tools/verify.sh --ios`, `tools/ios_capture_to_png.py`
 - README 맨 위에 대표 사진 `docs/media/hero_penguin_room.jpg`(Vision Pro 실기 캡처 `r1_hero_1`을 sRGB로 변환해 1600×900 JPEG로 줄임. 색 프로필·주석·EXIF 같은 메타데이터 세그먼트 없음)과 데모 영상(v1.0.0 Release) 링크(이슈 #72)
@@ -20,6 +21,7 @@ PR마다 `## [Unreleased]` 아래 Added / Changed / Fixed / Performance에 한 �
 - README를 4dgs `AGENTS.md` 공통 규칙 14에 맞춘다(이슈 #82): '빌드 및 검증'(실행 명령·서명 안내)을 검증 층과 근거 링크만 적은 '검증 방법'으로 바꾸고, README에만 있던 실행 형태 2개(앱 번들 자산으로 `g1_check.sh`·하네스 실행)는 HANDOFF '실행 방법'으로 옮겼다. 출처 절의 담당 구분·권리 해명 줄을 출처 한 줄로 바꾸고, 사실과 달랐던 '개발자 팀 설정 미포함' 문장을 뺐다. HANDOFF 서명 항목을 실제 설정(소유자 자동 서명)에 맞추고, CLAUDE.md·AGENTS.md에 공통 규칙 13·14 안내를 넣었다
 
 ### Fixed
+- iPhone 앱 매 프레임 갱신(Codex 교차 리뷰): 컴퓨트 인코더를 먼저 만들고 RealityKit 버퍼를 교체한다(`LowLevelBuffer.replace(using:)`). 교체 버퍼는 초기화되지 않은 채로 넘어오므로, 전에는 인코더 생성이 실패하면 빈 버퍼가 보일 수 있었다. Apple 예제와 같은 순서다. iPhone 미확인(빌드만)
 - iPhone 앱 자체 리뷰(`/code-review high`, 소유자 실행 2026-12-11): 캡처 변환 도구가 앱이 저장하는 `rg11b10Float`도 읽고, 캡처 하나를 못 바꿔도 나머지를 계속 바꾸며, 빠진 파일의 이유(`skipped`·`errors`)를 출력한다. 'Find splat limit'은 배열을 메인 스레드 밖에서 만들고, 남은 메모리보다 큰 단계 전에 멈추며, 단계마다 시간과 남은 메모리를 로그에 남긴다. 화면 복사용 blit 인코더를 못 만들면 로그를 남긴다. iPhone 미확인(빌드·도구 테스트만)
 - iPhone 앱 캡처(Codex 교차 리뷰): 복사 준비(버퍼·blit 인코더)가 실패했거나 GPU 복사가 끝나지 않았거나 raw 파일 쓰기가 실패하면 그 파일을 JSON에서 빼고 `errors`에 이유를 적으며 '캡처 실패'로 알린다. 전에는 실패해도 '저장됨'이었다. 모드를 바꾼 뒤 늦게 끝난 이전 캡처는 로그만 남기고 새 캡처의 상태를 바꾸지 않는다. iPhone 미확인(빌드만)
 - 문서: 확인되지 않은 'RealityKit은 정적 버퍼만 지원' 주장을 바로잡는다(이슈 #84). README에서 RealityKit과 비교하는 문장과 코드에 쓰지 않은 Apple 샘플 *Gaussian splats on visionOS*를 빼고, DESIGN·BRIEF·ai-log-before-git에는 원문을 남긴 채 2026-12-08 정정 메모를 붙인다. RealityKit 경로는 미시험이다(이슈 #85)
