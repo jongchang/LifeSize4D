@@ -51,12 +51,12 @@ struct FrameCosts {
         let light = frame?.lightEstimate
         let fields: [String] = [
             "\(frameIndex)", String(format: "%.6f", clock), String(format: "%.3f", clockDelta),
-            String(format: "%.3f", sceneDeltaTime * millisecondsPerSecond), String(format: "%.6f", frame?.timestamp ?? 0),
+            String(format: "%.3f", sceneDeltaTime * millisecondsPerSecond), String(format: "%.6f", frame?.timestamp ?? 0 as Double),
             Self.name(of: frame?.camera.trackingState),
             String(format: "%.5f,%.5f,%.5f", position.x, position.y, position.z),
             String(format: "%.6f,%.6f,%.6f,%.6f", rotation.x, rotation.y, rotation.z, rotation.w),
-            String(format: "%.1f,%.0f", light?.ambientIntensity ?? 0, light?.ambientColorTemperature ?? 0),
-            String(format: "%.3f", frame?.cameraGrainIntensity ?? 0),
+            String(format: "%.1f,%.0f", Double(light?.ambientIntensity ?? 0), Double(light?.ambientColorTemperature ?? 0)),
+            String(format: "%.3f", Double(frame?.cameraGrainIntensity ?? 0)),
             String(format: "%.5f", time), "\(splatCount)", renderingStatus.replacingOccurrences(of: ",", with: ""),
             Self.name(of: ProcessInfo.processInfo.thermalState),
             costs.csvFields,

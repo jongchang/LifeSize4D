@@ -100,6 +100,8 @@ final class SessionObserver: NSObject, ARSessionDelegate {
     var onWorldRestart: (@MainActor () -> Void)?
     /// After a loss of tracking ARKit looks for the old room again. Until it is back to normal, poses are not to be used.
     var onRelocalizing: (@MainActor () -> Void)?
+    /// ARKit reported an interruption (for example the app left the screen) that has not ended yet.
+    private(set) var isInterrupted = false
     /// Tracking was lost and ARKit has not said yet whether it looks for the old room.
     private var isRestartPossible = false
     private var wasTracking = false
@@ -109,10 +111,12 @@ final class SessionObserver: NSObject, ARSessionDelegate {
     }
 
     func sessionWasInterrupted(_ session: ARSession) {
+        isInterrupted = true
         AppLog.write("AR session interrupted")
     }
 
     func sessionInterruptionEnded(_ session: ARSession) {
+        isInterrupted = false
         AppLog.write("AR session interruption ended")
     }
 
