@@ -61,6 +61,8 @@ import UIKit
     /// behind `requestedTime`. The sort marker, the frame CSV (`t`) and captures follow it.
     @ObservationIgnored private var submittedTime: Float = 0
     @ObservationIgnored private var recorder: FrameRecorder?
+    /// Clock and scene time step of the Metal frame being encoded: its CSV row is written once it is encoded.
+    @ObservationIgnored private var metalFrameStart: (clock: CFTimeInterval, deltaTime: TimeInterval)?
     @ObservationIgnored private var pendingCaptureName: String?
     @ObservationIgnored private var frameTimes: [CFTimeInterval] = []
     /// Runs the session again when its frames stop while the app draws (`FrameWatchdog`).
@@ -116,6 +118,7 @@ import UIKit
         do {
             let stage = try MetalStage(session: session, captureStore: captureStore)
             stage.onFrame = { [weak self] in self?.sceneUpdated(deltaTime: $0) }
+            stage.onEncoded = { [weak self] in self?.metalFrameEncoded($0) }
             stage.onDrawCall = { [weak self] in self?.restartStoppedFrames(clock: $0) }
             begin(stage)
             return stage
@@ -311,10 +314,28 @@ import UIKit
         }
         stage?.standingTransform = isWorldKnown ? standingTransform : nil
         updateMotion(clock: now)
-        guard let recorder, let stage else { return }
-        recorder.append(clock: now, sceneDeltaTime: deltaTime, frame: session.currentFrame, time: submittedTime,
-                        requestedTime: requestedTime, splatCount: splatCount, renderingStatus: renderingStatus,
-                        costs: (stage as? MetalStage)?.costs ?? liveSplats?.costs ?? FrameCosts())
+        if stage is MetalStage {
+            metalFrameStart = (now, deltaTime)      // the row follows in `metalFrameEncoded`, with this frame's costs
+        } else {
+            recordFrame(clock: now, deltaTime: deltaTime, costs: liveSplats?.costs ?? FrameCosts(),
+                        finished: liveSplats?.takeFinishedGPUTimes() ?? [])
+        }
+    }
+
+    /// Called after our renderer encoded the frame that `sceneUpdated` began.
+    private func metalFrameEncoded(_ costs: FrameCosts) {
+        guard let start = metalFrameStart, let stage = stage as? MetalStage else { return }
+        metalFrameStart = nil
+        recordFrame(clock: start.clock, deltaTime: start.deltaTime, costs: costs, finished: stage.takeFinishedGPUTimes())
+    }
+
+    /// Writes the CSV row of this frame. `costs` are this frame's own; `finished` are the GPU times that came in since the
+    /// last row, which go into the rows of the frames that submitted them (issue #94).
+    private func recordFrame(clock: CFTimeInterval, deltaTime: TimeInterval, costs: FrameCosts, finished: [GPUWork.Finished]) {
+        guard let recorder else { return }
+        recorder.append(clock: clock, sceneDeltaTime: deltaTime, frame: session.currentFrame, time: submittedTime,
+                        requestedTime: requestedTime, splatCount: splatCount, renderingStatus: renderingStatus, costs: costs)
+        recorder.addGPUTimes(finished)
     }
 
     // MARK: - Private

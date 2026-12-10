@@ -18,10 +18,11 @@ import SplatCore
     var settings = ARSettings()
     /// 4D time of the next frame.
     var time: Float = 0
-    /// Costs of the last frame.
-    private(set) var costs = FrameCosts()
     /// Called before every frame with the seconds since the last one.
     var onFrame: ((TimeInterval) -> Void)?
+    /// Called after every frame that `onFrame` began, with what that frame cost and the command buffer it submitted.
+    /// Empty when the frame was not drawn to the end (issue #94).
+    var onEncoded: ((FrameCosts) -> Void)?
     /// Called on every draw call with the clock, also when no AR frame or no GPU slot is there and nothing is drawn, so
     /// that stopped frames are noticed even before the first one (`FrameWatchdog`).
     var onDrawCall: ((CFTimeInterval) -> Void)?
@@ -76,7 +77,7 @@ import SplatCore
     func draw(in view: MTKView) {
         let clock = CACurrentMediaTime()
         onDrawCall?(clock)
-        guard gpuWork.begin(limit: SplatRenderer.maxFramesInFlight) else { return }
+        guard let submission = gpuWork.begin(limit: SplatRenderer.maxFramesInFlight) else { return }
         guard let frame = session.currentFrame, let commandBuffer = queue.makeCommandBuffer() else {
             gpuWork.cancel()
             return
@@ -86,19 +87,28 @@ import SplatCore
 
         commandBuffer.label = "Metal AR frame"
         let gpuWork = gpuWork
-        commandBuffer.addCompletedHandler { gpuWork.finish($0) }
+        commandBuffer.addCompletedHandler { gpuWork.finish(submission, $0) }
         // Committed in every case, so that the count of frames in flight stays right.
         defer { commandBuffer.commit() }
-        encode(frame, in: view, commandBuffer: commandBuffer)
+        // Only a frame drawn to the end gets its GPU time: part of a frame would read as a cheap frame.
+        var costs = encode(frame, in: view, commandBuffer: commandBuffer)
+        costs?.submission = .frame(submission)
+        onEncoded?(costs ?? FrameCosts())
     }
+
+    /// GPU times of the frames that finished since the last call.
+    func takeFinishedGPUTimes() -> [GPUWork.Finished] { gpuWork.takeFinished() }
 
     // MARK: - Drawing
 
-    private func encode(_ frame: ARFrame, in view: MTKView, commandBuffer: MTLCommandBuffer) {
+    /// Returns what the frame cost, or nil when it was not drawn to the end.
+    private func encode(_ frame: ARFrame, in view: MTKView, commandBuffer: MTLCommandBuffer) -> FrameCosts? {
         let start = CACurrentMediaTime()
         let viewportSize = view.drawableSize
         guard viewportSize.width > 0, viewportSize.height > 0,
-              let input = textures.makeInput(frame: frame, viewportSize: viewportSize, commandBuffer: commandBuffer) else { return }
+              let input = textures.makeInput(frame: frame, viewportSize: viewportSize, commandBuffer: commandBuffer) else {
+            return nil
+        }
         let isCapturing = captureStore.isPending
         // A drawable that can be copied may cost more, so only while a capture is pending.
         if view.framebufferOnly == isCapturing { view.framebufferOnly = !isCapturing }
@@ -110,13 +120,13 @@ import SplatCore
         let splatShadow = splatFrame.flatMap { encodeSplatShadowMap(frame: $0, commandBuffer: commandBuffer) }
 
         let waitStart = CACurrentMediaTime()
-        guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable else { return }
+        guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable else { return nil }
         let waitTime = CACurrentMediaTime() - waitStart
         // The camera image covers every pixel, so nothing has to be loaded or cleared.
         pass.colorAttachments[0].loadAction = .dontCare
         pass.depthAttachment.loadAction = .dontCare
         pass.depthAttachment.storeAction = isCapturing ? .store : .dontCare
-        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return }
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: pass) else { return nil }
         encoder.label = "Camera, shadow, splats"
         background.isImageHidden = settings.isCameraImageHidden
         background.occlusionBiasM = settings.occlusionBiasM
@@ -148,8 +158,8 @@ import SplatCore
                                       grain: frame.cameraGrainTexture)
         }
         commandBuffer.present(drawable)
-        costs = FrameCosts(frameEncodeMs: (CACurrentMediaTime() - start - waitTime) * millisecondsPerSecond,
-                           sortMs: splatFrame?.sortMilliseconds, frameGPUMs: gpuWork.lastGPUTimeMs)
+        return FrameCosts(frameEncodeMs: (CACurrentMediaTime() - start - waitTime) * millisecondsPerSecond,
+                          sortMs: splatFrame?.sortMilliseconds)
     }
 
     /// The visionOS app's method (issue #15) with the phone's light estimate and a fixed reference: with the first room as
