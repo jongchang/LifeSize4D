@@ -91,6 +91,8 @@ public final class SceneExtrasRenderer {
     private let plainDecalPipelines: DecalPipelines
     /// Built the first time a pass with edge depth draws decals.
     private var edgeDepthDecalPipelines: DecalPipelines?
+    /// Splat shadow decal (issue #88 T5), plain pass and pass with edge depth, built on first use.
+    private var splatShadowPipelines: [Bool: MTLRenderPipelineState] = [:]
     private let occluderDepthState: MTLDepthStencilState
     private let testOnlyDepthState: MTLDepthStencilState
 
@@ -115,13 +117,14 @@ public final class SceneExtrasRenderer {
         testOnlyDepthState = device.makeDepthStencilState(descriptor: test)!
     }
 
-    private static func makeDecalPipelines(splatRenderer: SplatRenderer, stencilFormat: MTLPixelFormat) throws -> DecalPipelines {
+    private static func makeDecalPipelines(splatRenderer: SplatRenderer, stencilFormat: MTLPixelFormat,
+                                           fragment: String = "decalFragment") throws -> DecalPipelines {
         let config = splatRenderer.configuration
         let library = splatRenderer.library
         let d = MTLRenderPipelineDescriptor()
         d.label = "floor decal"
         d.vertexFunction = library.makeFunction(name: "decalVertex")
-        d.fragmentFunction = library.makeFunction(name: "decalFragment")
+        d.fragmentFunction = library.makeFunction(name: fragment)
         d.rasterSampleCount = config.sampleCount
         d.depthAttachmentPixelFormat = config.depthFormat
         d.stencilAttachmentPixelFormat = stencilFormat
@@ -254,6 +257,32 @@ public final class SceneExtrasRenderer {
             encoder.setFragmentBytes(&u, length: MemoryLayout<DecalUniforms>.stride, index: 1)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         }
+        encoder.popDebugGroup()
+    }
+
+    /// Issue #88 T5: the floor shadow of `map` (filled by `SplatShadowMap.encode` for this frame) as a decal over the
+    /// map's square around `center`, darkening by `strength` where no light gets through. Drawn like `encodeDecals`.
+    public func encodeSplatShadow(_ map: SplatShadowMap, center: SIMD3<Float>, strength: Float,
+                                  encoder: MTLRenderCommandEncoder, frame: SplatRenderer.Frame) {
+        let isEdgeDepth = frame.isEdgeDepthActive
+        if splatShadowPipelines[isEdgeDepth] == nil {
+            splatShadowPipelines[isEdgeDepth] = try? SceneExtrasRenderer.makeDecalPipelines(
+                splatRenderer: splatRenderer, stencilFormat: isEdgeDepth ? SplatRenderer.edgeDepthStencilFormat : .invalid,
+                fragment: "splatShadowDecalFragment").over
+        }
+        guard let pipeline = splatShadowPipelines[isEdgeDepth] else { return }
+        encoder.pushDebugGroup("Splat shadow")
+        encoder.setCullMode(.none)
+        encoder.setRenderPipelineState(pipeline)
+        encoder.setDepthStencilState(testOnlyDepthState)
+        encoder.setVertexBuffer(splatRenderer.frameUniformBuffer(for: frame), offset: 0, index: 0)
+        var u = DecalUniforms(center: SIMD4(center, 1), params: SIMD4(map.halfExtentM, map.halfExtentM, map.penumbraSlope, 0),
+                              color: SIMD4(0, 0, 0, strength))
+        encoder.setVertexBytes(&u, length: MemoryLayout<DecalUniforms>.stride, index: 1)
+        encoder.setFragmentBytes(&u, length: MemoryLayout<DecalUniforms>.stride, index: 1)
+        encoder.setFragmentTexture(map.transmittance, index: 0)
+        encoder.setFragmentTexture(map.heightSums, index: 1)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         encoder.popDebugGroup()
     }
 

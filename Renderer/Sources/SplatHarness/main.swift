@@ -27,6 +27,8 @@
 //                         depth (issue #50). Off by default, so the output is the same as before
 //   --solid               ignore the temporal opacity (what the app does for assets with uniform trbf)
 //   --extras              with --world: fake floor grid, contact shadow and a test box occluder (G3s/G4 paths)
+//   --splat-shadow        with --world --extras: floor shadow from the splats' opacity instead of the contact shadow
+//                         (issue #88 T5); also writes <out>_shadow.f32 (transmittance map) and <out>_shadow.json
 //   --exposure <x>        color adjustment: brightness multiplier (default 1)
 //   --temperature <t>     color adjustment: white balance in [-1, 1], + = warmer (default 0)
 //   --saturation <s>      color adjustment: 0 = gray, 1 = unchanged (default 1)
@@ -66,6 +68,7 @@ struct Options {
     var isEdgeDepthEnabled = false
     var quality: SplatQuality = []
     var extras = false
+    var splatShadow = false
     var solid = false
     var colorAdjustment = ColorAdjustment.neutral
     /// World x / z offset of the ghost from the object; nil = no ghost.
@@ -107,6 +110,7 @@ func parseOptions() -> Options {
         case "--mip-filter": o.quality.insert(.mipFilter)
         case "--tangent-plane": o.quality.insert(.tangentPlane)
         case "--extras": o.extras = true
+        case "--splat-shadow": o.splatShadow = true
         case "--solid": o.solid = true
         case "--exposure": o.colorAdjustment.exposure = Float(value(a))!
         case "--temperature": o.colorAdjustment.temperature = Float(value(a))!
@@ -301,6 +305,10 @@ if options.extras, options.world {
     }
     extras.occluderBiasM = 0
 }
+let shadowMap = options.splatShadow ? try SplatShadowMap(splatRenderer: renderer) : nil
+/// Strength of the splat shadow decal (issue #88 T5), the same value the iPhone app uses.
+let splatShadowStrength: Float = 0.6
+var shadowCenter = SIMD2<Float>(0, -options.worldDist)
 
 func makeTarget(format: MTLPixelFormat) -> MTLTexture {
     let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: options.size, height: options.size, mipmapped: false)
@@ -323,6 +331,11 @@ func renderFrame(t: Float) -> FrameTimes {
     for index in renderer.objects.indices { renderer.updateObject(index, time: t) }
     let commandBuffer = queue.makeCommandBuffer()!
     guard var frame = renderer.prepareFrame(commandBuffer: commandBuffer, eyeWorld: eyeWorld) else { return times }
+    let hasExtras = options.extras && options.world
+    if hasExtras, let shadowMap, let centroid = frame.objectCentroidsWorld.first {
+        shadowCenter = SIMD2(centroid.x, centroid.z)
+        shadowMap.encode(commandBuffer: commandBuffer, frame: frame, center: shadowCenter, floorY: 0)
+    }
     let pass = MTLRenderPassDescriptor()
     pass.colorAttachments[0].texture = colorTexture
     pass.colorAttachments[0].loadAction = .clear
@@ -344,15 +357,18 @@ func renderFrame(t: Float) -> FrameTimes {
         encoder.setViewport(viewport)
     }
     // Same order as the app (FrameRenderer): occluders -> translucent layer -> decals -> splats -> edge depth.
-    let hasExtras = options.extras && options.world
     if hasExtras { extras.encodeOccluders(occluders, encoder: encoder, frame: frame) }
     renderer.encodeTranslucentLayer(encoder: encoder, frame: frame)
     if hasExtras, let g = grounding {
         let centroid = frame.objectCentroidsWorld.first ?? SIMD3(0, 0, -options.worldDist)
         let radius = max(g.footprintRMS * g.scale(realHeightM: realHeight) * 2.0, 0.05)
-        extras.encodeDecals([.debugGrid(center: SIMD3(0, 0, -options.worldDist)),
-                             .contactShadow(center: SIMD3(centroid.x, 0, centroid.z), radius: radius)],
+        let contactShadow = FloorDecal.contactShadow(center: SIMD3(centroid.x, 0, centroid.z), radius: radius)
+        extras.encodeDecals([.debugGrid(center: SIMD3(0, 0, -options.worldDist))] + (shadowMap == nil ? [contactShadow] : []),
                             encoder: encoder, frame: frame, shouldDrawUnderExistingColor: frame.translucentLayerOpacity != nil)
+        if let shadowMap {
+            extras.encodeSplatShadow(shadowMap, center: SIMD3(shadowCenter.x, 0, shadowCenter.y), strength: splatShadowStrength,
+                                     encoder: encoder, frame: frame)
+        }
     }
     renderer.encodeDraw(encoder: encoder, frame: frame, writeDepth: options.depth)
     renderer.encodeEdgeDepth(encoder: encoder, frame: frame)
@@ -385,6 +401,36 @@ func readDepth(slice: Int) -> [Float] {
                               from: MTLRegionMake2D(0, 0, options.size, options.size), mipmapLevel: 0, slice: slice)
     }
     return d
+}
+
+/// Writes level 0 of the splat shadow maps as float32 (T, then B * height and B per texel; row 0 = -z edge) and the
+/// numbers that made them, for tools/ref_shadow.py.
+func saveShadowMap(_ map: SplatShadowMap) {
+    func read(_ texture: MTLTexture, channels: Int) -> [Float] {
+        let size = texture.width
+        let bytesPerRow = size * channels * 2
+        guard let buffer = device.makeBuffer(length: bytesPerRow * size, options: .storageModeShared),
+              let commandBuffer = queue.makeCommandBuffer(), let blit = commandBuffer.makeBlitCommandEncoder() else { return [] }
+        blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                  sourceSize: MTLSize(width: size, height: size, depth: 1), to: buffer, destinationOffset: 0,
+                  destinationBytesPerRow: bytesPerRow, destinationBytesPerImage: bytesPerRow * size)
+        blit.endEncoding()
+        commandBuffer.commit()
+        commandBuffer.waitUntilCompleted()
+        let half = buffer.contents().bindMemory(to: Float16.self, capacity: size * size * channels)
+        return (0..<size * size * channels).map { Float(half[$0]) }
+    }
+    let values = read(map.transmittance, channels: 1) + read(map.heightSums, channels: 2)
+    values.withUnsafeBytes { try? Data($0).write(to: URL(fileURLWithPath: options.out + "_shadow.f32")) }
+    let modelColumns = (0..<4).flatMap { c in (0..<4).map { r in model[c][r] } }
+    let description: [String: Any] = [
+        "size": map.transmittance.width, "halfExtentM": map.halfExtentM, "penumbraSlope": map.penumbraSlope, "floorY": 0,
+        "center": [shadowCenter.x, shadowCenter.y], "modelColumnMajor": modelColumns, "t": options.t, "solid": options.solid,
+        "asset": options.asset]
+    if let json = try? JSONSerialization.data(withJSONObject: description, options: [.prettyPrinted, .sortedKeys]) {
+        try? json.write(to: URL(fileURLWithPath: options.out + "_shadow.json"))
+    }
+    print("  wrote \(options.out)_shadow.f32, \(options.out)_shadow.json")
 }
 
 func save(slice: Int, suffix: String) {
@@ -457,4 +503,5 @@ if options.bench > 0 {
     } else {
         save(slice: 0, suffix: "")
     }
+    if let shadowMap { saveShadowMap(shadowMap) }
 }

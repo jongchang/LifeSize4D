@@ -750,6 +750,12 @@ public final class SplatRenderer {
 
     func frameUniformBuffer(for frame: Frame) -> MTLBuffer { frameUniformBuffers[frame.slot] }
 
+    /// What `SplatShadowMap` draws from: the evaluated splats of `frame`, the quad indices and the object uniforms.
+    func shadowInputs(for frame: Frame) -> (evalSplats: MTLBuffer, quadIndices: MTLBuffer, objects: MTLBuffer, splatCount: Int)? {
+        guard totalSplatCount > 0, let evalBuffer, let quadIndexBuffer else { return nil }
+        return (evalBuffer, quadIndexBuffer, objectUniformBuffers[frame.slot], totalSplatCount)
+    }
+
     /// Writes the per-view matrices. May be called after `encodeDraw` and before commit, so the
     /// visionOS loop can use the latest device anchor.
     public func updateViews(_ views: [ViewUniforms], frame: Frame) {
