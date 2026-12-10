@@ -215,6 +215,16 @@ constant float kDepthCullMargin [[function_constant(1)]];
 // Half-size of the splat quad in quad coordinates (the corners below), SplatRenderer.plainQuadRadius.
 constant float kQuadRadius = 2.0;
 
+// Render quality options (issue #88), fixed per pipeline (SplatRenderer.qualityConstantIndex): the bits of SplatQuality.
+// The plain pipelines are built with 0, so their code is the same as without the options.
+constant uint kQualityOptions [[function_constant(2)]];
+constant uint kQualityMipFilter = 1u;
+// Variance of the 2D Mip filter in pixels^2: 0.1, "approximating a single pixel" (Mip-Splatting, Yu et al. 2024,
+// section 6.1; also the default kernel_size of its code). The 2D covariance in splatVertex is 4x the covariance of the
+// drawn Gaussian (Vrk = 4 Sigma, and the quad maps corner c to c * axis / 2 pixels), so the filter adds 4x this value.
+constant float kMipFilterVariancePx2 = 0.1;
+constant float kVrkScale = 4.0;
+
 static inline float3 srgbToLinear(float3 c) {
     float3 lo = c / 12.92;
     float3 hi = pow((c + 0.055) / 1.055, float3(2.4));
@@ -288,6 +298,15 @@ vertex SplatVertexOut splatVertex(uint vertexID [[vertex_id]],
     float c00 = dot(t0, v0) + frame.lowPassPx2;
     float c01 = dot(t0, v1);
     float c11 = dot(t1, v1) + frame.lowPassPx2;
+    float alpha = e.alpha;
+    if ((kQualityOptions & kQualityMipFilter) != 0u) {
+        // 2D Mip filter (Mip-Splatting eq. 10): about a pixel wider, and fainter by the same factor, so that a splat
+        // smaller than a pixel fades instead of flickering. The depth cull above still uses e.alpha: it keeps more.
+        float detBefore = c00 * c11 - c01 * c01;
+        c00 += kVrkScale * kMipFilterVariancePx2;
+        c11 += kVrkScale * kMipFilterVariancePx2;
+        alpha *= sqrt(max(detBefore, 0.0) / (c00 * c11 - c01 * c01));
+    }
 
     float mid = (c00 + c11) / 2.0;
     float radius = length(float2((c00 - c11) / 2.0, c01));
@@ -316,7 +335,7 @@ vertex SplatVertexOut splatVertex(uint vertexID [[vertex_id]],
     float2 ndcOffset = (corner.x * majorAxis + corner.y * minorAxis) / view.viewport.xy;
     out.position = float4(pos.xy + ndcOffset * pos.w, pos.z, pos.w);
     out.corner = corner;
-    out.color = float4(rgb, e.alpha);
+    out.color = float4(rgb, alpha);
     return out;
 }
 

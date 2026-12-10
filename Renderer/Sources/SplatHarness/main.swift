@@ -20,6 +20,7 @@
 //   --bench <frames>      time sort / encode / GPU over an animated sequence
 //   --no-depth            skip the depth pass
 //   --depth-cull          cull the depth pass analytically (issue #5): same depth, fewer fragments
+//   --mip-filter          2D Mip filter (issue #88 T2): splats about a pixel wider and fainter by the same factor
 //   --edge-depth          give every pixel with color (alpha > 1/255) a depth: object centroid depth where nothing wrote
 //                         depth (issue #50). Off by default, so the output is the same as before
 //   --solid               ignore the temporal opacity (what the app does for assets with uniform trbf)
@@ -60,6 +61,7 @@ struct Options {
     var depth = true
     var isDepthCullEnabled = false
     var isEdgeDepthEnabled = false
+    var quality: SplatQuality = []
     var extras = false
     var solid = false
     var colorAdjustment = ColorAdjustment.neutral
@@ -98,6 +100,7 @@ func parseOptions() -> Options {
         case "--no-depth": o.depth = false
         case "--depth-cull": o.isDepthCullEnabled = true
         case "--edge-depth": o.isEdgeDepthEnabled = true
+        case "--mip-filter": o.quality.insert(.mipFilter)
         case "--extras": o.extras = true
         case "--solid": o.solid = true
         case "--exposure": o.colorAdjustment.exposure = Float(value(a))!
@@ -233,6 +236,7 @@ print(String(format: "device %@, shader compile + pipelines %.0f ms", device.nam
 renderer.colorMode = options.color
 renderer.isDepthCullEnabled = options.isDepthCullEnabled
 renderer.isEdgeDepthEnabled = options.isEdgeDepthEnabled
+renderer.quality = options.quality
 if options.isEdgeDepthEnabled, !renderer.isEdgeDepthSupported {
     print("edge depth: not supported on this device (\(renderer.edgeDepthUnsupportedReason ?? "unknown")), drawing without it")
 }

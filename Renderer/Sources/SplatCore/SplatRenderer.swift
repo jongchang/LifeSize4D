@@ -38,6 +38,20 @@ public struct SplatObject {
 
 /// Renders 4D Gaussian splats: compute pass (4D evaluation) -> CPU sort -> blended quads -> depth.
 /// Used by both the macOS harness and the visionOS app. See docs/DESIGN.md sections 2-5.
+/// Render-time quality options (issue #88). All off by default; off = the image from before the options.
+public struct SplatQuality: OptionSet, Hashable, CustomStringConvertible {
+    public let rawValue: UInt32
+    public init(rawValue: UInt32) { self.rawValue = rawValue }
+
+    /// T2: the 2D Mip filter of Mip-Splatting (about a pixel wider, fainter by the same factor).
+    public static let mipFilter = SplatQuality(rawValue: 1 << 0)
+
+    public var description: String {
+        let names = [(SplatQuality.mipFilter, "mipFilter")].filter { contains($0.0) }.map(\.1)
+        return names.isEmpty ? "none" : names.joined(separator: "+")
+    }
+}
+
 public final class SplatRenderer {
     public struct Configuration {
         public var colorFormat: MTLPixelFormat
@@ -95,6 +109,10 @@ public final class SplatRenderer {
     /// to the disc the depth fragment test keeps, r <= sqrt(ln(alpha / threshold)) + `depthCullMargin`. Only the depth
     /// pass changes; it writes the same depth (up to rounding at the threshold). Color is untouched.
     public var isDepthCullEnabled = false
+    /// Render quality options (issue #88). Empty = the pipelines from before the options, so the image is the same.
+    public var quality: SplatQuality = []
+    /// Why the pipelines for `quality` could not be built (the plain ones are used then), or nil.
+    public private(set) var qualityFailure: String?
     /// Edge depth (issue #50, DESIGN.md section 5 'Edge depth'): give every pixel with color (alpha above
     /// `edgeDepthAlphaThreshold`) a depth, without changing pixels that already have one. Takes effect in passes set up
     /// with `configureEdgeDepth(pass:frame:)`, and only where `isEdgeDepthSupported`.
@@ -141,6 +159,8 @@ public final class SplatRenderer {
     private let evaluatePipeline: MTLComputePipelineState
     /// Pipelines for the plain pass (no stencil attachment).
     private let plainPipelines: PassPipelines
+    /// Pipelines with render quality options, built the first time a combination is used.
+    private var qualityPipelines: [QualityPipelineKey: PassPipelines] = [:]
     /// Pipelines and states for a pass with edge depth, built the first time edge depth is used (so a device that
     /// rejects them is only touched when edge depth is on), or why they are not available.
     private var edgeDepthStatus: EdgeDepthStatus
@@ -165,6 +185,8 @@ public final class SplatRenderer {
     /// Function constant indices of kIsDepthCullEnabled and kDepthCullMargin in SplatShaders.metal.
     static let depthCullConstantIndex = 0
     static let depthCullMarginConstantIndex = 1
+    /// Function constant index of kQualityOptions in SplatShaders.metal.
+    static let qualityConstantIndex = 2
     /// Extra radius around the kept disc, in quad coordinate units; passed to the shader as kDepthCullMargin.
     static let depthCullMargin: Float = 0.05
     /// Half-size of the splat quad in quad coordinates (kQuadRadius in SplatShaders.metal).
@@ -184,6 +206,11 @@ public final class SplatRenderer {
 
     /// The splat pipelines for one kind of pass. Metal requires every pipeline drawn in a pass to declare the pass's
     /// stencil format, so a pass with edge depth (stencil attached) needs its own set.
+    private struct QualityPipelineKey: Hashable {
+        let isEdgeDepth: Bool
+        let quality: SplatQuality.RawValue
+    }
+
     struct PassPipelines {
         let color: MTLRenderPipelineState
         let depth: MTLRenderPipelineState
@@ -279,13 +306,15 @@ public final class SplatRenderer {
     /// Splat color, depth, culled depth and the translucent layer's scale pass for a pass whose stencil attachment has
     /// `stencilFormat` (`.invalid` = none). The plain set (`.invalid`) is exactly the pipelines from before edge depth.
     static func makePassPipelines(device: MTLDevice, library: MTLLibrary, configuration: Configuration,
-                                  stencilFormat: MTLPixelFormat) throws -> PassPipelines {
+                                  stencilFormat: MTLPixelFormat, quality: SplatQuality = []) throws -> PassPipelines {
         func pipeline(fragment: String, writeColor: Bool, isDepthCullEnabled: Bool = false) throws -> MTLRenderPipelineState {
             let constants = MTLFunctionConstantValues()
             var cull = isDepthCullEnabled
             constants.setConstantValue(&cull, type: .bool, index: SplatRenderer.depthCullConstantIndex)
             var margin = SplatRenderer.depthCullMargin
             constants.setConstantValue(&margin, type: .float, index: SplatRenderer.depthCullMarginConstantIndex)
+            var options = quality.rawValue
+            constants.setConstantValue(&options, type: .uint, index: SplatRenderer.qualityConstantIndex)
             let d = MTLRenderPipelineDescriptor()
             d.label = fragment
             d.vertexFunction = try library.makeFunction(name: "splatVertex", constantValues: constants)
@@ -462,8 +491,22 @@ public final class SplatRenderer {
 
     /// The pipelines for the pass `frame` is drawn into.
     private func pipelines(for frame: Frame) -> PassPipelines {
-        if frame.isEdgeDepthActive, let edgeDepth { return edgeDepth.pipelines }
-        return plainPipelines
+        let isEdgeDepth = frame.isEdgeDepthActive && edgeDepth != nil
+        let base = isEdgeDepth ? edgeDepth?.pipelines ?? plainPipelines : plainPipelines
+        guard !quality.isEmpty else { return base }
+        let key = QualityPipelineKey(isEdgeDepth: isEdgeDepth, quality: quality.rawValue)
+        if let pipelines = qualityPipelines[key] { return pipelines }
+        do {
+            let pipelines = try SplatRenderer.makePassPipelines(
+                device: device, library: library, configuration: configuration,
+                stencilFormat: isEdgeDepth ? SplatRenderer.edgeDepthStencilFormat : .invalid, quality: quality)
+            qualityPipelines[key] = pipelines
+            qualityFailure = nil
+            return pipelines
+        } catch {
+            qualityFailure = "\(quality): \(error)"
+            return base
+        }
     }
 
     // MARK: - Edge depth (issue #50)

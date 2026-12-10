@@ -118,7 +118,13 @@ def linear_to_srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(c, 1 / 2.4) - 0.055)
 
 
-def render(d, t, R, position, fx, fy, W, H, color="gamma", sort="eval", stats=None, solid=False):
+# Variance of the 2D Mip filter in pixels^2 (Mip-Splatting section 6.1), kMipFilterVariancePx2 in SplatShaders.metal.
+# cov2d below is 4x the covariance of the drawn Gaussian (Vrk = 4 Sigma, pixel offset = corner * axis / 2).
+MIP_FILTER_VARIANCE_PX2 = 0.1
+VRK_SCALE = 4.0
+
+
+def render(d, t, R, position, fx, fy, W, H, color="gamma", sort="eval", stats=None, solid=False, mip_filter=False):
     pos, rot, topacity = eval_time(d, t)
     if solid:  # app mode for assets with uniform trbf: no temporal fade (padding entries stay hidden)
         topacity = np.where(d["trbf_scale"] > 0, 1.0, 0.0)
@@ -163,6 +169,12 @@ def render(d, t, R, position, fx, fy, W, H, color="gamma", sort="eval", stats=No
         T = J @ Wm  # (n,2,3)
         cov2d = T @ Vrk @ np.transpose(T, (0, 2, 1))
         a, b, dd = cov2d[:, 0, 0], cov2d[:, 0, 1], cov2d[:, 1, 1]
+        mip_scale = np.ones(n)
+        if mip_filter:  # Mip-Splatting eq. 10: wider by the filter, fainter by sqrt(det before / det after)
+            det_before = a * dd - b * b
+            a = a + VRK_SCALE * MIP_FILTER_VARIANCE_PX2
+            dd = dd + VRK_SCALE * MIP_FILTER_VARIANCE_PX2
+            mip_scale = np.sqrt(np.maximum(det_before, 0.0) / (a * dd - b * b))
         mid = (a + dd) / 2
         radius = np.hypot((a - dd) / 2, b)
         lam1, lam2 = mid + radius, mid - radius
@@ -181,7 +193,7 @@ def render(d, t, R, position, fx, fy, W, H, color="gamma", sort="eval", stats=No
     rgb = d["rgba"][:, :3]
     if color == "linear":
         rgb = srgb_to_linear(rgb)
-    vcolor = np.concatenate([rgb, (d["rgba"][:, 3] * topacity)[:, None]], axis=1) * fade[:, None]
+    vcolor = np.concatenate([rgb, (d["rgba"][:, 3] * topacity * mip_scale)[:, None]], axis=1) * fade[:, None]
 
     # pixel-space center and half-axes (image y down). pixel offset = corner * axis / 2.
     cx = (ndc_x + 1) * 0.5 * W
@@ -256,6 +268,7 @@ def main():
     ap.add_argument("--sort", choices=["eval", "static", "dist"], default="eval",
                     help="eval: view depth of pos(t); static: view depth of the static position (web); dist: distance of pos(t)")
     ap.add_argument("--solid", action="store_true", help="ignore the temporal opacity (not what the web does)")
+    ap.add_argument("--mip-filter", action="store_true", help="2D Mip filter (issue #88 T2), as SplatHarness --mip-filter")
     ap.add_argument("--out", required=True, help="output path without extension")
     args = ap.parse_args()
 
@@ -267,7 +280,8 @@ def main():
     R, position = orbit_camera(args.yaw, args.elev, args.dist)
     stats = {}
     t0 = time.time()
-    fb = render(d, args.t, R, position, f, f, W, H, color=args.color, sort=args.sort, stats=stats, solid=args.solid)
+    fb = render(d, args.t, R, position, f, f, W, H, color=args.color, sort=args.sort, stats=stats, solid=args.solid,
+                mip_filter=args.mip_filter)
     np.save(args.out + ".npy", fb.astype(np.float32))
     Image.fromarray(to_png(fb, args.color)).save(args.out + ".png")
     print(f"ref_render: {args.asset} t={args.t} yaw={args.yaw} elev={args.elev} color={args.color} sort={args.sort} "
