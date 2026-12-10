@@ -57,8 +57,8 @@ private struct ContentSection: View {
                 ForEach(ARSettings.copyCounts, id: \.self) { Text("\($0)") }
             }
             .disabled(model.settings.motion != .still || model.framework == .metal)
-            Button("Find splat limit", action: model.probeSplatLimit)
-                .disabled(model.framework == .metal)
+            Button("Find splat limit") { Task { await model.probeSplatLimit() } }
+                .disabled(model.framework == .metal || model.isProbingSplatLimit)
             Button("Back to floor plane", action: model.returnToFloorPlane)
         }
         .onAppear { time = model.settings.time }

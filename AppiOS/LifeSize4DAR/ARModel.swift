@@ -1,5 +1,6 @@
 import ARKit
 import Observation
+import os
 import QuartzCore
 import RealityKit
 import SplatCore
@@ -9,6 +10,10 @@ import UIKit
 @MainActor @Observable final class ARModel {
     /// Splat counts tried by `probeSplatLimit`.
     private static let probedSplatCounts = [100_000, 250_000, 500_000, 1_000_000, 2_000_000, 4_000_000]
+    /// The probe holds each splat twice: in the arrays and in RealityKit's buffers.
+    private static let probeCopiesInMemory = 2
+    private static let bytesPerMegabyte = 1_048_576
+    private static let millisecondsPerSecond = 1000.0
     private static let frameRateWindowS = 1.0
     private static let captureTimeout = Duration.seconds(5)
     /// How long ARKit may look for the old room after an interruption before it starts over.
@@ -24,6 +29,7 @@ import UIKit
     private(set) var renderingStatus = "no event"
     private(set) var framesPerSecond = 0
     private(set) var isCapturing = false
+    private(set) var isProbingSplatLimit = false
 
     @ObservationIgnored let captureStore = CaptureStore()
     /// One session for every framework: its world coordinates stay valid when the framework changes.
@@ -247,15 +253,28 @@ import UIKit
         }
     }
 
-    /// Finds where RealityKit refuses a splat resource. Nothing is drawn.
-    func probeSplatLimit() {
+    /// Finds where RealityKit refuses a splat resource. Nothing is drawn. The arrays are made off the main thread, and the
+    /// probe stops before a step that needs more memory than the app has left (`os_proc_available_memory`).
+    func probeSplatLimit() async {
+        guard !isProbingSplatLimit else { return }
+        isProbingSplatLimit = true
+        defer { isProbingSplatLimit = false }
         for count in Self.probedSplatCounts {
-            let arrays = SplatArrays(positions: .init(repeating: 0, count: count * 3), scales: .init(repeating: 0.001, count: count * 3),
-                                     rotations: .init(repeating: 0.5, count: count * 4), opacities: .init(repeating: 0, count: count),
-                                     colors: .init(repeating: 0, count: count * 3))
+            let neededBytes = count * SplatArrays.bytesPerSplat * Self.probeCopiesInMemory
+            let availableBytes = os_proc_available_memory()     // 0 where the app has no memory limit
+            if availableBytes > 0, neededBytes >= availableBytes {
+                report("splat limit: stopped before \(count): needs about \(neededBytes / Self.bytesPerMegabyte) MB, "
+                       + "\(availableBytes / Self.bytesPerMegabyte) MB left")
+                return
+            }
+            report("splat limit: trying \(count)")
+            let start = CACurrentMediaTime()
+            let arrays = await Task.detached(priority: .userInitiated) { SplatArrays.probe(count: count) }.value
             do {
                 _ = try SplatBuffers(arrays).makeComponent(settings: settings)
-                AppLog.write("splat limit: \(count) accepted")
+                let elapsedMs = Int((CACurrentMediaTime() - start) * Self.millisecondsPerSecond)
+                AppLog.write("splat limit: \(count) accepted in \(elapsedMs) ms, "
+                             + "\(os_proc_available_memory() / Self.bytesPerMegabyte) MB left")
             } catch {
                 report("splat limit: \(count) refused: \(error)")
                 return

@@ -23,6 +23,7 @@ public final class SplatAttributeExporter {
         public var rotation: MTLBuffer
         public var opacity: MTLBuffer
 
+        /// The four output buffers, each with room for `count` elements.
         public init(position: MTLBuffer, scale: MTLBuffer, rotation: MTLBuffer, opacity: MTLBuffer) {
             self.position = position
             self.scale = scale
@@ -42,10 +43,14 @@ public final class SplatAttributeExporter {
     /// Zeroth-order spherical harmonics basis, 1 / (2 sqrt(pi)): color = 0.5 + basis * coefficient.
     public static let zerothOrderBasis: Float = 0.28209479177387814
 
+    /// Number of splats in the asset; every output buffer needs this many elements.
     public let count: Int
     private let pipeline: MTLComputePipelineState
     private let rawBuffer: MTLBuffer
 
+    /// Compiles `exportSplatAttributes` from SplatShaders.metal and copies the asset's raw splats to the GPU.
+    /// Throws `SplatRenderer.RendererError.shaderSourceMissing` without the shader source, `allocationFailed` for an empty
+    /// asset, a missing kernel or a failed buffer, and the Metal error when the shader does not compile.
     public init(device: MTLDevice, asset: SplatvAsset) throws {
         guard let url = Bundle.module.url(forResource: "SplatShaders", withExtension: "metal"),
               let source = try? String(contentsOf: url, encoding: .utf8) else {

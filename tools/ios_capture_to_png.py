@@ -21,6 +21,20 @@ RGB10A2, BGR10A2 = 90, 94
 BGRA10_XR = (552, 553)      # 64-bit, each value in the top 10 bits of 16
 BGR10_XR = (554, 555)       # 32-bit, 10 bits each
 DEPTH = (252, 55)           # depth32Float, r32Float
+RG11B10_FLOAT = 92          # packed unsigned floats, low bits first: red 11 bits, green 11, blue 10
+SMALL_FLOAT_EXPONENT_BIAS = 15
+SMALL_FLOAT_MAX_EXPONENT = 31
+
+
+def unsigned_small_float(bits, mantissa_bits):
+    """Decode the unsigned 11- and 10-bit floats of rg11b10Float: a 5-bit exponent (bias 15) and no sign bit."""
+    exponent = bits >> mantissa_bits
+    fraction = (bits & ((1 << mantissa_bits) - 1)).astype(np.float32) / (1 << mantissa_bits)
+    normal = np.ldexp(1 + fraction, exponent.astype(np.int32) - SMALL_FLOAT_EXPONENT_BIAS)
+    subnormal = np.ldexp(fraction, 1 - SMALL_FLOAT_EXPONENT_BIAS)
+    value = np.where(exponent == 0, subnormal, normal)
+    special = np.where(fraction == 0, np.inf, np.nan)
+    return np.where(exponent == SMALL_FLOAT_MAX_EXPONENT, special, value).astype(np.float32)
 
 
 def decode(raw, info):
@@ -30,6 +44,11 @@ def decode(raw, info):
         return np.frombuffer(raw, "<f2").reshape(h, w, 4)[..., :3].astype(np.float32), True
     if fmt in DEPTH:
         return np.frombuffer(raw, "<f4").reshape(h, w), True
+    if fmt == RG11B10_FLOAT:
+        v = np.frombuffer(raw, "<u4").reshape(h, w)
+        channels = [unsigned_small_float(v & 0x7FF, 6), unsigned_small_float((v >> 11) & 0x7FF, 6),
+                    unsigned_small_float(v >> 22, 5)]
+        return np.stack(channels, -1), True
     if fmt in RGBA8 or fmt in BGRA8:
         rgba = np.frombuffer(raw, np.uint8).reshape(h, w, 4).astype(np.float32) / 255
         return (rgba[..., :3] if fmt in RGBA8 else rgba[..., 2::-1]), False
@@ -60,7 +79,9 @@ def convert(json_path, out):
     for label in ("color", "depth"):
         info = d.get(label, {})
         if "file" not in info:
-            parts.append(f"{label}: not saved (format {info.get('pixelFormat')}, samples {info.get('sampleCount')})")
+            reason = info.get("skipped") or ("failed, see errors" if d.get("errors") else "no reason recorded")
+            parts.append(f"{label}: not saved, {reason} "
+                         f"(format {info.get('pixelFormat')}, samples {info.get('sampleCount')})")
             continue
         image, is_linear = decode((json_path.parent / info["file"]).read_bytes(), info)
         center = image[info["height"] // 2, info["width"] // 2]
@@ -73,6 +94,8 @@ def convert(json_path, out):
         Image.fromarray(pixels).save(out / f"{name}-{label}.png")
         parts.append(f"{label}: {info['width']}x{info['height']} format {info['pixelFormat']} "
                      f"center {np.round(center, 4).tolist()}")
+    if d.get("errors"):
+        parts.append("errors: " + "; ".join(d["errors"]))
     parts.append(f"GPU {d.get('gpuTimeMs', 0):.2f} ms")
     parts.append(d.get("conditions", {}).get("settings", ""))
     return "\n  ".join(parts)
@@ -88,8 +111,15 @@ def main():
     captures = sorted(args.folder.glob("capture-*.json"))
     if not captures:
         sys.exit(f"no capture-*.json in {args.folder}")
+    failed = 0
     for path in captures:
-        print(convert(path, out))
+        try:
+            print(convert(path, out))
+        except (OSError, ValueError, KeyError) as error:    # one bad capture does not stop the others
+            failed += 1
+            print(f"{path.stem}: not converted: {error}", file=sys.stderr)
+    if failed:
+        sys.exit(f"{failed} of {len(captures)} captures not converted")
 
 
 if __name__ == "__main__":
