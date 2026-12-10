@@ -156,7 +156,7 @@
 2. 기기를 다시 대여하면: 위 '기기 미확인 목록' 순서로.
 3. G5(Opus): `TODO(opus)` 검색 — 자산 선택(지금은 penguin_walk 하나만 번들, 다른 `.splatv`는 메타만 있음), 여러 오브젝트(렌더러는 8개까지 지원, 앱은 1개), 손으로 배치·회전, UI. 따라 걷기(#14)·E-2(#20·#21)는 보류(D82).
 4. 기기에서 더 보고 정할 값: `occluderBiasM`(0.03), 그림자 크기·세기, `lowPassPx2`. (깊이 단계 기본값은 켬으로 결정, 이슈 #49)
-5. iPhone AR 비교(소유자 결정 2026-12-08, Vision Pro 불필요): **#85** RealityKit S1 정지(iPhone에서 펭귄이 보임, 나머지 점검은 'iPhone 확인 순서') → S2 4D 관문(iPhone에서 움직임·정렬 확인) → 소유자 범위 확정(완료) → **#87** iPhone Metal AR(1차 iPhone 확인됨. iPhone 확인 끝, PR #92 머지 대기) → **#88** 렌더 품질 후보(iPhone 확인 끝, 결과 `docs/evidence/issue-88/README.md`, PR #93 머지 대기) → **#89** 비교 측정과 문서. PR은 #90 ← #91 ← #92 ← #93으로 쌓여 있어 이 순서로 교차 리뷰·머지한다. #90(S1 'iPhone 확인 순서' 2\~11번)과 #91('B recreate' 화면·CSV)에 소유자 확인이 남아 있다.
+5. iPhone AR 비교(소유자 결정 2026-12-08, Vision Pro 불필요): **#85** RealityKit S1 정지(iPhone에서 펭귄이 보임, 나머지 점검은 'iPhone 확인 순서') → S2 4D 관문(iPhone에서 움직임·정렬 확인) → 소유자 범위 확정(완료) → **#87** iPhone Metal AR(1차 iPhone 확인됨. iPhone 확인 끝, PR #92 머지 대기) → **#88** 렌더 품질 후보(iPhone 확인 끝, 결과 `docs/evidence/issue-88/README.md`, PR #93 머지 대기) → **#89** 비교 측정과 문서. PR은 #90 ← #91 ← #92 ← #93으로 쌓여 있어 이 순서로 교차 리뷰·머지한다. #90(S1 'iPhone 확인 순서' 2\~11번)과 #91('B recreate' 화면·CSV)에 남은 iPhone 점검은 #89 비교에서 함께 본다(소유자 결정 2026-12-11).
 
 ## iPhone 렌더 품질 확인 (이슈 #88)
 **정리(2026-12-11)**: 1\~6번을 마쳤다. 결과 표와 측정값은 `docs/evidence/issue-88/README.md`에 옮겼다. PR #93이 머지되면 #88이 닫힌다. 아래는 실행별 기록이다.
