@@ -95,6 +95,14 @@ final class SessionObserver: NSObject, ARSessionDelegate {
     /// Tracking was lost and ARKit has not said yet whether it looks for the old room.
     private var isRestartPossible = false
     private var wasTracking = false
+    /// The app itself paused and ran the session again. ARKit then starts tracking again in the same world: on an iPhone the
+    /// camera came back to about where it was before (2026-12-10), so this is not taken for a new world.
+    private var isOwnRestart = false
+
+    /// Call right before pausing and running the session again, to keep the world (`isOwnRestart`).
+    func expectOwnRestart() {
+        isOwnRestart = true
+    }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
         AppLog.write("AR session failed: \(error)")
@@ -118,6 +126,7 @@ final class SessionObserver: NSObject, ARSessionDelegate {
         switch camera.trackingState {
         case .normal:
             wasTracking = true
+            isOwnRestart = false
             guard isRestartPossible else { return }
             isRestartPossible = false
             MainActor.assumeIsolated { onWorldRestart?() }
@@ -126,7 +135,7 @@ final class SessionObserver: NSObject, ARSessionDelegate {
             MainActor.assumeIsolated { onRelocalizing?() }
         case .notAvailable, .limited(.initializing):
             // Also seen for a moment before relocalizing, so this alone does not mean a new world.
-            isRestartPossible = wasTracking
+            isRestartPossible = wasTracking && !isOwnRestart
         default:
             break
         }

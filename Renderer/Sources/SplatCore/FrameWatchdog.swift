@@ -3,8 +3,9 @@
 ///
 /// On an iPhone the session three times delivered no new frame after a few switches between the RealityKit mode and the
 /// Metal mode, with no interruption reported, and the screen stood still on the last camera image (2026-12-10). Running it
-/// again with the same configuration did not bring the frames back, so each further try goes one step further. In all
-/// other recordings frames stopped only while ARKit reported an interruption or while drawing paused, so those do not count.
+/// again with the same configuration never brought the frames back (16 tries in two runs); pausing it first did, within
+/// 0.4 s, both times. A further try goes one step further. In all other recordings frames stopped only while ARKit reported
+/// an interruption or while drawing paused, so those do not count.
 public struct FrameWatchdog {
     /// Frames that do not change for this long, while drawing goes on, have stopped.
     public static let stallLimitS = 1.0
@@ -15,8 +16,6 @@ public struct FrameWatchdog {
 
     /// What to do to the session, from the lightest to the heaviest. The last one is repeated.
     public enum Step: Int, CaseIterable, Sendable {
-        /// `run` with the same configuration.
-        case runAgain
         /// `pause`, then `run` with the same configuration.
         case pauseAndRun
         /// `run` with `resetTracking`: a new world, so the object has to be placed again.
@@ -58,7 +57,7 @@ public struct FrameWatchdog {
         }
         guard clock - lastChange >= Self.stallLimitS else { return nil }
         if let lastRetry, clock - lastRetry < Self.retryIntervalS { return nil }
-        let step = lastStep.map { Step(rawValue: $0.rawValue + 1) ?? $0 } ?? .runAgain
+        let step = lastStep.map { Step(rawValue: $0.rawValue + 1) ?? $0 } ?? .pauseAndRun
         lastRetry = clock
         lastStep = step
         return .retry(step, stalledS: clock - lastChange)

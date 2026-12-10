@@ -176,8 +176,8 @@ import UIKit
     }
 
     /// Tries to get the session's frames back when they have stopped, one step further each time (`FrameWatchdog`). The
-    /// first two steps keep the world and the standing point; the last one starts a new world. RealityView mode is left
-    /// out: there `SpatialTrackingSession` runs the session.
+    /// first step keeps the world and the standing point; the last one starts a new world. RealityView mode is left out:
+    /// there `SpatialTrackingSession` runs the session.
     private func restartStoppedFrames(clock: CFTimeInterval) {
         guard let framework, framework != .realityView else { return }
         let event = frameWatchdog.update(clock: clock, frameTimestamp: session.currentFrame?.timestamp,
@@ -191,9 +191,8 @@ import UIKit
             AppLog.write("AR frames stopped for \(String(format: "%.1f", stalledS)) s without an interruption: \(step)")
             let configuration = settings.makeConfiguration()
             switch step {
-            case .runAgain:
-                session.run(configuration)
             case .pauseAndRun:
+                sessionObserver.expectOwnRestart()
                 session.pause()
                 session.run(configuration)
             case .restartTracking:

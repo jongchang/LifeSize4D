@@ -35,7 +35,7 @@ final class FrameWatchdogTests: XCTestCase {
     func testStoppedFramesRetryInSteps() {
         var watchdog = FrameWatchdog()
         let events = draw(&watchdog, from: 0, seconds: 10.5) { _ in 109_196.411620 }
-        XCTAssertEqual(steps(events), [.runAgain, .pauseAndRun, .restartTracking, .restartTracking])
+        XCTAssertEqual(steps(events), [.pauseAndRun, .restartTracking, .restartTracking, .restartTracking])
         XCTAssertEqual(events[0].clock, FrameWatchdog.stallLimitS, accuracy: tolerance)
         XCTAssertEqual(events[1].clock - events[0].clock, FrameWatchdog.retryIntervalS, accuracy: tolerance)
         if case .retry(_, let stalledS) = events[1].event {
@@ -49,13 +49,13 @@ final class FrameWatchdogTests: XCTestCase {
         var watchdog = FrameWatchdog()
         _ = draw(&watchdog, from: 0, seconds: 4.5) { _ in 1 }
         let back = draw(&watchdog, from: 4.5, seconds: 1) { $0 }
-        XCTAssertEqual(back.map(\.event), [.recovered(after: .pauseAndRun)])
-        XCTAssertEqual(steps(draw(&watchdog, from: 5.5, seconds: 1.5) { _ in 2 }), [.runAgain])
+        XCTAssertEqual(back.map(\.event), [.recovered(after: .restartTracking)])
+        XCTAssertEqual(steps(draw(&watchdog, from: 5.5, seconds: 1.5) { _ in 2 }), [.pauseAndRun])
     }
 
     func testNoFrameAtAllCountsAsStopped() {
         var watchdog = FrameWatchdog()
-        XCTAssertEqual(steps(draw(&watchdog, from: 0, seconds: 1.5) { _ in nil }), [.runAgain])
+        XCTAssertEqual(steps(draw(&watchdog, from: 0, seconds: 1.5) { _ in nil }), [.pauseAndRun])
     }
 
     func testFramesResumingBeforeTheLimitDoNothing() {
@@ -74,7 +74,7 @@ final class FrameWatchdogTests: XCTestCase {
         var watchdog = FrameWatchdog()
         _ = draw(&watchdog, from: 0, seconds: 1.2) { _ in 1 }
         let events = draw(&watchdog, from: 5, seconds: 1.5) { _ in 1 }
-        XCTAssertEqual(steps(events), [.runAgain])
+        XCTAssertEqual(steps(events), [.pauseAndRun])
         XCTAssertEqual(events[0].clock, 5 + FrameWatchdog.stallLimitS, accuracy: tolerance)
     }
 }
